@@ -25,6 +25,17 @@ struct TodayFeedView: View {
     /// the thing you were looking at is still the thing you are looking at.
     /// No `scrollTargetBehavior`, so scrolling itself feels exactly as before.
     @State private var anchor: String?
+    @Environment(\.scenePhase) private var scenePhase
+    /// Today is on screen (between its appearing and disappearing).
+    @State private var showing = false
+    /// The countdown's number rolls into place each time Today appears
+    /// (build 80): this goes up each time, and the strip rolls when it's
+    /// ahead of `countdownRolled`. Both are kept here, not in the strip,
+    /// because the list builds its rows lazily: the masthead scrolled far
+    /// off and back is a new view, and a roll remembered there would fire
+    /// again on every scroll.
+    @State private var countdownRoll = 0
+    @State private var countdownRolled = 0
 
     var body: some View {
         NavigationStack {
@@ -44,7 +55,9 @@ struct TodayFeedView: View {
                     TodayMasthead(
                         onJoinAnother: { joiningAnother = true },
                         onCircleJournal: { readingCircleJournal = true },
-                        onCapture: { capturing = true }
+                        onCapture: { capturing = true },
+                        countdownRoll: countdownRoll,
+                        countdownRolled: $countdownRolled
                     )
                     .padding(.bottom, Spacing.section)
                     .id("masthead")
@@ -219,6 +232,17 @@ struct TodayFeedView: View {
                 _ = await (today, question, letters)
                 await state.flushPendingCapture()
             }
+            // Today appearing: chosen from the tab bar, come back to from a
+            // page pushed over it, or the app coming back while it shows.
+            // Not a scroll, a refresh or a sheet closing.
+            .onAppear {
+                showing = true
+                countdownRoll += 1
+            }
+            .onDisappear { showing = false }
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active && showing { countdownRoll += 1 }
+            }
           }
         }
     }
@@ -364,6 +388,9 @@ struct TodayMasthead: View {
     let onJoinAnother: () -> Void
     var onCircleJournal: () -> Void = {}
     var onCapture: () -> Void = {}
+    /// The countdown's roll, kept by Today (`TodayFeedView.countdownRoll`).
+    var countdownRoll = 0
+    var countdownRolled: Binding<Int> = .constant(0)
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -382,7 +409,7 @@ struct TodayMasthead: View {
             // keeps its own room above it (build 74), so once it has gone
             // on its own nothing is left behind.
             if let countdown = state.circle?.countdown {
-                CountdownRoute(countdown: countdown)
+                CountdownRoute(countdown: countdown, roll: countdownRoll, rolled: countdownRolled)
             }
             Rule(weight: 0.5)
                 .padding(.top, 4)

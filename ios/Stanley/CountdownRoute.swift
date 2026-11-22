@@ -9,7 +9,9 @@ import SwiftUI
 /// to midnight on the departure day (build 75); "Leaving today" until the
 /// first leg; then the leg it's on ("Chicago", "In the air"), and "Landed",
 /// which holds a day before the strip goes on its own. Never a negative
-/// number. A tap opens the journey as a card (`JourneyCard`). The day's
+/// number. The number rolls into place each time Today appears, and turns
+/// over when it changes (build 80, `StripWords`). A tap opens the journey as
+/// a card (`JourneyCard`). The day's
 /// note a friend tucked in (build 36) sits above it on its day. No emoji
 /// anywhere: the plane is drawn.
 ///
@@ -18,6 +20,10 @@ import SwiftUI
 /// (`Countdown.legs`), the rules in `CountdownJourney.swift`.
 struct CountdownRoute: View {
     let countdown: Countdown
+    /// Today's roll (`TodayFeedView.countdownRoll`): the number rolls into
+    /// place when it's ahead of `rolled`, which the roll then catches up.
+    var roll = 0
+    var rolled: Binding<Int> = .constant(0)
     @State private var reading = false
     /// Read by the body so the strip is drawn again each tick.
     @State private var tick = Date.now
@@ -62,7 +68,14 @@ struct CountdownRoute: View {
                     .padding(.bottom, 6)
             }
             FlightPath(journey: journey, ink: ink)
-            JourneyWords(journey: journey, size: 20)
+            StripWords(
+                journey: journey,
+                size: 20,
+                pending: rolled.wrappedValue != roll,
+                onRolled: { rolled.wrappedValue = roll }
+            )
+            // A new roll is a new view, which comes in unturned.
+            .id(roll)
                 .font(.system(.subheadline, design: .rounded).weight(.medium))
                 .foregroundStyle(ink)
                 .multilineTextAlignment(.center)
@@ -88,6 +101,121 @@ private struct JourneyWords: View {
             line += part
         }
         return Text(line)
+    }
+}
+
+/// The strip's words with each number set apart (build 80), the flip clock's
+/// turn (build 36, gone with the clock in build 74) given to the countdown:
+///
+/// - The first number, the days or on the last day the hours, rolls into
+///   place once each time Today appears, from above, one turn with no
+///   bounce. A number that changes only at midnight would otherwise never
+///   be seen to move. Today keeps the roll (`TodayFeedView.countdownRoll`),
+///   so a scroll, a refresh or the strip's own tick never rolls it again.
+/// - Any number turns over when it changes: the hours on the last day, the
+///   days at midnight. Drawn again with the same number, nothing moves.
+/// - Inside the last week, with the numbers in the hand, it still rolls.
+///   That's the week the strip is looked at most, and with no card behind
+///   it the turn reads as the number being turned over on the page, not as
+///   a machine.
+/// - Under Reduce Motion the number fades in, and fades from one to the next.
+///
+/// The numbers are decoration: the strip is one element that speaks
+/// `Journey.spoken`, and each number is hidden from VoiceOver on its own.
+/// Too wide for one line at a large text size, it's `JourneyWords`, which
+/// wraps and doesn't move.
+private struct StripWords: View {
+    let journey: Countdown.Journey
+    let size: CGFloat
+    /// The roll hasn't been shown yet.
+    let pending: Bool
+    let onRolled: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The first number's turn: -1 still to come, 0 in place.
+    @State private var turn: Double
+
+    init(journey: Countdown.Journey, size: CGFloat, pending: Bool, onRolled: @escaping () -> Void) {
+        self.journey = journey
+        self.size = size
+        self.pending = pending
+        self.onRolled = onRolled
+        _turn = State(initialValue: pending ? -1 : 0)
+    }
+
+    var body: some View {
+        let pieces = journey.words
+        let lead = pieces.firstIndex { $0.number }
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                ForEach(Array(pieces.enumerated()), id: \.offset) { index, piece in
+                    if piece.number {
+                        FlipNumber(text: piece.text, font: journey.close ? .hand(size, bold: true, relativeTo: .title3) : nil)
+                            .modifier(FlipTurn(turn: index == lead ? turn : 0, still: reduceMotion))
+                    } else {
+                        Text(piece.text)
+                    }
+                }
+            }
+            .fixedSize()
+            JourneyWords(journey: journey, size: size)
+        }
+        .onAppear {
+            guard pending else { return }
+            onRolled()
+            withAnimation(.easeOut(duration: 0.45).delay(0.1)) { turn = 0 }
+        }
+    }
+}
+
+/// One number on the strip, turning over to the next when it changes.
+private struct FlipNumber: View {
+    let text: String
+    /// The hand inside the last week; the line's own font before it.
+    let font: Font?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            // No `.font(nil)`: that sets the body font, not the line's.
+            Group {
+                if let font {
+                    Text(text).font(font)
+                } else {
+                    Text(text)
+                }
+            }
+            .monospacedDigit()
+            .id(text)
+            .transition(reduceMotion ? .opacity : .flip)
+        }
+        .animation(.easeInOut(duration: 0.3), value: text)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A number's turn about its middle, as a flap turns: tipped away and faded
+/// before it arrives (-1), flat in place (0), tipped on over as it goes (1).
+/// `still` keeps only the fade, for Reduce Motion.
+private struct FlipTurn: ViewModifier {
+    let turn: Double
+    var still = false
+
+    func body(content: Content) -> some View {
+        content
+            .rotation3DEffect(.degrees(still ? 0 : turn * 90), axis: (x: 1, y: 0, z: 0), anchor: .center, perspective: 0.5)
+            .scaleEffect(still ? 1 : 1 - abs(turn) * 0.15)
+            .opacity(1 - abs(turn))
+    }
+}
+
+private extension AnyTransition {
+    /// One number turning over to the next: the old one on away, the new
+    /// one in from above.
+    static var flip: AnyTransition {
+        .asymmetric(
+            insertion: .modifier(active: FlipTurn(turn: -1), identity: FlipTurn(turn: 0)),
+            removal: .modifier(active: FlipTurn(turn: 1), identity: FlipTurn(turn: 0))
+        )
     }
 }
 

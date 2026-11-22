@@ -579,6 +579,43 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     the transition frame by frame, Rename typed through, VoiceOver, a
     real phone.
 
+- **The countdown's number turns into place** (build 82, November 22,
+  2026, a product brief from Ayush, "Apply the flip-digit
+  treatment from the clock on Today to the India countdown's number").
+  Phone only. The flip clock was taken out of Today in build 74, so its
+  turn was taken from git (`eb1077d^`, `Countdown.swift`) and remade on
+  the strip's words.
+  - **When it turns**: each time Today appears (opened, back from another
+    tab, the app brought back to the front while Today is showing), not
+    only when the value changes: a number that changes once a day and
+    turns only at midnight would turn for nobody. `TodayFeedView` keeps
+    `countdownRoll` (+1 on appear, and on `scenePhase` going active while
+    Today shows) and `countdownRolled`, outside the lazy list, so a
+    scroll that takes the masthead off and back, or a redraw, never turns
+    it again. `StripWords` takes `.id(roll)`: each roll is a new view that
+    starts turned away and turns once in its `onAppear`.
+  - **How**: the first number (days, or the hours on the last day) turns
+    up from the line about its middle, a quarter turn on x with a little
+    perspective, a slight shrink and a fade, `easeOut` 0.45 s after
+    0.1 s. One roll, no bounce. A number that changes while Today is open
+    (the hours on the last day, a day turning over) flips from the old
+    value to the new (`AnyTransition.flip`, 0.3 s). Reduce Motion: no
+    turn, a fade.
+  - **In the hand too** (inside seven days), a choice the brief left
+    open: it's the week the strip is looked at most, and with no card
+    behind it, the turn reads as turning the number over on the page
+    rather than as a mechanical counter. The plain state turns the same.
+  - **Accessibility**: the strip is still one element, read as
+    `journey.spoken` ("India in 4 days 10 hours", or the current leg);
+    every digit is `accessibilityHidden`. Larger text sizes fall back to
+    `JourneyWords`, which wraps and has no turn.
+  - **Checked** on the iPhone 17 Pro against the local server, the clock
+    moved to 13 days and to 4 days out: a recording, frame by frame,
+    shows the 4 turning up once over about 0.3 s on coming back to Today
+    from Journal, and not again after scrolling the masthead away and
+    back. Fixed on the way: `.font(nil)` on the plain number set the body
+    size instead of the line's.
+
 - **Days and hours, to midnight on the 23rd** (build 75, November 16,
   2026, from Ayush on seeing build 74: "we can at least have hours right,
   instead of just days? like 7 days 3 hours. set to say 12 am on the
