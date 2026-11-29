@@ -373,14 +373,27 @@ struct PageWriting: View {
     /// was already written.
     @State private var prompt: Int?
 
+    /// Today's page in the book it was begun in, if that book had one
+    /// (build 87: a day has a page in each book); set as writing begins.
+    @State private var began: DayPage?
+    /// A new page would land in a book that already has today's.
+    @State private var taken: String?
+
     /// The page already in the journal that this would replace: the one
-    /// asked for, or today's if it's been written.
+    /// asked for, or today's in the book it's being written in.
     private var existing: DayPage? {
         switch target {
         case .page(let page): return state.journalPages.first { $0.id == page.id } ?? page
-        case .today:
-            let today = WidgetSnapshot.day(.now)
-            return state.journalPages.first { $0.day == today }
+        case .today: return began.map { page in state.journalPages.first { $0.id == page.id } ?? page }
+        }
+    }
+
+    /// The book a landing is in: nil for your own, the circle on screen's
+    /// id for its shared journal.
+    private func book(_ landing: PageLanding) -> String? {
+        switch landing {
+        case .asIs, .privately: nil
+        case .shared, .person: state.circle?.id
         }
     }
 
@@ -527,6 +540,9 @@ struct PageWriting: View {
         .ignoresSafeArea(.container, edges: [.top, .horizontal])
         .onAppear {
             guard start == nil else { return }
+            if case .today = target {
+                began = Shelf.page(on: WidgetSnapshot.day(.now), in: book(landing), of: state.journalPages)
+            }
             // A page being gone on with: its words in their inks, and the
             // pen it was last written with.
             let held = existing?.stretches ?? []
@@ -543,6 +559,13 @@ struct PageWriting: View {
         .onChange(of: text) { _, now in
             guard prompt != nil, !now.isEmpty else { return }
             prompt = nil
+        }
+        .alert("Today already has a page there", isPresented: Binding(
+            get: { taken != nil }, set: { if !$0 { taken = nil } }
+        )) {
+            Button("Keep Writing", role: .cancel) {}
+        } message: {
+            Text("A day has one page in each book, and today's in \(taken ?? "that book") is written. Choose another place for this one, or go on with that page there.")
         }
         .alert("Leave this page unwritten?", isPresented: $confirmDiscard) {
             Button("Discard", role: .destructive) { close(false) }
@@ -598,11 +621,17 @@ struct PageWriting: View {
             confirmDelete = true
             return
         }
+        // A new page, moved while it was written to a book that has
+        // today's: it would replace that one, so it's said instead.
+        if existing == nil, case .today = target,
+           Shelf.page(on: WidgetSnapshot.day(.now), in: book(landing), of: state.journalPages) != nil {
+            taken = book(landing) == nil ? "your own book" : "\(state.circle?.name ?? "your circle")'s book"
+            return
+        }
         saving = true
         Task {
             let kept: Bool
-            if case .page(let page) = target {
-                let was = existing ?? page
+            if let was = existing {
                 var done = runs == was.stretches ? true : await state.editPage(was, runs: runs)
                 // Somewhere else chosen for it while it was open (build 52).
                 if done, moves {
@@ -616,11 +645,10 @@ struct PageWriting: View {
                 }
                 kept = done
             } else {
-                // Where it lands is said only when it was chosen: a page
-                // gone on with stays where it is.
+                // A new page, in the book chosen for it (your own, unless
+                // it was a shared one).
                 switch landing {
-                case .asIs: kept = await state.writeToday(runs)
-                case .privately: kept = await state.writeToday(runs, shared: false)
+                case .asIs, .privately: kept = await state.writeToday(runs, shared: false)
                 case .shared: kept = await state.writeToday(runs, shared: true)
                 case .person(let person): kept = await state.writeToday(runs, shared: true, to: person.id)
                 }

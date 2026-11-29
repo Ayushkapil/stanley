@@ -141,7 +141,22 @@ since build 73 the link's words, one; since build 74 the countdown's
 flight path, eleven; since build 76 the opened cover's words, four, and the
 cover colours' inks, one; since build 77 the offline queue's owner, three, and the heart and
 bookmark's rollback, five; since build 79 the photos kept on the phone,
-six; eighty in all). `tests/test_entries_build81.py` (build 81) holds the day's entry: a second entry refused, a third photo taken and a fourth refused, adding and removing within the day and both refused the next, the only photo not removable, the first's removal moving the next up, nobody else adding, `editable_today` the owner's alone, an old-shaped response still one photo in `urls`, no count on an entry, hearts and keeps on the entry and not a photo, every photo kept through purge or gone with the entry, the redo untouched by a removal, and the R2 reconcile naming every photo. `tests/test_day_photos_build84.py` (build 84) holds the mosaic's tile as the whole day: every photo of the entry in `images`, in order, the first again `thumb`/`image`, and no key on a tile that counts anything. `tests/test_moods.py` (build 65) holds
+six; eighty in all; since build 87 the two books, `ShelfTests` (the
+books apart, a page a day in each, question days in Ours and a pending
+day with only your answer), the placing of a page's photos,
+`PagePlacementTests`, seven, and a page's weight, `PageWeightTests`,
+six). `tests/test_books_apart.py` (build 87) holds the books apart: no
+private page in any response anyone else is sent, nor in a circle
+response its writer is sent; paging through either book never crossing;
+a page a day in each book (a shared page then a private one the same
+day, and the other way), a move into a book that has that day's page
+refused, a page handed back never lost, a phone before 87, a build 86
+database migrated; and an answered day waiting in the circle's book
+with only your answer. `tests/test_page_photos.py` (build 87) holds a
+page's photos: two and no third, no EXIF, the writer's alone to put on
+or take off, read only by whoever reads the page, never in Today, never
+kept, never a cover, never fading, gone with the page, the photo or the
+account, in the export, counted by the R2 move. `tests/test_entries_build81.py` (build 81) holds the day's entry: a second entry refused, a third photo taken and a fourth refused, adding and removing within the day and both refused the next, the only photo not removable, the first's removal moving the next up, nobody else adding, `editable_today` the owner's alone, an old-shaped response still one photo in `urls`, no count on an entry, hearts and keeps on the entry and not a photo, every photo kept through purge or gone with the entry, the redo untouched by a removal, and the R2 reconcile naming every photo. `tests/test_day_photos_build84.py` (build 84) holds the mosaic's tile as the whole day: every photo of the entry in `images`, in order, the first again `thumb`/`image`, and no key on a tile that counts anything. `tests/test_moods.py` (build 65) holds
 the mark on a day: today only, the person's own, in no shared response. `tests/test_local_days.py`
 (build 64) holds every day a person lives as theirs in Bloomington, Delhi
 and across a clock change. `tests/test_writing_prompts.py` (build 63) holds the

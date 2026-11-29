@@ -302,7 +302,7 @@ enum JournalWidgetFeed {
                 return
             }
             let book = BookBuilder.book(state, layout: .forScreen())
-            days = state.journalPages.suffix(JournalWidgetFeed.days).reversed().map { page in
+            days = Shelf.mine(state.journalPages).suffix(JournalWidgetFeed.days).reversed().map { page in
                 .init(
                     day: page.day,
                     text: String(page.body.prefix(JournalWidgetSnapshot.opening)),
@@ -313,7 +313,7 @@ enum JournalWidgetFeed {
             // The page a new day's writing would be: after the last, or
             // today's own blank one.
             let today = WidgetSnapshot.day(.now)
-            nextPage = state.journalPages.contains { $0.day == today } ? book.pages.count + 1 : book.todayIndex + 1
+            nextPage = Shelf.writtenDays(state.journalPages).contains(today) ? book.pages.count + 1 : book.todayIndex + 1
         }
     }
 

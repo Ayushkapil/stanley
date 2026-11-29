@@ -1163,6 +1163,9 @@ final class AppState {
             )
             Trail.note(.answeredQuestion)
             if circle?.id == circleId { question = answered }
+            // The day's page in the circle's book: yours, waiting, or the
+            // whole day if yours was the last answer (build 87).
+            Task { await freshenQuestionDays() }
             return true
         } catch {
             surface(error)
@@ -1198,15 +1201,31 @@ final class AppState {
         todayAsked += 1
     }
 
-    /// Your book's pages of revealed days, from the newest.
+    /// The question days in your circles' books, from the newest: the
+    /// revealed ones, and before them those you've answered that haven't
+    /// opened, with only your answer (build 87).
     func loadQuestionDays() async {
         do {
             let page: QuestionDaysPage = try await api.send("GET", "/me/questions", query: ["limit": "50"])
-            questionDays = page.days
+            questionDays = Shelf.questionDays(page)
             questionDaysCursor = page.nextCursor
         } catch APIError.status(404) {
             questionDays = []
             questionDaysCursor = nil
+        } catch {
+            missed(error)
+        }
+    }
+
+    /// The newest stretch again, the older days already here kept: after
+    /// an answer, a day that was waiting may have opened.
+    func freshenQuestionDays() async {
+        guard questionDaysCursor != nil || !questionDays.isEmpty else { return await loadQuestionDays() }
+        do {
+            let page: QuestionDaysPage = try await api.send("GET", "/me/questions", query: ["limit": "50"])
+            let fresh = Shelf.questionDays(page)
+            let ids = Set(fresh.map(\.id))
+            questionDays = fresh + questionDays.filter { !$0.isPending && !ids.contains($0.id) }
         } catch {
             missed(error)
         }
@@ -1686,8 +1705,10 @@ final class AppState {
         }
     }
 
+    /// A page as it now is. Only that page goes: a day has a page in each
+    /// book (build 87), and another of the same day stays.
     private func place(_ page: DayPage) {
-        journalPages.removeAll { $0.id == page.id || $0.day == page.day }
+        journalPages.removeAll { $0.id == page.id }
         journalPages.append(page)
         journalPages.sort { $0.day < $1.day }
     }
@@ -1703,25 +1724,26 @@ final class AppState {
         return fields
     }
 
-    /// Today's page: written, or written again in place of what was there.
-    /// `shared` says where it lands: true in the shared journal of the
-    /// circle on screen, false with you alone; nil leaves a page already
-    /// written where it is.
-    func writeToday(_ runs: [InkRun], shared: Bool? = nil, to recipient: String? = nil) async -> Bool {
+    /// Today's page in one book: written, or written again in place of
+    /// what was there. `shared` is the book (build 87: a day has a page in
+    /// each, and one never stops the other): true, the shared journal of
+    /// the circle on screen, with `to` one person in it; false, your own.
+    func writeToday(_ runs: [InkRun], shared: Bool, to recipient: String? = nil) async -> Bool {
         do {
             var fields = inked(runs)
             fields["tz"] = TimeZone.current.identifier
-            if let shared { fields["shared"] = shared }
-            if shared == true, let recipient { fields["recipient_id"] = recipient }
-            let was = journalPages.first { $0.day == WidgetSnapshot.day(.now) }
+            fields["shared"] = shared
+            if shared, let recipient { fields["recipient_id"] = recipient }
+            let was = Shelf.page(on: WidgetSnapshot.day(.now), in: shared ? circle?.id : nil, of: journalPages)
             let page: DayPage = try await api.send("PUT", "/me/journal/today", json: fields)
+            if let was, was.id != page.id { journalPages.removeAll { $0.id == was.id } }
             place(page)
             Trail.note(.wroteJournal)
             // The shared journal catches up behind the save (build 77): the page
             // closes as soon as it's kept, and a book opened at it re-places itself
             // as the shared days arrive.
             if page.isShared || was?.isShared == true { Task { await loadShared() } }
-            if shared == true, recipient != nil { sentToSomeone() }
+            if shared, recipient != nil { sentToSomeone() }
             return true
         } catch {
             surface(error)
@@ -1743,6 +1765,41 @@ final class AppState {
             surface(error)
             return false
         }
+    }
+
+    /// A photo put on one of your pages (build 87), in whichever book it's
+    /// in. A page holds two; the server refuses a third.
+    func addPagePhoto(to pageId: String, jpeg: Data) async -> Bool {
+        do {
+            let changed = try await api.addPagePhoto(to: pageId, jpeg: jpeg)
+            placed(changed)
+            return true
+        } catch {
+            surface(error)
+            return false
+        }
+    }
+
+    /// A photo taken off one of your pages; its file goes with it.
+    func removePagePhoto(_ photo: PagePhoto, from pageId: String) async {
+        do {
+            let changed: DayPage = try await api.send("DELETE", "/me/journal/pages/\(pageId)/photos/\(photo.id)")
+            placed(changed)
+        } catch {
+            surface(error)
+        }
+    }
+
+    /// The page in your own list, and the shared journal again when it's
+    /// read there too.
+    private func placed(_ page: DayPage) {
+        place(page)
+        if page.isShared { Task { await loadShared() } }
+    }
+
+    /// The photos on one of your pages, wherever it's shown.
+    func photosOnPage(_ pageId: String) -> [PagePhoto] {
+        journalPages.first { $0.id == pageId }?.photos ?? []
     }
 
     func deletePage(_ page: DayPage) async {
@@ -1795,7 +1852,8 @@ final class AppState {
     }
 
     /// Put a page in the shared journal of the circle on screen, or take
-    /// it back. It stays in your own book either way. True once it's done.
+    /// it back. Shared, it's in the circle's book and not your own; taken
+    /// back, it's in yours again (build 87). True once it's done.
     /// `to` is one person in the circle on screen (build 52): the page is
     /// theirs and yours alone to read.
     func sharePage(_ page: DayPage, shared: Bool, to recipient: String? = nil) async -> Bool {

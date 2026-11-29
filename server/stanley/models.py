@@ -478,13 +478,23 @@ class WeeklyReflection(Base):
 
 class JournalPage(Base):
     """A day's page in someone's journal (build 45): what they wrote, in the
-    ink they wrote it in. Read by no one but its writer, anywhere. One per
-    person per day, the day being their own; writing again that day replaces
-    it. It doesn't fade: kept until they delete it or their account."""
+    ink they wrote it in. Read by no one but its writer, anywhere, until
+    they share it. It doesn't fade: kept until they delete it or their
+    account.
+
+    One a day in each book (build 87; until then one a day in all): one
+    kept to yourself, and one in each circle you're in, whether it's for
+    the whole circle or one person in it. Writing again in the same book
+    that day replaces that book's page; a page in a circle's book never
+    stops you writing privately the same day. `slot` is the book: '' for
+    your own, the circle's id for a circle's. A page handed back to its
+    writer (they left the circle, or the person it was for did, or the
+    operator took it down) takes the private slot if it's free that day,
+    and otherwise its own id, so it's never lost to a page already there."""
 
     __tablename__ = "journal_pages"
     __table_args__ = (
-        UniqueConstraint("owner_id", "day", name="uq_journal_page_day"),
+        UniqueConstraint("owner_id", "day", "slot", name="uq_journal_page_slot"),
         Index("ix_journal_pages_circle_day", "circle_id", "day"),
     )
 
@@ -509,8 +519,34 @@ class JournalPage(Base):
     # never paired on a spread. Null for a private page and for a page in
     # the circle's book.
     recipient_id: Mapped[str | None] = mapped_column(ForeignKey("users.id"), nullable=True)
+    # Build 87: which book's page it is that day (above).
+    slot: Mapped[str] = mapped_column(String(32), default="", server_default="")
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class PagePhoto(Base):
+    """A photo its writer put on a page of their journal (build 87): an
+    illustration, at most two to a page (`physics.PHOTOS_PER_PAGE`). It
+    belongs to the page and nothing else: it's never in Today, never kept,
+    never fades, never a cover, and goes when the page does. Read by
+    whoever reads the page: its writer alone, or the circle (or the one
+    person) it's shared with. `place` is which of the page's two it is,
+    0 or 1; `turn` the slight lean it's set down at, in tenths of a
+    degree, chosen when it's placed. No EXIF at all."""
+
+    __tablename__ = "page_photos"
+    __table_args__ = (UniqueConstraint("page_id", "place", name="uq_page_photo_place"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    page_id: Mapped[str] = mapped_column(ForeignKey("journal_pages.id"), index=True)
+    owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
+    place: Mapped[int] = mapped_column(Integer)
+    turn: Mapped[int] = mapped_column(Integer, default=0)
+    blob_key: Mapped[str] = mapped_column(String(128))
+    width: Mapped[int] = mapped_column(Integer)
+    height: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
 class DayMood(Base):

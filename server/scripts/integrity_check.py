@@ -106,6 +106,10 @@ def _blob_checks(con: sqlite3.Connection, blob_dir: str) -> list[tuple[str, int]
         for row in con.execute("SELECT blob_key, deriv_key, thumb_key FROM photo_images"):
             named.update(k for k in row if k)
     named.update(k for (k,) in con.execute("SELECT avatar_key FROM users WHERE avatar_key IS NOT NULL"))
+    # Chosen journal covers (build 76) and the photos on journal pages (build 87).
+    named.update(k for (k,) in con.execute("SELECT journal_cover_key FROM users WHERE journal_cover_key IS NOT NULL"))
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='page_photos'").fetchone():
+        named.update(k for (k,) in con.execute("SELECT blob_key FROM page_photos"))
     photo_files = {f for f in on_disk if not f.startswith("avatars/")}
     # A full-size original is written after the response (photos.py), so a
     # photo seconds old may not have one yet; a missing deriv or thumb is real.

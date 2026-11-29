@@ -124,6 +124,9 @@ _LATER_COLUMNS = {
         "circle_id": "VARCHAR(32) REFERENCES circles(id)",
         # Build 52: a page shared with one person; null for every page there is.
         "recipient_id": "VARCHAR(32) REFERENCES users(id)",
+        # Build 87: the book a page is that day's page of ('' your own);
+        # filled in from circle_id by `_rebuild_journal_pages`.
+        "slot": "VARCHAR(32) NOT NULL DEFAULT ''",
     },
     # Build 35: one circle's countdown, null everywhere else.
     "circles": {"countdown": "JSON"},
@@ -302,7 +305,34 @@ def ensure_schema(engine) -> list[str]:
             # already posted. Loud, so it gets looked at.
             log.exception("ensure_schema: photos rebuild failed; the day's slot is still per person")
 
+    if _page_slot_is_per_day(engine):
+        try:
+            _rebuild(engine, "journal_pages")
+            with engine.begin() as conn:
+                conn.execute(text(
+                    "UPDATE journal_pages SET slot = circle_id WHERE shared AND circle_id IS NOT NULL"
+                ))
+            log.info("ensure_schema: a day has a page in each book")
+        except Exception:
+            # Nothing was changed. The old constraint only means a second
+            # page the same day is refused (409 page_there), never lost.
+            log.exception("ensure_schema: journal_pages rebuild failed; a day still has one page")
+
     return added
+
+
+def _page_slot_is_per_day(engine) -> bool:
+    """Whether journal_pages still has build 45's UNIQUE(owner_id, day): one
+    page a day across every book, until build 87."""
+    from sqlalchemy import inspect
+
+    inspector = inspect(engine)
+    if "journal_pages" not in inspector.get_table_names():
+        return False
+    return any(
+        set(uc["column_names"]) == {"owner_id", "day"}
+        for uc in inspector.get_unique_constraints("journal_pages")
+    )
 
 
 def _photo_slot_is_per_person(engine) -> bool:
@@ -320,7 +350,12 @@ def _photo_slot_is_per_person(engine) -> bool:
 
 
 def _rebuild_photos(engine) -> None:
-    """Make the day's slot per circle (build 17). SQLite can't change a
+    _rebuild(engine, "photos")
+
+
+def _rebuild(engine, name: str) -> None:
+    """Give a table its model's constraints: photos' day slot per circle
+    (build 17), journal_pages' a page a day in each book (build 87). SQLite can't change a
     table's constraints in place, so this is its documented rebuild: a new
     table from the model, every row copied, the old one dropped and the new
     one renamed into its place, in one transaction. Foreign keys are off
@@ -333,13 +368,13 @@ def _rebuild_photos(engine) -> None:
     from sqlalchemy import inspect
     from sqlalchemy.schema import CreateIndex, CreateTable
 
-    from .models import Photo
+    from .models import Base
 
-    table = Photo.__table__
-    have = {c["name"] for c in inspect(engine).get_columns("photos")}
+    table = Base.metadata.tables[name]
+    have = {c["name"] for c in inspect(engine).get_columns(name)}
     columns = ", ".join(c.name for c in table.columns if c.name in have)
     create = str(CreateTable(table).compile(engine)).strip()
-    create = create.replace("CREATE TABLE photos ", "CREATE TABLE photos__rebuild ", 1)
+    create = create.replace(f"CREATE TABLE {name} ", f"CREATE TABLE {name}__rebuild ", 1)
     indexes = [str(CreateIndex(index).compile(engine)) for index in table.indexes]
 
     raw = engine.raw_connection()
@@ -355,14 +390,14 @@ def _rebuild_photos(engine) -> None:
             cur.execute("BEGIN")
             before = len(cur.execute("PRAGMA foreign_key_check").fetchall())
             cur.execute(create)
-            cur.execute(f"INSERT INTO photos__rebuild ({columns}) SELECT {columns} FROM photos")
-            cur.execute("DROP TABLE photos")
-            cur.execute("ALTER TABLE photos__rebuild RENAME TO photos")
+            cur.execute(f"INSERT INTO {name}__rebuild ({columns}) SELECT {columns} FROM {name}")
+            cur.execute(f"DROP TABLE {name}")
+            cur.execute(f"ALTER TABLE {name}__rebuild RENAME TO {name}")
             for index in indexes:
                 cur.execute(index)
             after = len(cur.execute("PRAGMA foreign_key_check").fetchall())
             if after > before:
-                raise RuntimeError(f"photos rebuild would leave {after - before} new dangling references")
+                raise RuntimeError(f"{name} rebuild would leave {after - before} new dangling references")
             cur.execute("COMMIT")
         except Exception:
             cur.execute("ROLLBACK")

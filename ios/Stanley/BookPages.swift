@@ -38,6 +38,10 @@ struct BookActions {
     /// own isn't offered (the server refuses it too).
     var myId: String?
     var reportAnswer: (Answer) -> Void = { _ in }
+    /// A page's photos (build 87): one put on your own page (by the
+    /// page's id), or one taken off it.
+    var addPhoto: (String) -> Void = { _ in }
+    var removePhoto: (String, PagePhoto) -> Void = { _, _ in }
 }
 
 /// A text view that says its words once: as its label, with no value (a
@@ -339,11 +343,18 @@ struct BookPageView: View {
 
     private var written: some View {
         ZStack(alignment: .topLeading) {
+            // The photos its writer put on it (build 87), at the head of
+            // its first page; the words begin on the line below them.
+            if case .written(let day) = page.kind, page.band > 0, let photos = day.photos, !photos.isEmpty {
+                PagePrints(photos: photos, pageId: day.id, remove: live ? { actions.removePhoto(day.id, $0) } : nil)
+                    .frame(width: layout.textWidth, height: page.band)
+            }
             if let text = page.text {
                 InkText(text: text)
-                    .frame(width: layout.textWidth, height: layout.textHeight, alignment: .topLeading)
+                    .frame(width: layout.textWidth, height: layout.textHeight - page.band, alignment: .topLeading)
+                    .offset(y: page.band)
                     .accessibilityLabel(text.string)
-                    // The words, then the week's photos under them.
+                    // The words, then the photos.
                     .accessibilitySortPriority(1)
             }
             // The week's photos that are still there, under a reflection's
@@ -580,6 +591,10 @@ private struct PageMenu: ViewModifier {
                 }
             } label: {
                 Label("Change Ink", systemImage: "pencil.tip")
+            }
+            // Up to two photos, as illustrations (build 87).
+            if (written.photos ?? []).count < PagePrints.most {
+                Button { actions.addPhoto(written.id) } label: { Label("Add Photo", systemImage: "photo.badge.plus") }
             }
             // Into the circle's shared journal, to one person in it (build
             // 52), or back to being yours alone (build 51).
@@ -820,18 +835,33 @@ private struct SharedHalf: View {
         if let page {
             let text = BookType.shared(page, layout: layout)
             let tall = Paginator.height(text, width: column)
-            let rows = max(showing, Int((tall / layout.pitch).rounded(.up)))
+            // Its photos (build 87) at its head, the words below them; the
+            // page scrolls if the two together are longer than it.
+            let photos = page.photos ?? []
+            let band = photos.isEmpty ? 0 : PagePlacement.band(
+                width: column, area: area, pitch: layout.pitch, share: 0.6, leave: 0
+            )
+            let rows = max(showing, Int(((band + tall) / layout.pitch).rounded(.up)))
             ScrollView(.vertical, showsIndicators: false) {
                 ZStack(alignment: .topLeading) {
                     rules(rows)
+                    if band > 0 {
+                        PagePrints(
+                            photos: photos, pageId: page.id,
+                            remove: page.mine && live ? { actions.removePhoto(page.id, $0) } : nil
+                        )
+                        .frame(width: column, height: band)
+                        .offset(x: leading)
+                    }
                     InkText(text: text)
                         .frame(width: column, height: max(tall, layout.pitch), alignment: .topLeading)
-                        .offset(x: leading)
+                        .offset(x: leading, y: band)
                         .accessibilityLabel(page.body)
+                        .accessibilitySortPriority(1)
                 }
                 .frame(width: size.width, height: CGFloat(rows) * layout.pitch, alignment: .topLeading)
             }
-            .scrollDisabled(!live || tall <= area)
+            .scrollDisabled(!live || band + tall <= area)
             .scrollBounceBehavior(.basedOnSize)
         } else {
             ZStack(alignment: .topLeading) {
@@ -932,6 +962,11 @@ private struct HalfMenu: ViewModifier {
             content.contextMenu {
                 if page.mine {
                     Button { actions.editShared(page) } label: { Label("Edit", systemImage: "pencil") }
+                    if (page.photos ?? []).count < PagePrints.most {
+                        Button { actions.addPhoto(page.id) } label: {
+                            Label("Add Photo", systemImage: "photo.badge.plus")
+                        }
+                    }
                     Button { actions.privateShared(page) } label: { Label("Make Private", systemImage: "lock") }
                 } else {
                     Button { actions.reportPage(page) } label: {
@@ -976,5 +1011,84 @@ struct BookThumb: View {
                     .foregroundStyle(BookPaper.quiet)
                     .padding(6)
             }
+    }
+}
+
+// MARK: - Photos on a page
+
+/// The photos a writer put on a page (build 87), at its head, as
+/// illustrations: placed, never gridded. Two are different sizes, the
+/// smaller lower and over the larger's edge, each leaning about a degree,
+/// with the design system's small radius and photo shadow. They belong to
+/// the page: never in Today, never kept, never fading.
+struct PagePrints: View {
+    /// A page holds two (`physics.PHOTOS_PER_PAGE`); the server refuses a third.
+    static let most = 2
+
+    @Environment(AppState.self) private var state
+    @Environment(\.colorScheme) private var colorScheme
+    let photos: [PagePhoto]
+    let pageId: String
+    /// Set on your own page, open: a print's menu takes it off.
+    var remove: ((PagePhoto) -> Void)?
+
+    var body: some View {
+        GeometryReader { geo in
+            let shown = Array(photos.prefix(Self.most))
+            let frames = PagePlacement.frames(
+                aspects: shown.map(\.aspect), in: geo.size, flip: PagePlacement.flips(pageId)
+            )
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(zip(shown, frames).enumerated()), id: \.element.0.id) { _, pair in
+                    photoView(pair.0)
+                        .frame(width: pair.1.width, height: pair.1.height)
+                        .rotationEffect(.degrees(pair.0.turn))
+                        // shadow-photo: 0 2px 5px, a warm brown at 18%.
+                        .shadow(
+                            color: Color(red: 80 / 255, green: 65 / 255, blue: 40 / 255)
+                                .opacity(colorScheme == .dark ? 0 : 0.18),
+                            radius: 2.5, y: 2
+                        )
+                        .modifier(PrintOff(photo: pair.0, remove: remove))
+                        .offset(x: pair.1.minX, y: pair.1.minY)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height, alignment: .topLeading)
+        }
+    }
+
+    private func photoView(_ photo: PagePhoto) -> some View {
+        Color.clear
+            .overlay {
+                SignedImage(url: state.api.absoluteURL(photo.url)) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle().fill(BookPaper.quiet.opacity(0.15))
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .accessibilityElement()
+            .accessibilityLabel("Photo on this page")
+            .accessibilityAddTraits(.isImage)
+    }
+}
+
+/// A print's own menu on your page: it can come off.
+private struct PrintOff: ViewModifier {
+    let photo: PagePhoto
+    let remove: ((PagePhoto) -> Void)?
+
+    func body(content: Content) -> some View {
+        if let remove {
+            content
+                .contextMenu {
+                    Button(role: .destructive) { remove(photo) } label: {
+                        Label("Take Off Page", systemImage: "minus.circle")
+                    }
+                }
+                .accessibilityAction(named: "Take Off Page") { remove(photo) }
+        } else {
+            content
+        }
     }
 }

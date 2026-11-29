@@ -223,8 +223,9 @@ def test_a_page_moves_private_to_circle_to_person_to_private_and_loses_its_heart
 
 
 def test_writing_todays_page_moves_it_the_same_way(circle, db):
-    page = write(circle.ana, "Private first.").json()
-    assert page["shared"] is False
+    """Within the circle's book, that is: since build 87 a page kept to
+    yourself is another book's, and writing one leaves the circle's page
+    where it is (`test_books_apart`)."""
     page = write(circle.ana, "For the circle.", shared=True).json()
     heart(circle.ben, page["id"])
     page = write(circle.ana, "For Ben.", shared=True, to=circle.ben.id).json()
@@ -238,8 +239,16 @@ def test_writing_todays_page_moves_it_the_same_way(circle, db):
     page = write(circle.ana, "For everyone after all.", shared=True).json()
     assert page["recipient"] is None and hearts_on(db, page["id"]) == []
     assert on_spreads(circle.cam, circle.id) == ["ana"] and singles(circle.ben, circle.id) == []
-    page = write(circle.ana, "For Cam.", shared=True, to=circle.cam.id).json()
-    page = write(circle.ana, "Mine again.", shared=False).json()
+    for_cam = write(circle.ana, "For Cam.", shared=True, to=circle.cam.id).json()
+    assert for_cam["id"] == page["id"]
+    # Kept to herself: a page of its own, and Cam's is still Cam's.
+    private = write(circle.ana, "Mine.", shared=False).json()
+    assert (private["shared"], private["circle_id"], private["recipient"]) == (False, None, None)
+    assert private["id"] != for_cam["id"]
+    assert singles(circle.cam, circle.id) == [("2026-06-09", "ana", "cam")]
+    # Taken back once the private page is gone: nobody else reads it.
+    circle.ana.client.delete(f"/me/journal/pages/{private['id']}", headers=circle.ana.h)
+    page = share(circle.ana, for_cam["id"], shared=False).json()
     assert (page["shared"], page["circle_id"], page["recipient"]) == (False, None, None)
     for reader in (circle.ben, circle.cam):
         assert ours(reader, circle.id).json()["days"] == []

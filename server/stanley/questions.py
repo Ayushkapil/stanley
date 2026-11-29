@@ -22,8 +22,8 @@ Revealing is sticky (`DayQuestion.revealed_at`): it's decided by the zones
 people are in now, and someone flying west, or joining from far away, must
 not seal a day the circle has already read.
 
-Answers are kept, as that day's page in each member's own book, until their
-writer deletes their account. Nothing here counts anyone.
+Answers are kept, as that day's page in the circle's book (build 87; it was
+each member's own book), until their writer deletes their account. Nothing here counts anyone.
 """
 from __future__ import annotations
 

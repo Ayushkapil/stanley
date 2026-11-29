@@ -1,11 +1,13 @@
+import PhotosUI
 import SwiftUI
 import UIKit
 
 // The Journal tab (build 46): the pages themselves. There's no cover and
 // nothing to open: the tab lands on today's page, and a swipe to the right
-// turns back through everything before it. Pages turn with the system's own
-// page curl, which follows the finger and is the one page turn on iOS that
-// feels like paper. Along the foot of the page, either side of its number,
+// turns back through everything before it. Pages turn with weight (build
+// 87; until then the system's page curl): the paper runs a little behind
+// the finger, carries on when thrown, and gives at the first and last page
+// (`PageWeight`). Along the foot of the page, either side of its number,
 // are Letters and the circle's questions, which aren't pages (build 49;
 // build 48 had them at the head of the page, build 46 as paper tabs at its
 // edge). Down the right of the page is the rest of the book seen edge-on,
@@ -14,7 +16,7 @@ import UIKit
 
 // MARK: - Turning pages
 
-/// One page, hosted for the page controller.
+/// One page, hosted.
 private final class PageHost: UIHostingController<AnyView> {
     let pageID: String
 
@@ -31,40 +33,46 @@ private final class PageHost: UIHostingController<AnyView> {
     required init?(coder: NSCoder) { fatalError("not used") }
 }
 
-/// The page controller, in a view a little wider than the page: the strip
-/// down the right is the book's fore-edge, drawn over it by `BookEdge`. The
-/// pages stop short of it, so it stays put while they turn; the gestures
-/// are on the whole of it, so a swipe begun at the very edge of the screen
-/// still turns a page.
+/// The pages, in a view a little wider than them: the strip down the right
+/// is the book's fore-edge, drawn over it by `BookEdge`. The pages stop
+/// short of it, so it stays put while they turn; the gestures are on the
+/// whole of it, so a swipe begun at the very edge of the screen still turns
+/// a page.
 private final class TurnerHost: UIViewController {
-    let pages: UIPageViewController
-
-    init(pages: UIPageViewController) {
-        self.pages = pages
-        super.init(nibName: nil, bundle: nil)
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("not used") }
+    /// Where the pages lie, clipped at the fore-edge.
+    let sheet = UIView()
+    var laidOut: () -> Void = {}
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
-        addChild(pages)
-        pages.view.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(pages.view)
+        sheet.translatesAutoresizingMaskIntoConstraints = false
+        sheet.clipsToBounds = true
+        // Past the first and last page, what shows under the page pulled
+        // aside: more paper, the book's own.
+        sheet.backgroundColor = BookPaper.pageUI
+        view.addSubview(sheet)
         NSLayoutConstraint.activate([
-            pages.view.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            pages.view.topAnchor.constraint(equalTo: view.topAnchor),
-            pages.view.bottomAnchor.constraint(equalTo: view.bottomAnchor),
-            pages.view.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -BookLayout.edge),
+            sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            sheet.topAnchor.constraint(equalTo: view.topAnchor),
+            sheet.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            sheet.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -BookLayout.edge),
         ])
-        pages.didMove(toParent: self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        laidOut()
     }
 }
 
-/// The pages, turning. A `UIPageViewController` with the page curl, the
-/// spine on the left; with Reduce Motion on, pages slide instead.
+/// The pages, turning, with weight (build 87; until then the system's page
+/// curl). A page is paper with mass (`PageWeight`): it runs a little behind
+/// the finger, lifting off the next page, which lies beneath it; the page
+/// before comes back over it from the left. Let go, it carries on as it was
+/// thrown and settles on a spring; at the first and last page it gives a
+/// little and comes back. With Reduce Motion the page doesn't move under
+/// the finger: a swipe changes it in place, with a fade.
 private struct PageTurner: UIViewControllerRepresentable {
     let ids: [String]
     /// Changes when anything on any page does, so pages kept ready on
@@ -74,7 +82,8 @@ private struct PageTurner: UIViewControllerRepresentable {
     /// the moment pages arrived ahead of it (a photo kept, a letter opened,
     /// the rest of the book still loading); a name doesn't.
     @Binding var current: String?
-    let curl: Bool
+    /// Whether pages move under the finger: not with Reduce Motion.
+    let moves: Bool
     /// Whether going to a page (a tap on the tab, a letter picked) turns a
     /// page to get there. Not while the ribbon is being dragged.
     let animatesJumps: Bool
@@ -91,17 +100,10 @@ private struct PageTurner: UIViewControllerRepresentable {
 
     func makeUIViewController(context: Context) -> TurnerHost {
         let coordinator = context.coordinator
-        let controller = UIPageViewController(
-            transitionStyle: curl ? .pageCurl : .scroll,
-            navigationOrientation: .horizontal,
-            options: curl ? [.spineLocation: UIPageViewController.SpineLocation.min.rawValue] : nil
-        )
-        controller.isDoubleSided = false
-        controller.dataSource = coordinator
-        controller.delegate = coordinator
-        controller.view.backgroundColor = BookPaper.pageUI
-        let host = TurnerHost(pages: controller)
+        let host = TurnerHost()
         host.loadViewIfNeeded()
+        coordinator.host = host
+        host.laidOut = { [weak coordinator] in coordinator?.laidOut() }
 
         // A drag up or down the fore-edge moves the ribbon. The page turn
         // waits to hear it isn't one, which it knows on the first movement.
@@ -119,33 +121,21 @@ private struct PageTurner: UIViewControllerRepresentable {
         host.view.addGestureRecognizer(shut)
         coordinator.shut = shut
 
-        for recognizer in controller.gestureRecognizers {
-            // The curl also turns a page on a tap near either edge, which
-            // would turn it under a tap meant for a photo or for today's
-            // page. Pages turn by swipe.
-            if recognizer is UITapGestureRecognizer {
-                recognizer.isEnabled = false
-                continue
-            }
-            // The curl's own drag, moved out to the wider view (as the
-            // page controller allows), so it's felt over the fore-edge too.
-            host.view.addGestureRecognizer(recognizer)
-            recognizer.require(toFail: scrub)
-            recognizer.require(toFail: shut)
-        }
-        // Sliding pages (Reduce Motion) are a scroll view's.
-        for case let scroll as UIScrollView in controller.view.subviews {
-            scroll.panGestureRecognizer.require(toFail: scrub)
-            scroll.panGestureRecognizer.require(toFail: shut)
-        }
+        // The page in hand: a drag across. Pages turn by swipe, never by a
+        // tap, which is a photo's or today's page's.
+        let turn = UIPanGestureRecognizer(target: coordinator, action: #selector(Coordinator.turned(_:)))
+        turn.delegate = coordinator
+        turn.maximumNumberOfTouches = 1
+        turn.require(toFail: scrub)
+        turn.require(toFail: shut)
+        host.view.addGestureRecognizer(turn)
+        coordinator.turn = turn
+
         let pinch = UIPinchGestureRecognizer(target: coordinator, action: #selector(Coordinator.pinched(_:)))
         host.view.addGestureRecognizer(pinch)
 
         coordinator.version = version
-        coordinator.controller = controller
-        if let first = coordinator.host(current.flatMap(ids.firstIndex(of:)) ?? 0) {
-            controller.setViewControllers([first], direction: .forward, animated: false)
-        }
+        coordinator.start(at: current.flatMap(ids.firstIndex(of:)) ?? 0)
         return host
     }
 
@@ -155,91 +145,321 @@ private struct PageTurner: UIViewControllerRepresentable {
         coordinator.show(animated: animatesJumps)
     }
 
-    final class Coordinator: NSObject, UIPageViewControllerDataSource, UIPageViewControllerDelegate,
-        UIGestureRecognizerDelegate {
+    static func dismantleUIViewController(_ host: TurnerHost, coordinator: Coordinator) {
+        coordinator.stop()
+    }
+
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        /// Which page is lifted: the one in hand, off the next (on, toward
+        /// today), or the one before, back over it.
+        private enum Lift { case on, back }
+
         var parent: PageTurner
         var version = 0
-        /// A page is mid-turn: nothing else may be set until it lands.
-        var turning = false
-        weak var controller: UIPageViewController?
+        weak var host: TurnerHost?
         weak var scrub: UIPanGestureRecognizer?
         weak var shut: UIPanGestureRecognizer?
+        weak var turn: UIPanGestureRecognizer?
         private var pinchFired = false
 
+        /// The page showing, by name, and the pages made for either side.
+        private var shownID: String?
+        private var hosts: [String: PageHost] = [:]
+        private weak var previous: PageHost?
+        private weak var shown: PageHost?
+        private weak var next: PageHost?
+
+        /// How far the lifted page is from lying flat on the page in hand,
+        /// in points: below zero it's going on, above zero the page before
+        /// is coming back.
+        private var offset: CGFloat = 0
+        private var lift = Lift.on
+        /// Where the finger would have the page; the page follows it.
+        private var finger: CGFloat = 0
+        private var grabbed: CGFloat = 0
+        private var link: CADisplayLink?
+        private var lastTick: CFTimeInterval = 0
+        private var settling: UIViewPropertyAnimator?
+        /// The page asked for when this one was taken in hand. If the book
+        /// asks for another while it's in the air (the ribbon, VoiceOver, a
+        /// page written), that wins over where the hand sent it.
+        private var askedAtGrab: String?
+
+        /// A page is in hand or in the air: nothing else may be set until
+        /// it lands.
+        private var turning: Bool { link != nil || settling != nil }
+        private var width: CGFloat { host?.sheet.bounds.width ?? 0 }
+
         init(_ parent: PageTurner) { self.parent = parent }
+
+        func start(at index: Int) {
+            guard parent.ids.indices.contains(index) else { return }
+            shownID = parent.ids[index]
+            rebuild(fresh: true)
+        }
+
+        func stop() {
+            link?.invalidate()
+            link = nil
+            settling?.stopAnimation(true)
+            settling = nil
+        }
+
+        func laidOut() {
+            if !turning { place() }
+        }
 
         /// Bring what's showing in line with what was asked for: the same
         /// page drawn afresh, or a turn to another. Asked again whenever a
         /// turn lands, in case something changed while it was in the air.
         func show(animated: Bool) {
-            guard let controller, !parent.ids.isEmpty else { return }
             let ids = parent.ids
-            let shown = controller.viewControllers?.first as? PageHost
+            guard host != nil, !ids.isEmpty else { return }
             // A page that's no longer in the book: the book says where to
             // go next (`BookView.follow`); until it does, stay put.
-            guard let wanted = parent.current ?? shown?.pageID, let target = ids.firstIndex(of: wanted) else { return }
-            if let shown, shown.pageID == wanted {
-                shown.rootView = parent.page(target)
-                // Sliding pages keep their neighbors ready; a neighbor made
-                // before something changed would show the old page.
-                if !parent.curl, version != parent.version, !turning, let fresh = host(target) {
-                    controller.setViewControllers([fresh], direction: .forward, animated: false)
-                }
-                version = parent.version
+            guard let wanted = parent.current ?? shownID, let target = ids.firstIndex(of: wanted) else { return }
+            guard !turning else { return }
+            let fresh = version != parent.version
+            version = parent.version
+            if wanted == shownID {
+                rebuild(fresh: fresh)
                 return
             }
-            guard !turning, let next = host(target) else { return }
-            version = parent.version
-            let from = shown.flatMap { ids.firstIndex(of: $0.pageID) }
-            let turns = animated && from != nil
-            if turns { turning = true }
-            controller.setViewControllers(
-                [next], direction: (from ?? 0) <= target ? .forward : .reverse, animated: turns
-            ) { [weak self] _ in
-                guard let self, turns else { return }
-                self.turning = false
-                self.show(animated: false)
+            let from = shownID.flatMap { ids.firstIndex(of: $0) }
+            guard animated, let from, host?.view.window != nil else {
+                shownID = wanted
+                rebuild(fresh: true)
+                return
+            }
+            if !parent.moves {
+                fade { self.shownID = wanted; self.rebuild(fresh: true) }
+                return
+            }
+            // A jump turns one page to get there: the page asked for is
+            // laid where the next (or the one before) would be, and turned to.
+            let page = hosted(target, fresh: true)
+            if target > from { next = page } else { previous = page }
+            lift = target > from ? .on : .back
+            offset = 0
+            place()
+            settle(target > from ? -1 : 1, velocity: 0, byHand: false)
+        }
+
+        // MARK: the pages
+
+        /// A page made for its place in the book, or the one already made.
+        private func hosted(_ index: Int, fresh: Bool) -> PageHost? {
+            guard let host, parent.ids.indices.contains(index) else { return nil }
+            let id = parent.ids[index]
+            if let made = hosts[id] {
+                if fresh { made.rootView = parent.page(index) }
+                return made
+            }
+            let made = PageHost(pageID: id, root: parent.page(index))
+            host.addChild(made)
+            host.sheet.addSubview(made.view)
+            made.didMove(toParent: host)
+            made.view.isHidden = true
+            let layer = made.view.layer
+            layer.shadowColor = UIColor.black.cgColor
+            layer.shadowRadius = 10
+            layer.shadowOffset = .zero
+            hosts[id] = made
+            return made
+        }
+
+        /// The page showing and the pages either side of it, made where
+        /// they're new and drawn again where something's changed; any
+        /// others let go.
+        private func rebuild(fresh: Bool) {
+            guard let id = shownID, let at = parent.ids.firstIndex(of: id) else {
+                // Gone from the book while a page was in the air: lie flat
+                // until the book says where to go (`show`, `BookView.follow`).
+                offset = 0
+                lift = .on
+                place()
+                return
+            }
+            let count = parent.ids.count
+            shown = hosted(at, fresh: true)
+            previous = Shelf.turn(from: at, by: -1, count: count).flatMap { hosted($0, fresh: fresh) }
+            next = Shelf.turn(from: at, by: 1, count: count).flatMap { hosted($0, fresh: fresh) }
+            let keep = Set([previous, shown, next].compactMap { $0?.pageID })
+            for (key, made) in hosts where !keep.contains(key) {
+                made.willMove(toParent: nil)
+                made.view.removeFromSuperview()
+                made.removeFromParent()
+                hosts[key] = nil
+            }
+            offset = 0
+            lift = .on
+            place()
+        }
+
+        /// The lifted page, and the one it lies on.
+        private var lifted: (top: PageHost?, under: PageHost?) {
+            switch lift {
+            case .on: (shown, offset <= 0 ? next : nil)
+            case .back: (previous, shown)
             }
         }
 
-        func host(_ index: Int) -> PageHost? {
-            guard parent.ids.indices.contains(index) else { return nil }
-            return PageHost(pageID: parent.ids[index], root: parent.page(index))
+        /// Where the lifted page sits for an offset.
+        private func shift(_ offset: CGFloat) -> CGFloat {
+            lift == .back ? offset - width : offset
         }
 
-        private func index(of controller: UIViewController) -> Int? {
-            (controller as? PageHost).flatMap { parent.ids.firstIndex(of: $0.pageID) }
+        /// Every page where the offset puts it: the lifted one moved, the
+        /// one under it flat, any other hidden. Only the page in hand is
+        /// read by VoiceOver.
+        private func place() {
+            guard let sheet = host?.sheet else { return }
+            let bounds = sheet.bounds
+            let (top, under) = lifted
+            for made in [previous, shown, next].compactMap({ $0 }) {
+                made.view.transform = .identity
+                made.view.bounds = CGRect(origin: .zero, size: bounds.size)
+                made.view.center = CGPoint(x: bounds.midX, y: bounds.midY)
+                made.view.isHidden = made !== top && made !== under
+                made.view.accessibilityElementsHidden = made !== shown
+                made.view.layer.shadowOpacity = 0
+            }
+            if let under { sheet.bringSubviewToFront(under.view) }
+            guard let top else { return }
+            sheet.bringSubviewToFront(top.view)
+            top.view.transform = CGAffineTransform(translationX: shift(offset), y: 0)
+            // A lifted page casts a little shadow on the one beneath.
+            let layer = top.view.layer
+            let dark = host?.traitCollection.userInterfaceStyle == .dark
+            if layer.shadowPath?.boundingBox.size != bounds.size {
+                layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: bounds.size)).cgPath
+            }
+            layer.shadowOpacity = abs(shift(offset)) < 0.5 ? 0 : (dark ? 0.5 : 0.14)
         }
 
-        func pageViewController(
-            _ pageViewController: UIPageViewController, viewControllerBefore viewController: UIViewController
-        ) -> UIViewController? {
-            index(of: viewController).flatMap { host($0 - 1) }
+        // MARK: the page in hand
+
+        @objc func turned(_ pan: UIPanGestureRecognizer) {
+            guard let view = pan.view else { return }
+            let width = self.width
+            switch pan.state {
+            case .began:
+                catchPage()
+                askedAtGrab = parent.current
+                grabbed = offset
+                finger = offset
+                if parent.moves { follow() }
+            case .changed:
+                guard parent.moves else { return }
+                var pull = grabbed + pan.translation(in: view).x
+                // Past the first and last page it resists.
+                if pull < 0, next == nil { pull = PageWeight.resisted(pull, width: width) }
+                if pull > 0, previous == nil { pull = PageWeight.resisted(pull, width: width) }
+                finger = min(max(pull, -width), width)
+            case .ended, .cancelled, .failed:
+                link?.invalidate()
+                link = nil
+                let velocity = pan.state == .ended ? pan.velocity(in: view).x : 0
+                let ended = pan.state == .ended
+                if parent.moves {
+                    let to = ended ? PageWeight.settle(
+                        offset: offset, velocity: velocity, width: width,
+                        hasNext: next != nil, hasPrevious: previous != nil
+                    ) : 0
+                    settle(to, velocity: velocity, byHand: true)
+                } else {
+                    guard ended else { return }
+                    // Reduce Motion: a quarter of the page, or a flick, is a turn.
+                    let to = PageWeight.settle(
+                        offset: pan.translation(in: view).x, velocity: velocity, width: width / 2,
+                        hasNext: next != nil, hasPrevious: previous != nil
+                    )
+                    guard let page = to < 0 ? next : to > 0 ? previous : nil else { return }
+                    fade { self.shownID = page.pageID; self.rebuild(fresh: false) }
+                    turnedByHand()
+                }
+            default:
+                break
+            }
         }
 
-        func pageViewController(
-            _ pageViewController: UIPageViewController, viewControllerAfter viewController: UIViewController
-        ) -> UIViewController? {
-            index(of: viewController).flatMap { host($0 + 1) }
+        /// A page caught in the air is held where it is.
+        private func catchPage() {
+            guard let settling else { return }
+            let top = lifted.top
+            let x = top?.view.layer.presentation()?.affineTransform().tx ?? top?.view.transform.tx ?? 0
+            settling.stopAnimation(true)
+            self.settling = nil
+            offset = lift == .back ? x + width : x
+            place()
         }
 
-        func pageViewController(
-            _ pageViewController: UIPageViewController, willTransitionTo pendingViewControllers: [UIViewController]
-        ) {
-            turning = true
+        /// Every frame, the paper closes most of the way to the finger.
+        private func follow() {
+            link?.invalidate()
+            lastTick = CACurrentMediaTime()
+            let link = CADisplayLink(target: self, selector: #selector(tick(_:)))
+            link.add(to: .main, forMode: .common)
+            self.link = link
         }
 
-        func pageViewController(
-            _ pageViewController: UIPageViewController, didFinishAnimating finished: Bool,
-            previousViewControllers: [UIViewController], transitionCompleted completed: Bool
-        ) {
-            turning = false
-            guard completed, let shown = pageViewController.viewControllers?.first as? PageHost,
-                  parent.ids.contains(shown.pageID)
-            else { return }
-            parent.current = shown.pageID
+        @objc private func tick(_ link: CADisplayLink) {
+            let now = link.targetTimestamp
+            offset = PageWeight.follow(offset, toward: finger, dt: now - lastTick)
+            lastTick = now
+            lift = offset > 0 && previous != nil ? .back : .on
+            place()
+        }
+
+        /// Let go (or sent): the lifted page goes on, back, or down where
+        /// it was, on the spring, carrying the finger's speed.
+        private func settle(_ to: Int, velocity: CGFloat, byHand: Bool) {
+            if to < 0 { lift = .on } else if to > 0 { lift = .back }
+            place()
+            guard let top = lifted.top else { return }
+            let width = self.width
+            let rest: CGFloat = to < 0 ? -width : to > 0 ? width : 0
+            let timing = UISpringTimingParameters(
+                mass: 1, stiffness: PageWeight.stiffness, damping: PageWeight.dampingCoefficient,
+                initialVelocity: CGVector(dx: PageWeight.springVelocity(velocity, from: offset, to: rest), dy: 0)
+            )
+            let animator = UIViewPropertyAnimator(duration: PageWeight.response, timingParameters: timing)
+            let x = shift(rest)
+            animator.addAnimations { top.view.transform = CGAffineTransform(translationX: x, y: 0) }
+            animator.addCompletion { [weak self] position in
+                guard let self, position == .end else { return }
+                self.settling = nil
+                self.landed(to, byHand: byHand)
+            }
+            settling = animator
+            animator.startAnimation()
+        }
+
+        private func landed(_ to: Int, byHand: Bool) {
+            let page = to < 0 ? next : to > 0 ? previous : nil
+            if let page { shownID = page.pageID }
+            rebuild(fresh: false)
+            if page != nil, byHand { turnedByHand() }
+            show(animated: false)
+        }
+
+        private func turnedByHand() {
+            guard let shownID, parent.ids.contains(shownID) else { return }
+            // Asked for another page meanwhile: that's where the book goes.
+            guard parent.current == nil || parent.current == askedAtGrab || parent.current == shownID else { return }
+            parent.current = shownID
             parent.onTurn()
         }
+
+        /// Reduce Motion's turn: the page changes in place.
+        private func fade(_ change: @escaping () -> Void) {
+            guard let sheet = host?.sheet else { return change() }
+            UIView.transition(with: sheet, duration: 0.2, options: [.transitionCrossDissolve, .allowUserInteraction]) {
+                change()
+            }
+        }
+
+        // MARK: the other gestures
 
         @objc func pinched(_ recognizer: UIPinchGestureRecognizer) {
             switch recognizer.state {
@@ -274,20 +494,32 @@ private struct PageTurner: UIViewControllerRepresentable {
         /// Only a drag that begins at the fore-edge (or a thumb's width in
         /// from it) and sets off up or down is the ribbon's. A drag that
         /// begins anywhere else and sets off straight down shuts the book.
-        /// Anything else, a swipe from the screen's edge included, is a
-        /// page being turned.
+        /// One that sets off across, a swipe from the screen's edge
+        /// included, is a page being turned.
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard recognizer === scrub || recognizer === shut,
-                  let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view else {
+            guard let pan = recognizer as? UIPanGestureRecognizer, let view = pan.view,
+                  recognizer === scrub || recognizer === shut || recognizer === turn else {
                 return true
             }
             let velocity = pan.velocity(in: view)
+            if recognizer === turn { return abs(velocity.x) > abs(velocity.y) }
             let moved = pan.translation(in: view)
             // Where the finger came down, not where it's got to.
             let began = pan.location(in: view).x - moved.x
             let atEdge = began >= view.bounds.width - BookLayout.edge - 16
             if recognizer === scrub { return atEdge && abs(velocity.y) > abs(velocity.x) }
             return !atEdge && velocity.y > 0 && velocity.y > abs(velocity.x) * 1.5
+        }
+
+        /// A page that scrolls (a long shared page) waits to hear the drag
+        /// isn't a turn, which it knows on the first movement.
+        func gestureRecognizer(
+            _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
+        ) -> Bool {
+            guard recognizer === turn, let sheet = host?.sheet, let scroller = other.view as? UIScrollView else {
+                return false
+            }
+            return scroller.isDescendant(of: sheet)
         }
     }
 }
@@ -363,6 +595,13 @@ struct BookView: View {
     @State private var discarding: Letter?
     @State private var reporting: Letter?
     @State private var reportingAnswer: Answer?
+    /// A photo going on a page (build 87): the page's id while the picker's
+    /// open, and what was picked.
+    @State private var photoFor: String?
+    @State private var picking = false
+    @State private var picked: PhotosPickerItem?
+    /// A photo about to come off a page, asked first: its file is deleted.
+    @State private var takingOff: TakingOff?
 
     private var palette: Atmosphere.Palette { Atmosphere.resolve(raw).palette }
 
@@ -376,6 +615,10 @@ struct BookView: View {
     /// There is a shared journal to read: a circle, and a server that
     /// keeps one.
     private var hasOurs: Bool { state.circle != nil && state.sharedAvailable }
+    /// The circle's book is the one open. Never your own in its place: a
+    /// shared journal that hasn't come yet is an empty one until it does
+    /// (build 87; it used to open your own book under the circle's cover).
+    private var readingOurs: Bool { ours && state.circle != nil }
 
     /// Everyone in the circle on screen but you: a page can be for one of them.
     private var people: [CircleMember] {
@@ -407,7 +650,7 @@ struct BookView: View {
                 // while there could be one, the page is the size it was.
                 let layout = (held ? shown : nil) ?? measured
                 let full = CGSize(width: room.width, height: layout.height)
-                let shared = ours && hasOurs
+                let shared = readingOurs
                 let book = shared ? BookBuilder.shared(state, layout: layout) : BookBuilder.book(state, layout: layout)
                 let ids = book.pages.map(\.id)
                 let found = currentID.flatMap(book.index(id:))
@@ -543,7 +786,7 @@ struct BookView: View {
                     // journal (for the circle, or for one person), or
                     // today's page of your own.
                     switch landed {
-                    case .shared, .person: if hasOurs { open(ours: true, at: .own) }
+                    case .shared, .person: if state.circle != nil { open(ours: true, at: .own) }
                     case .privately: openToday()
                     case .asIs: break
                     }
@@ -552,7 +795,7 @@ struct BookView: View {
             }
         }
         .alert(movingTitle, isPresented: present($moving), presenting: moving) { wanted in
-            Button(wanted == .privately ? "Write Privately" : "Share This Page") { begin(wanted) }
+            Button("Share This Page") { begin(wanted) }
             Button("Cancel", role: .cancel) {}
         } message: { wanted in
             Text(movingMessage(wanted))
@@ -575,13 +818,13 @@ struct BookView: View {
                     coverOpen = nil
                 }
             },
-            ours: ours && hasOurs, hasOurs: hasOurs,
+            ours: readingOurs, hasOurs: hasOurs,
             sealed: !state.lettersReceived.sealed.isEmpty,
             ready: state.lettersReceived.sealed.contains { $0.deliverable == true },
             week: state.thisWeek,
             tint: palette.accent,
             back: { shut() },
-            pick: { wanted in if wanted != (ours && hasOurs) { open(ours: wanted) } },
+            pick: { wanted in if wanted != (readingOurs) { open(ours: wanted) } },
             openLetters: { readingLetters = true },
             openWeek: { reflecting = true }
         ))
@@ -608,6 +851,21 @@ struct BookView: View {
         }
         .sheet(item: $reportingAnswer) { answer in
             ReportSheet(target: .dayAnswer(answer))
+        }
+        .photosPicker(isPresented: $picking, selection: $picked, matching: .images, preferredItemEncoding: .current)
+        .onChange(of: picked) { _, item in
+            guard let item, let page = photoFor else { return }
+            picked = nil
+            photoFor = nil
+            Task { await putOnPage(item, page: page) }
+        }
+        .alert("Take this photo off the page?", isPresented: present($takingOff)) {
+            Button("Take Off", role: .destructive) {
+                if let off = takingOff { Task { await state.removePagePhoto(off.photo, from: off.page) } }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It's gone from the page for good, and from anyone it's shared with.")
         }
         .alert("Tear out this page?", isPresented: present($tearingOut)) {
             Button("Delete", role: .destructive) {
@@ -665,7 +923,7 @@ struct BookView: View {
     /// A cover tapped: that book, open at its newest page (your own at
     /// today's), growing from where it lay.
     private func openBook(ours wanted: Bool, layout: BookLayout) {
-        ours = wanted && hasOurs
+        ours = wanted && state.circle != nil
         grid = false
         touched = false
         start = .today
@@ -718,7 +976,7 @@ struct BookView: View {
         if circleId != state.circle?.id { await state.switchCircle(to: circleId) }
         await state.loadShared()
         coverPage = circleId
-        ours = hasOurs
+        ours = state.circle != nil
         let book = BookBuilder.shared(state, layout: layout)
         touched = true
         go(to: book.index(sharedPage: pageId) ?? max(book.pages.count - 1, 0), in: book)
@@ -749,6 +1007,18 @@ struct BookView: View {
         currentID = nil
     }
 
+    /// A page shared from your own book, or taken back from the circle's:
+    /// it's in the other book now, so that's the one that opens, at it.
+    private func moved(_ page: DayPage, shared: Bool, to person: String? = nil) async {
+        guard await state.sharePage(page, shared: shared, to: person) else { return }
+        if shared {
+            await state.loadShared()
+            open(ours: true, at: .shared(page.id))
+        } else {
+            open(ours: false, at: .day(page.day))
+        }
+    }
+
     /// Your own book, at today's page.
     private func openToday() {
         ours = false
@@ -760,25 +1030,24 @@ struct BookView: View {
         go(to: book.todayIndex, in: book)
     }
 
-    /// "+": write today's page, to land privately or in the shared
-    /// journal. A page already written that would move from one to the
-    /// other is asked about first; there's one page a day, so it's that
-    /// page that would move.
+    /// "+": write today's page, in your own book or in the shared journal
+    /// of the circle on screen. A day has a page in each book (build 87),
+    /// so writing in one never touches the other; only a page already in
+    /// the circle's book today, for the whole circle or one person, would
+    /// be moved between them, and that's asked about first.
     private func wants(_ wanted: PageLanding) {
-        let today = state.journalPages.first { $0.day == WidgetSnapshot.day(.now) }
+        let ours = Shelf.page(on: WidgetSnapshot.day(.now), in: state.circle?.id, of: state.journalPages)
         let elsewhere: Bool
         switch wanted {
-        case .asIs: elsewhere = false
-        case .privately: elsewhere = today?.isShared == true
-        case .shared: elsewhere = today.map { !$0.isShared || $0.recipient != nil } ?? false
-        case .person(let person): elsewhere = today.map { $0.recipient?.id != person.id } ?? false
+        case .asIs, .privately: elsewhere = false
+        case .shared: elsewhere = ours?.recipient != nil
+        case .person(let person): elsewhere = ours.map { $0.recipient?.id != person.id } ?? false
         }
         if elsewhere { moving = wanted } else { begin(wanted) }
     }
 
     private var movingTitle: String {
         switch moving {
-        case .privately: "Write today's page privately?"
         case .person(let person): "Share today's page with \(person.displayName ?? "them")?"
         default: "Share today's page?"
         }
@@ -786,22 +1055,25 @@ struct BookView: View {
 
     private func movingMessage(_ wanted: PageLanding) -> String {
         let circle = state.circle?.name ?? "your circle"
-        let today = state.journalPages.first { $0.day == WidgetSnapshot.day(.now) }
+        let ours = Shelf.page(on: WidgetSnapshot.day(.now), in: state.circle?.id, of: state.journalPages)
+        let now = (ours?.recipient?.displayName).map { "is for \($0)" } ?? "is shared with all of \(circle)"
         switch wanted {
-        case .privately:
-            return "Today's page is shared with \(today?.sharedWith ?? circle). Writing it privately takes it back. It stays in yours."
         case .person(let person):
             let name = person.displayName ?? "them"
-            return "You've already written today's page, and a day has one page. Going on puts all of it in \(name)'s book, where only \(name) reads it."
+            return "Today's page in \(circle)'s book \(now), and a day has one page there. Going on puts all of it in \(name)'s book, where only \(name) reads it."
         default:
-            return "You've already written today's page, and a day has one page. Going on puts all of it in \(circle)'s shared journal, where your circle reads it."
+            return "Today's page in \(circle)'s book \(now), and a day has one page there. Going on shares all of it with \(circle)."
         }
     }
 
     private func begin(_ wanted: PageLanding) {
         landing = wanted
-        // Written on today's page of your own book, wherever it lands.
-        openToday()
+        // Under the writing, the book it will be in.
+        switch wanted {
+        case .asIs, .privately: openToday()
+        case .shared, .person:
+            if state.circle != nil { open(ours: true, at: .own) } else { openToday() }
+        }
         write(.today)
     }
 
@@ -815,6 +1087,15 @@ struct BookView: View {
         var instant = Transaction()
         instant.disablesAnimations = true
         withTransaction(instant) { writing = target }
+    }
+
+    /// A photo from the library onto a page (build 87): read upright and
+    /// small, re-encoded on the phone, so nothing of where it was taken
+    /// leaves it (the server keeps no EXIF either).
+    private func putOnPage(_ item: PhotosPickerItem, page: String) async {
+        guard let photo = await LibraryPhoto.load(item, longestSide: 2048),
+              let jpeg = photo.image.jpegData(compressionQuality: 0.88) else { return }
+        _ = await state.addPagePhoto(to: page, jpeg: jpeg)
     }
 
     // MARK: the pages and what lies beside them
@@ -833,7 +1114,9 @@ struct BookView: View {
             deleteLetter: { discarding = $0 },
             reportLetter: { reporting = $0 },
             shareWith: hasOurs ? state.circle?.name : nil,
-            share: { page in Task { _ = await state.sharePage(page, shared: true) } },
+            // A page shared leaves your book for the circle's (build 87):
+            // the circle's book opens at it.
+            share: { page in Task { await moved(page, shared: true) } },
             makePrivate: { page in Task { _ = await state.sharePage(page, shared: false) } },
             heart: { page in
                 if !page.hearted { Haptics.liked() }
@@ -844,14 +1127,21 @@ struct BookView: View {
                 if let page = state.journalPages.first(where: { $0.id == shared.id }) { write(.page(page)) }
             },
             privateShared: { shared in
+                // Taken back, it leaves the circle's book for your own,
+                // which opens at it.
                 if let page = state.journalPages.first(where: { $0.id == shared.id }) {
-                    Task { _ = await state.sharePage(page, shared: false) }
+                    Task { await moved(page, shared: false) }
                 }
             },
             people: hasOurs ? people : [],
-            shareWithPerson: { page, person in Task { _ = await state.sharePage(page, shared: true, to: person.id) } },
+            shareWithPerson: { page, person in Task { await moved(page, shared: true, to: person.id) } },
             myId: state.myId,
-            reportAnswer: { reportingAnswer = $0 }
+            reportAnswer: { reportingAnswer = $0 },
+            addPhoto: { id in
+                photoFor = id
+                picking = true
+            },
+            removePhoto: { id, photo in takingOff = TakingOff(page: id, photo: photo) }
         )
         let accent = palette.accent
         let state = self.state
@@ -862,17 +1152,18 @@ struct BookView: View {
         hasher.combine(state.reflections)
         hasher.combine(state.journalTitle)
         hasher.combine(state.sharedDays)
+        hasher.combine(state.questionDays)
         hasher.combine(state.circle?.name)
         hasher.combine(ours)
         hasher.combine(layout)
         let version = hasher.finalize()
-        let shared = ours && hasOurs
+        let shared = readingOurs
         let whole = CGSize(width: layout.width + BookLayout.edge, height: layout.height)
         let count = book.pages.count
 
         return ZStack(alignment: .topLeading) {
             PageTurner(
-                ids: ids, version: version, current: $currentID, curl: !reduceMotion, animatesJumps: animatesJumps,
+                ids: ids, version: version, current: $currentID, moves: !reduceMotion, animatesJumps: animatesJumps,
                 page: { at in
                     AnyView(
                         BookPageView(page: book.pages[at], number: at + 1, layout: layout, actions: actions)
@@ -919,8 +1210,7 @@ struct BookView: View {
                 },
                 onClose: { shut() }
             )
-            // Made again if Reduce Motion changes (curl or slide is decided
-            // when the page controller is), and for the other book.
+            // Made again if Reduce Motion changes, and for the other book.
             .id("\(reduceMotion)-\(shared)")
             .transition(.opacity)
             .frame(width: whole.width, height: whole.height)
@@ -990,6 +1280,7 @@ struct BookView: View {
         case .today: at = book.todayIndex
         case .day(let day): at = book.index(day: day) ?? book.todayIndex
         case .own: at = book.ownIndex ?? book.todayIndex
+        case .shared(let id): at = book.index(sharedPage: id) ?? max(book.pages.count - 1, 0)
         }
         go(to: at, in: book)
     }
@@ -1042,8 +1333,7 @@ struct BookView: View {
     /// A page turned by VoiceOver: turned, and said where it landed, as a
     /// paged view says it ("Saturday, 14 November 2026. Page 64 of 65").
     private func turnForVoiceOver(from at: Int, by: Int, in book: Book) {
-        let target = at + by
-        guard book.pages.indices.contains(target) else { return }
+        guard let target = Shelf.turn(from: at, by: by, count: book.pages.count) else { return }
         jump(to: target, in: book)
         let said = "\(book.pages[target].name). Page \(target + 1) of \(book.pages.count)"
         UIAccessibility.post(notification: .pageScrolled, argument: said)
@@ -1413,4 +1703,11 @@ private struct BookGrid: View {
             }
         )
     }
+}
+
+/// A photo about to come off a page (build 87).
+struct TakingOff: Identifiable {
+    let page: String
+    let photo: PagePhoto
+    var id: String { photo.id }
 }

@@ -77,6 +77,9 @@ def referenced_keys(database: Path) -> set[str]:
                 keys.update(k for k in (a, b, c) if k)
         for (avatar, cover) in con.execute("SELECT avatar_key, journal_cover_key FROM users"):
             keys.update(k for k in (avatar, cover) if k)
+        # The photos put on journal pages (build 87).
+        if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='page_photos'").fetchone():
+            keys.update(k for (k,) in con.execute("SELECT blob_key FROM page_photos") if k)
         return keys
     finally:
         con.close()

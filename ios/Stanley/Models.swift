@@ -518,6 +518,9 @@ struct DayPage: Codable, Identifiable, Hashable {
     let recipient: UserBrief?
     let createdAt: Date
     let updatedAt: Date
+    /// The photos its writer put on it (build 87), at most two. Nil from a
+    /// server before 87.
+    var photos: [PagePhoto]? = nil
 
     /// The page as stretches of ink, whichever way it was kept: one
     /// stretch for a page in one ink.
@@ -547,8 +550,25 @@ struct SharedPage: Codable, Identifiable, Hashable {
     /// The one person it's for (build 52): a page shared with one person
     /// is read by them and its writer alone. Nil for a circle's page.
     let to: UserBrief?
+    /// Its photos (build 87): whoever reads the page sees them.
+    var photos: [PagePhoto]? = nil
 
     var stretches: [InkRun] { InkRun.stretches(body: body, ink: ink, runs: runs) }
+}
+
+/// A photo on a journal page (build 87), placed there by its writer as an
+/// illustration. It belongs to the page: never in Today, never kept, never
+/// fading, never a cover. `turn` is its lean in degrees, the same on every
+/// phone; `width` and `height` are its shape.
+struct PagePhoto: Codable, Identifiable, Hashable {
+    let id: String
+    let url: String
+    let width: Int
+    let height: Int
+    let turn: Double
+
+    /// Width over height, never zero.
+    var aspect: CGFloat { CGFloat(max(width, 1)) / CGFloat(max(height, 1)) }
 }
 
 /// Two facing pages of the shared journal: two people's pages from the
@@ -714,17 +734,33 @@ struct QuestionCircle: Codable, Hashable {
     let name: String
 }
 
-/// A revealed day, in any of your circles: what goes in your book.
+/// A day's question in one of your circles: a page of that circle's book
+/// (build 87; it was in your own book). Revealed, everyone's answers;
+/// pending, only yours, until the day opens.
 struct QuestionDay: Codable, Identifiable, Hashable {
     let circle: QuestionCircle
     let question: DayQuestionText
     let answers: [Answer]
+    /// Answered by you and not yet revealed. Never from the server: made
+    /// on the phone from `QuestionDaysPage.pending`.
+    var pending: Bool?
 
     var id: String { "\(circle.id)-\(question.id)" }
+    var isPending: Bool { pending == true }
+}
+
+/// A day you've answered that hasn't revealed (build 87): your own answer,
+/// and nothing of anyone else's.
+struct PendingQuestionDay: Codable, Hashable {
+    let circle: QuestionCircle
+    let question: DayQuestionText
+    let answer: Answer
 }
 
 struct QuestionDaysPage: Codable {
     let days: [QuestionDay]
+    /// Only on the first stretch, and only from a server since build 87.
+    let pending: [PendingQuestionDay]?
     let nextCursor: String?
 }
 

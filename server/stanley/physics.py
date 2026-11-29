@@ -41,6 +41,12 @@ CIRCLES_PER_PERSON = 5
 # that day is still the person's own. Never shown as a number anywhere.
 PHOTOS_PER_ENTRY = 3
 
+# --- A page's photos (build 87) ------------------------------------------------
+# Illustrations a writer puts on a page of their journal: a different thing
+# from the day's entry photos. They belong to the page alone (never in Today,
+# never kept, never fading, never a cover). A third is refused.
+PHOTOS_PER_PAGE = 2
+
 # --- Redo (§8.4 amendment) ----------------------------------------------------
 # Capture is still a commitment, but the first minutes are allowed to be a
 # mistake: deleting the day's photo refunds the slot exactly once. A second

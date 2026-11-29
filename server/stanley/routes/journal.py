@@ -14,6 +14,7 @@ from datetime import date, datetime, timedelta
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import and_, delete, or_, select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
@@ -23,10 +24,10 @@ from ..deps import (
     active_circle_id, event, get_clock, get_current_user, get_db, get_notifier, get_settings, get_storage,
     membership_in, refuse_objectionable, require_membership,
 )
-from ..images import BadImage, Busy, process_cover
+from ..images import BadImage, Busy, process_cover, process_page_photo
 from ..notifications import send_journal_page_notices, send_question_nudges
 from ..models import (
-    Anchor, Circle, CirclePrompt, DayAnswer, DayQuestion, JournalEntry, JournalPage, Membership, PageHeart, Photo, PromptResponse, Report,
+    Anchor, Circle, CirclePrompt, DayAnswer, DayQuestion, JournalEntry, JournalPage, Membership, PageHeart, PagePhoto, Photo, PromptResponse, Report,
     User, WeeklyReflection, new_id,
 )
 from ..ratelimit import per_person
@@ -417,6 +418,34 @@ def page_runs(row: JournalPage) -> list[dict] | None:
     return runs
 
 
+def page_photos(db: Session, row: JournalPage, settings, now: datetime | None) -> list[dict]:
+    """The photos its writer put on a page (build 87), in their places,
+    each behind a signed link. Only ever in a payload about the page, to
+    someone who may read the page."""
+    if settings is None or now is None:
+        return []
+    return [
+        {
+            "id": p.id,
+            "url": read_url(settings, p.blob_key, now),
+            "width": p.width,
+            "height": p.height,
+            "turn": p.turn / 10,
+        }
+        for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == row.id).order_by(PagePhoto.place)).all()
+    ]
+
+
+def forget_page_photos(db: Session, storage, page_ids) -> None:
+    """A page's photos go with it, files and all, once this commits."""
+    if not page_ids:
+        return
+    for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id.in_(list(page_ids)))).all():
+        delete_after_commit(db, storage, p.blob_key)
+        db.delete(p)
+    db.flush()
+
+
 def _page_payload(db: Session, row: JournalPage, settings=None, now: datetime | None = None) -> dict:
     """A page as its writer is sent it: with whether it's shared, in which
     circle, and (build 52) with whom, when it's one person and not the
@@ -431,6 +460,7 @@ def _page_payload(db: Session, row: JournalPage, settings=None, now: datetime | 
         "circle_id": row.circle_id if row.shared else None,
         "circle_name": circle_name(db, row.circle_id) if row.shared else None,
         "recipient": user_brief(db, row.recipient_id, settings, now) if row.shared and row.recipient_id else None,
+        "photos": page_photos(db, row, settings, now),
         "created_at": iso(row.created_at),
         "updated_at": iso(row.updated_at),
     }
@@ -551,14 +581,18 @@ def write_today(
     notifier=Depends(get_notifier),
 ):
     """Today's page: the server says which day (the writer's own, from the
-    zone the phone sends). One a day: writing again replaces what was
-    there, it doesn't add to it. `shared` says where it lands (build 51):
-    in the shared journal of the circle on screen, or with its writer
-    alone; left out, a page stays where it was. With `shared` true,
-    `recipient_id` (build 52) makes it one member's of that circle rather
-    than the whole circle's. A page that lands somewhere it wasn't tells
-    the people who read it there, if they asked (§10 N7, build 57); a
-    rewrite in place tells nobody."""
+    zone the phone sends). One a day in each book (build 87; one a day in
+    all until then): writing again in the same book replaces that book's
+    page, it doesn't add to it, and never touches another book's. `shared`
+    says which book (build 51): true, the shared journal of the circle on
+    screen; false, the writer's own. With `shared` true, `recipient_id`
+    (build 52) makes it one member's of that circle rather than the whole
+    circle's; that's still the circle's page for the day, so writing to
+    the whole circle after it moves it there. Left out (a build before 87,
+    which knew one page a day), the page rewritten is today's private one,
+    or else the one shared today, or a new private one. A page that lands
+    somewhere it wasn't tells the people who read it there, if they asked
+    (§10 N7, build 57); a rewrite in place tells nobody."""
     tz = _zone(user, body.tz)
     if body.runs:
         words, ink, inks = _inked(body.runs)
@@ -566,44 +600,48 @@ def write_today(
         words, ink, inks = _words(body.body), _ink(body.ink), None
     now = clock.now()
     day = journal.local_day(now, tz)
-    mine = (JournalPage.owner_id == user.id, JournalPage.day == day)
-    was = db.scalars(select(JournalPage).where(*mine)).first()
+    today = db.scalars(
+        select(JournalPage).where(JournalPage.owner_id == user.id, JournalPage.day == day).order_by(JournalPage.created_at)
+    ).all()
     if body.shared:
         circle_id, recipient_id = _destination(db, user, active, body.recipient_id)
-        shared = True
-    elif body.shared is None and was is not None and was.shared:
-        shared, circle_id, recipient_id = True, was.circle_id, was.recipient_id
+        shared, slot = True, circle_id
+        was = next((p for p in today if p.slot == slot), None)
+    elif body.shared is False:
+        shared, circle_id, recipient_id, slot = False, None, None, ""
+        was = next((p for p in today if p.slot == ""), None)
     else:
-        shared, circle_id, recipient_id = False, None, None
+        was = next((p for p in today if not p.shared), None) or next(iter(today), None)
+        if was is not None:
+            shared, circle_id, recipient_id, slot = was.shared, was.circle_id, was.recipient_id, was.slot
+        else:
+            shared, circle_id, recipient_id, slot = False, None, None, ""
     if shared:
         # What a circle (or someone in it) reads goes past the word filter;
         # a private page doesn't.
         refuse_objectionable(words)
-    moved = was is not None and was.shared and (
-        not shared or (was.circle_id, was.recipient_id) != (circle_id, recipient_id)
-    )
-    # Decided before the upsert: `was` is the same row as the one read back
-    # after it, refreshed to what it is now.
-    landed = shared and (was is None or not was.shared or moved)
+    # Within its circle, from one person to the whole circle or another.
+    moved = was is not None and was.shared and (was.circle_id, was.recipient_id) != (circle_id, recipient_id)
+    landed = shared and (was is None or moved)
     if moved:
         # Out of where it was: the hearts left on it there go.
         sharing.drop_hearts(db, was.id)
-    db.execute(
-        sqlite_insert(JournalPage)
-        .values(
-            id=new_id(), owner_id=user.id, day=day, body=words, ink=ink, inks=inks,
-            shared=shared, circle_id=circle_id, recipient_id=recipient_id, created_at=now, updated_at=now,
+    if was is None:
+        row = JournalPage(
+            id=new_id(), owner_id=user.id, day=day, body=words, ink=ink, inks=inks, shared=shared,
+            circle_id=circle_id, recipient_id=recipient_id, slot=slot, created_at=now, updated_at=now,
         )
-        .on_conflict_do_update(
-            index_elements=["owner_id", "day"],
-            set_={
-                "body": words, "ink": ink, "inks": inks, "shared": shared, "circle_id": circle_id,
-                "recipient_id": recipient_id, "updated_at": now,
-            },
-        )
-    )
-    row = db.scalars(select(JournalPage).where(*mine)).one()
-    db.refresh(row)
+        db.add(row)
+        try:
+            db.flush()
+        except IntegrityError:
+            # Two at once, for the same book: the other one is that book's page.
+            raise HTTPException(409, {"code": "page_there"})
+    else:
+        row = was
+        row.body, row.ink, row.inks = words, ink, inks
+        row.shared, row.circle_id, row.recipient_id = shared, circle_id, recipient_id
+        row.updated_at = now
     if landed:
         event("page_shared", circle=circle_id, user=user.id)
         send_journal_page_notices(db, notifier, row, user, now, later=background)
@@ -646,12 +684,94 @@ def delete_page(
     page_id: str,
     db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
+    storage=Depends(get_storage),
 ):
     """A page never fades, but its writer can always tear it out. Out of
-    a circle's book too, if it was in one."""
+    a circle's book too, if it was in one, and its photos with it."""
     row = _own_page(db, user, page_id)
     db.execute(delete(PageHeart).where(PageHeart.page_id == row.id))
+    forget_page_photos(db, storage, [row.id])
     db.delete(row)
+
+
+# --- A page's photos (build 87) ---------------------------------------------
+#
+# Up to two photos its writer puts on a page, as illustrations: placed, not
+# gridded, each at a slight lean of its own. They belong to the page: never
+# in Today, never kept, never fading, never a journal's cover, nothing else
+# reads them. Whoever reads the page sees them (its writer alone, or the
+# circle or one person it's shared with); they go when the page does.
+
+_TURNS = [t for t in range(-14, 15) if abs(t) >= 4]
+
+
+@router.post("/me/journal/pages/{page_id}/photos", status_code=201, dependencies=[per_person("avatar")])
+def add_page_photo(
+    page_id: str,
+    file: UploadFile = File(...),
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+    storage=Depends(get_storage),
+):
+    """A photo from the phone's library, put on one of your pages. A third
+    on one page is refused (409 `page_full`)."""
+    row = _own_page(db, user, page_id)
+    taken = set(db.scalars(select(PagePhoto.place).where(PagePhoto.page_id == row.id)).all())
+    free = [n for n in range(physics.PHOTOS_PER_PAGE) if n not in taken]
+    if not free:
+        raise HTTPException(409, {"code": "page_full"})
+    data = file.file.read(settings.max_upload_bytes + 1)
+    if len(data) > settings.max_upload_bytes:
+        raise HTTPException(413, {"code": "too_large"})
+    try:
+        jpeg, width, height = process_page_photo(data)
+    except BadImage:
+        raise HTTPException(400, {"code": "bad_image"})
+    except Busy:
+        raise HTTPException(503, {"code": "busy"})
+    photo_id = new_id()
+    key = f"page-photos/{user.id}-{photo_id}.jpg"
+    now = clock.now()
+    photo = PagePhoto(
+        id=photo_id, page_id=row.id, owner_id=user.id, place=free[0],
+        turn=_TURNS[int(photo_id[:8], 16) % len(_TURNS)],
+        blob_key=key, width=width, height=height, created_at=now,
+    )
+    db.add(photo)
+    try:
+        db.flush()
+    except IntegrityError:
+        # Two at once for the same place: one of them is the page's.
+        db.rollback()
+        raise HTTPException(409, {"code": "page_full"})
+    storage.put(key, jpeg)
+    row.updated_at = now
+    event("page_photo_added", user=user.id)
+    return _page_payload(db, row, settings, now)
+
+
+@router.delete("/me/journal/pages/{page_id}/photos/{photo_id}")
+def remove_page_photo(
+    page_id: str,
+    photo_id: str,
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+    storage=Depends(get_storage),
+):
+    """Take a photo off your page. The file goes once this commits."""
+    row = _own_page(db, user, page_id)
+    photo = db.get(PagePhoto, photo_id)
+    if photo is None or photo.page_id != row.id:
+        raise HTTPException(404, "not found")
+    delete_after_commit(db, storage, photo.blob_key)
+    db.delete(photo)
+    row.updated_at = now = clock.now()
+    db.flush()
+    return _page_payload(db, row, settings, now)
 
 
 # --- The shared journal ---------------------------------------------------------
@@ -701,6 +821,7 @@ def _shared_payload(
         # Build 52: the one person it's shared with, or None for a page in
         # the circle's book.
         "to": user_brief(db, row.recipient_id, settings, now) if row.recipient_id else None,
+        "photos": page_photos(db, row, settings, now),
         "mine": mine,
         "hearted": (not mine) and db.get(PageHeart, (row.id, viewer.id)) is not None,
         "hearts": _heart_faces(db, settings, now, row, blocked) if mine else None,
@@ -721,9 +842,16 @@ def share_page(
 ):
     """Put a page you've written into the shared journal of the circle on
     screen, or give it to one person in that circle (`recipient_id`, build
-    52), or take it back. Either way it stays in your own book. Landing
+    52), or take it back. Shared, it's read in that circle's book and no
+    longer in your own (build 87: the phone builds your own book from the
+    pages that aren't shared); taken back, it's in yours again. Landing
     somewhere new tells the people who read it there, if they asked (§10
-    N7, build 57); taking it back tells nobody."""
+    N7, build 57); taking it back tells nobody.
+
+    A day has one page in each book (build 87), so a page can't go where
+    that book already has one for its day: 409 `page_there`, and nothing
+    moves. (Within one circle, from the whole of it to one person in it or
+    back, is the same book.)"""
     row = _own_page(db, user, page_id)
     now = clock.now()
     if body.shared:
@@ -731,6 +859,7 @@ def share_page(
         refuse_objectionable(row.body)
         landed = not row.shared or (row.circle_id, row.recipient_id) != (circle_id, recipient_id)
         if landed:
+            _take_slot(db, row, circle_id)
             # Somewhere new (from another book or person, perhaps: the
             # hearts left on it there don't come with it).
             sharing.drop_hearts(db, row.id)
@@ -739,9 +868,26 @@ def share_page(
         if landed:
             send_journal_page_notices(db, notifier, row, user, now, later=background)
     elif row.shared:
+        _take_slot(db, row, "")
         sharing.drop_hearts(db, row.id)
         row.shared, row.circle_id, row.recipient_id = False, None, None
     return _page_payload(db, row, settings, now)
+
+
+def _take_slot(db: Session, row: JournalPage, slot: str) -> None:
+    """Move a page into a book's place for its day, or 409 `page_there`
+    when that book has a page that day already."""
+    if row.slot == slot:
+        return
+    there = db.scalars(
+        select(JournalPage.id).where(
+            JournalPage.owner_id == row.owner_id, JournalPage.day == row.day,
+            JournalPage.slot == slot, JournalPage.id != row.id,
+        )
+    ).first()
+    if there is not None:
+        raise HTTPException(409, {"code": "page_there"})
+    row.slot = slot
 
 
 @router.get("/circles/{circle_id}/journal")
@@ -1222,17 +1368,23 @@ def my_question_days(
     limit: int = Query(default=PAGE, ge=1, le=PAGE_MAX),
     cursor: str | None = Query(default=None, max_length=200),
 ):
-    """The days of the circles' questions, for your own book: every day that
-    has opened in a circle you're in, from the day you joined it, newest
-    first, a page each, with what everyone said. A day nobody answered (that
-    you can see) isn't a page. Leaving a circle takes its days out of your
-    book; they were the circle's to read together."""
+    """The days of the circles' questions, for each circle's book (build 87;
+    they were in your own book until then): every day that has opened in a
+    circle you're in, from the day you joined it, newest first, a page
+    each, with what everyone said. A day nobody answered (that you can see)
+    isn't a page. Leaving a circle takes its days out of your hands; they
+    were the circle's to read together.
+
+    `pending` (build 87, with the first stretch only): the days you've
+    answered that haven't opened yet, each with your own answer and
+    nothing of anyone else's, not even whether they've answered. The
+    circle's book shows it as a page waiting to be read."""
     now = clock.now()
     rows = db.execute(
         select(Membership, Circle).join(Circle, Circle.id == Membership.circle_id).where(Membership.user_id == user.id)
     ).all()
     if not rows:
-        return {"days": [], "next_cursor": None}
+        return {"days": [], "pending": [], "next_cursor": None}
     first = {m.circle_id: questions.joined_on(m, user) for m, _ in rows}
     names = {c.id: c for _, c in rows}
     # Open what's due first, so the book and Today agree.
@@ -1273,7 +1425,25 @@ def my_question_days(
     more = after is not None and db.scalars(
         select(DayQuestion.id).where(*window, _before((DayQuestion.day, DayQuestion.id), after)).limit(1)
     ).first() is not None
-    return {"days": days, "next_cursor": after if more else None}
+    pending = []
+    if cursor is None:
+        waiting = db.execute(
+            select(DayQuestion, DayAnswer)
+            .join(DayAnswer, DayAnswer.question_id == DayQuestion.id)
+            .where(
+                DayQuestion.circle_id.in_(first), DayQuestion.revealed_at.is_(None), DayAnswer.user_id == user.id,
+            )
+            .order_by(DayQuestion.day.desc(), DayQuestion.id.desc())
+        ).all()
+        pending = [
+            {
+                "circle": {"id": question.circle_id, "name": names[question.circle_id].name},
+                "question": _day_question_payload(question),
+                "answer": _day_answer_payload(db, settings, now, answer),
+            }
+            for question, answer in waiting
+        ]
+    return {"days": days, "pending": pending, "next_cursor": after if more else None}
 
 
 def readable_day_answer(db: Session, user: User, answer_id: str, now: datetime) -> DayAnswer | None:

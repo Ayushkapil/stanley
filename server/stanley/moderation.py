@@ -42,7 +42,7 @@ from sqlalchemy.orm import Session
 from . import physics, sharing
 from .decay import delete_comments, scrub
 from .models import (
-    CircleLetter, CircleNote, CirclePrompt, Comment, DayAnswer, DayQuestion, JournalPage, PersonLetter, Photo, PhotoImage, PromptResponse,
+    CircleLetter, CircleNote, CirclePrompt, Comment, DayAnswer, DayQuestion, JournalPage, PagePhoto, PersonLetter, Photo, PhotoImage, PromptResponse,
     Report, User,
 )
 
@@ -379,6 +379,11 @@ def _main(argv: list[str] | None = None) -> int:  # pragma: no cover - a thin sh
                     to = f" to {pg.recipient_id}" if pg.recipient_id else ""
                     print(f"shared page {pg.id} by {pg.owner_id} in circle {pg.circle_id}{to} for {pg.day}")
                     print(f"body: {pg.body}")
+                    # Build 87: the photos on it, by blob key.
+                    for ph in session.scalars(
+                        select(PagePhoto).where(PagePhoto.page_id == pg.id).order_by(PagePhoto.place)
+                    ).all():
+                        print(f"page photo {ph.id}: {ph.blob_key}")
             if r.letter_id:
                 le = session.get(PersonLetter, r.letter_id)
                 if le is None:

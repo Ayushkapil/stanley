@@ -16,7 +16,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
 from . import journal, physics
@@ -42,16 +42,26 @@ def drop_hearts(db: Session, page_id: str) -> None:
 def unshare(db: Session, page_ids: list[str]) -> None:
     """Pages going back to being their writer's alone. The hearts left on
     them go: they were left on a page in the circle's book (or by the one
-    person it was shared with)."""
+    person it was shared with).
+
+    Each takes its writer's private place for its day if that's free, and
+    otherwise a place of its own (its id), since a day has one page in each
+    book (build 87): a page handed back is never lost to a page its writer
+    kept to themselves that day."""
     if not page_ids:
         return
     db.execute(delete(PageHeart).where(PageHeart.page_id.in_(page_ids)))
-    db.execute(
-        update(JournalPage)
-        .where(JournalPage.id.in_(page_ids))
-        .values(shared=False, circle_id=None, recipient_id=None)
-        .execution_options(synchronize_session="fetch")
-    )
+    for row in db.scalars(select(JournalPage).where(JournalPage.id.in_(page_ids))).all():
+        taken = db.scalars(
+            select(JournalPage.id).where(
+                JournalPage.owner_id == row.owner_id, JournalPage.day == row.day,
+                JournalPage.slot == "", JournalPage.id != row.id,
+            )
+        ).first()
+        row.shared, row.circle_id, row.recipient_id = False, None, None
+        row.slot = row.id if taken else ""
+        # One at a time, so two handed back for the same day see each other.
+        db.flush()
 
 
 def leave_book(db: Session, circle_id: str, user_id: str) -> None:

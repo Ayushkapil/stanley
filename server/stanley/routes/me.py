@@ -22,7 +22,7 @@ from ..milestones import milestone_payload, surface_due
 from ..models import (
     Anchor, Block, CircleLetter, CircleNote, CirclePrompt, Comment, DayAnswer, DayMood, DayNudge, DayQuestion, JournalEntry, Like, Membership, Milestone,
     NotificationLog, PersonLetter, Photo, PhotoTag, PromptResponse, PushToken, Report, Rest,
-    JournalPage, ReturnedLog, User, WeeklyReflection, new_id,
+    JournalPage, PagePhoto, ReturnedLog, User, WeeklyReflection, new_id,
 )
 from ..storage import delete_after_commit
 from ..serialize import avatar_url, blocked_ids, circle_name, entry_extras, iso, journal_body, memory_payload, user_brief
@@ -361,6 +361,17 @@ def dismiss_milestone(
         m.dismissed = True
 
 
+
+def _page_photo_files(db: Session, storage, zf, page: JournalPage) -> list[str]:
+    """A page's photos written into an export, and their names there."""
+    names = []
+    for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == page.id).order_by(PagePhoto.place)).all():
+        if storage.exists(p.blob_key):
+            name = f"journal/{page.day.isoformat()}-{page.id[:8]}-{p.place + 1}.jpg"
+            zf.writestr(name, storage.get(p.blob_key))
+            names.append(name)
+    return names
+
 @router.get("/me/export")
 def export_memories(
     db: Session = Depends(get_db, scope="function"),
@@ -440,6 +451,9 @@ def export_memories(
             # how many characters of the page are in it.)
             {"day": page.day.isoformat(), "ink": page.ink, "page": page.body}
             | ({"inks": json.loads(page.inks)} if page.inks else {})
+            # (`photos`, build 87: the photos you put on the page, as files
+            # in the archive.)
+            | ({"photos": photos} if (photos := _page_photo_files(db, storage, zf, page)) else {})
             # (`shared_with`, build 51: the circle whose shared journal the
             # page is in; `shared_with_person`, build 52, the one person it
             # was shared with instead.)
@@ -563,6 +577,11 @@ def delete_account(
     # The pages of their journal (build 45), and what they called it; the
     # hearts on any they'd shared, and the hearts they left (build 51).
     sharing.forget_person(db, user.id)
+    # The photos they put on their pages (build 87), files and all.
+    for p in db.scalars(select(PagePhoto).where(PagePhoto.owner_id == user.id)).all():
+        delete_after_commit(db, storage, p.blob_key)
+        db.delete(p)
+    db.flush()
     db.execute(delete(JournalPage).where(JournalPage.owner_id == user.id))
     user.journal_title = None
     # The marks they left on their days (build 52).

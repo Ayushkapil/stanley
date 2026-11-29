@@ -252,3 +252,22 @@ def _process_cover(data: bytes) -> bytes:
     buf = BytesIO()
     rgb.save(buf, format="JPEG", quality=JPEG_QUALITY)
     return buf.getvalue()
+
+
+def process_page_photo(data: bytes) -> tuple[bytes, int, int]:
+    with image_slot():
+        return _process_page_photo(data)
+
+
+def _process_page_photo(data: bytes) -> tuple[bytes, int, int]:
+    """A photo put on a journal page (build 87), and its size: upright,
+    downscaled as a cover is, every bit of EXIF dropped (GPS above all, and
+    the timestamp: it's an illustration, not a moment). Not cropped; the
+    page shows it whole, as a print."""
+    img = _open(data, "page photo", longest=COVER_EDGE * 2)
+    img = ImageOps.exif_transpose(img)
+    rgb = img.convert("RGB")
+    rgb.thumbnail((COVER_EDGE, COVER_EDGE))
+    buf = BytesIO()
+    rgb.save(buf, format="JPEG", quality=JPEG_QUALITY)
+    return buf.getvalue(), rgb.width, rgb.height

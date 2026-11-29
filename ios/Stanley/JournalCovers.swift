@@ -162,7 +162,8 @@ struct JournalCovers: View {
     private var mine: CoverJournal {
         // The volume begins with the first real thing in the book.
         let calendar = Calendar.current
-        var firsts: [Date] = state.journalPages.compactMap { WeekRange.day($0.day) }
+        let pages = Shelf.mine(state.journalPages)
+        var firsts: [Date] = pages.compactMap { WeekRange.day($0.day) }
         firsts += state.reflections.map { calendar.startOfDay(for: $0.createdAt) }
         firsts += state.threads.flatMap(\.memories).compactMap { $0.anchoredAt }
         return CoverJournal(
@@ -174,7 +175,7 @@ struct JournalCovers: View {
             since: firsts.min(),
             swatch: swatch(for: "mine"),
             canRename: true,
-            lastDay: state.journalPages.compactMap { WeekRange.day($0.day) }.max(),
+            lastDay: pages.compactMap { WeekRange.day($0.day) }.max(),
             chosen: state.journalCoverChosen
         )
     }

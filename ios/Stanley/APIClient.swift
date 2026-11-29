@@ -41,6 +41,8 @@ enum APIError: LocalizedError {
             case "creator_only": return "Only the person who started the circle can do that."
             case "use_leave": return "To step away yourself, use Leave circle."
             case "empty_note": return "A note needs a few words."
+            case "page_full": return "A page holds two photos. Take one off to put another on."
+            case "page_there": return "That book already has a page for that day. A day has one page in each book."
             case "invalid_apple_token": return Self.appleSignInFailed
             case "empty_circle_name": return "A circle needs a name."
             case "bad_push_token": return "Notifications couldn't be set up on this phone. Try again later."
@@ -309,6 +311,11 @@ final class APIClient: Sendable {
     /// A photo from the library for your journal's cover (build 76).
     func uploadJournalCover(jpeg: Data) async throws -> JournalCoverChange {
         try await upload("/me/journal/cover", filename: "cover.jpg", jpeg: jpeg)
+    }
+
+    /// A photo put on a journal page (build 87). Returns the page as it now is.
+    func addPagePhoto(to pageId: String, jpeg: Data) async throws -> DayPage {
+        try await upload("/me/journal/pages/\(pageId)/photos", filename: "page.jpg", jpeg: jpeg)
     }
 
     private func upload<T: Decodable>(_ path: String, filename: String, jpeg: Data) async throws -> T {

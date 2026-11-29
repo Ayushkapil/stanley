@@ -226,9 +226,10 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     asks about (days three or more behind UTC's are opened outright).
   - **The book** (`GET /me/questions?limit&cursor`): every opened day of
     every circle you're in, from the day you joined, newest first, as
-    `{circle, question, answers}`; on the phone a `.question` page in Mine
-    (Ayush's answer: each member's own book, not the circle's). Leaving a
-    circle takes its days out.
+    `{circle, question, answers}`; on the phone a `.question` page.
+    Build 85 put it in Mine (Ayush's answer then: each member's own
+    book); **since build 87 it's in Ours**, the circle's book (below).
+    Leaving a circle takes its days out.
   - **The nudge** (`POST /circles/{id}/question/nudge`; §10 N8): after
     answering, one tap a day in each circle (`answer_first`,
     `already_nudged`), "{name} is still waiting on you" to those not yet
@@ -283,6 +284,145 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     week for the Circle Journal. Checked through the API and on the
     iPhone 17 Pro simulator as Maya: the report menu, the report sheet
     (cancelled), and the Circle Journal.
+
+- **Two separate books** (build 87, November 29, 2026; the Journal brief
+  "Three changes to the Journal", part 1, a bug). Phone only; no server
+  change but a docstring and tests.
+  - **What was wrong**: a page shared with a circle, or with one person,
+    was in its writer's own book as well as the circle's (build 51's
+    "still in its writer's own book"). Turning back through Mine came
+    upon the pages of Ours among the private ones. And opening a circle's
+    cover before its shared journal had loaded (`sharedAvailable` still
+    false) opened your own book under the circle's cover. **No private
+    page was ever sent to anyone**: `GET /circles/{id}/journal` selects
+    only `shared` rows, and `/me/journal` only the caller's own; it was
+    all on the writer's own phone.
+  - **Now**: Mine is built from the pages that aren't shared
+    (`Shelf.mine` in `Shelf.swift`, used by `BookBuilder.build`, the
+    Mine cover's dates, the answer sheet's written days and the Journal
+    widget); Ours from the circle's journal alone, and a circle's cover
+    always opens Ours (`BookView.readingOurs`), empty until it arrives.
+    Sharing a page from Mine opens Ours at it (`BookStart.shared`);
+    taking one back from Ours opens Mine at its day. The "write
+    privately" alert says "takes it back to your own book". Turns go
+    through `Shelf.turn`, which stops at a book's first and last page.
+    No setting combines the books.
+  - Tests: `ShelfTests.swift` (Mine holds only private pages, Ours only
+    shared ones, turning back through either never crosses);
+    `test_books_apart.py` (every GET route, as other members, someone
+    outside the circle and the writer through circle routes, never
+    carries a private page; paging a day at a time through either book).
+  - Fixed on the way: build 85 moved the Privacy Policy to November 29
+    (the daily question, Nudges) without a revision in `PolicyNotice`,
+    so builds 85 and 86 never told anyone it had changed, and
+    `PolicyNoticeTests` failed. The November 29 revision is added.
+  - **Question days are the circle's** (the same build; Ayush's
+    follow-up of 2026-11-29: "A question day is made of the circle's
+    answers, so it is a circle page"). An opened day is a page in Ours,
+    the circle's book, and no longer in Mine. **Before the reveal**, once
+    you've answered, the day is a page in Ours waiting to open, with your
+    own answer and nothing of anyone else's (`GET /me/questions`
+    `pending`: a day you've answered that hasn't opened; never someone
+    else's words, never who else answered). Held photos, letters to you
+    and reflections stay in Mine. `BookBuilder` puts `.question` pages in
+    the circle's book; `testQuestionDaysAreInTheCirclesBookNotYourOwn`,
+    `testADayYouveAnsweredDecodesWithOnlyYourAnswer`,
+    `testADayThatOpenedIsntAlsoWaiting`;
+    `test_a_day_youve_answered_waits_in_the_circles_book_with_only_your_answer`.
+  - **A page a day in each book** (the same follow-up: "writing a shared
+    page must never stop you writing privately the same day"). Until
+    now one page a day in all (`UNIQUE(owner_id, day)`); now one a day in
+    your own book and one in each circle's, whole-circle or for one
+    person (`journal_pages.slot`: '' for your own, the circle's id for a
+    circle's; `UNIQUE(owner_id, day, slot)`). Writing again in a book
+    that day replaces that book's page only. Moving a page into a book
+    that already has that day's page is 409 `page_there` (the phone
+    says so). A page handed back to its writer (they or its one reader
+    left, the operator took it down) takes the private slot if it's
+    free that day and otherwise its own id, so it's never lost
+    (`sharing.unshare`). `ensure_schema` rebuilds `journal_pages` once
+    with the new constraint and fills `slot` from `circle_id`; if the
+    rebuild fails nothing changes and a second page that day is only
+    refused. A phone before 87 that rewrites "today's page" rewrites the
+    one it knows. Tests in `test_books_apart.py`, among them
+    `test_a_shared_page_then_a_private_one_the_same_day` (the sequence
+    asked for) and `test_a_build_86_database_gets_a_page_a_day_in_each_book`;
+    `testADayHasAPageInEachBook` on the phone.
+  - **Photos on a page** (part 2 of the brief). A writer may put **up to
+    two photos on a page, as illustrations** (`physics.PHOTOS_PER_PAGE`;
+    a third is 409 `page_full`, refused under a race too by
+    `UNIQUE(page_id, place)`). They're a different thing from the day's
+    entry: **never in Today, never kept, never fading, never a cover**;
+    a page photo belongs to the page and goes when it does.
+    - **Server**: `PagePhoto` (`page_photos`: page, owner, place 0 or 1,
+      `turn` in tenths of a degree, chosen once from the id, blob key,
+      size). `POST /me/journal/pages/{id}/photos` (the writer only,
+      multipart `photo`; the same rate limit bucket as a profile photo,
+      ten an hour) and `DELETE .../photos/{photo_id}`; both return the
+      page. `images.process_page_photo`: upright, scaled as a chosen
+      cover is (`COVER_EDGE`), JPEG at 90, **no EXIF at all** (not even
+      the timestamp: it's an illustration, not a moment), not cropped.
+      Stored like every other photo, in R2 in production
+      (`page-photos/<user>-<id>.jpg`), signed 15-minute links. A page's
+      payload carries `photos` (`id`, `url`, `width`, `height`, `turn`)
+      wherever the page goes: its writer's book, a circle's shared
+      journal, the one person it's for; nowhere else. Tearing a page
+      out, taking a photo off and deleting the account delete the files
+      after the commit; the operator's takedown of a shared page leaves
+      them on it, back in its writer's book (`moderation` lists them with
+      the page). The export carries them beside the page; the integrity
+      check and the R2 move count them as wanted.
+    - **Phone**: "Add Photo" in a written page's menu (and a shared
+      half's, your own) while it has fewer than two; the system picker,
+      read upright at 2048px and sent at JPEG 0.88. A photo's own menu
+      (and a VoiceOver action) "Take Off Page", with a confirmation.
+      Placed, not gridded (`PagePlacement.swift`): a band of whole ruled
+      lines at the head of the page (`PagePlacement.band`, about 42% of
+      the column, 60% on a shared half, never taller than wide, three
+      lines left for words), the words below it on the rules; one photo
+      a little off the middle, two of different sizes, the smaller lower
+      and over the larger's edge; which side the larger is on comes from
+      the page's id, the same on every phone. Each print at its own lean
+      (`turn`), radius-sm (6), shadow-photo (none in dark mode), read by
+      VoiceOver as "Photo on this page". `PagePlacementTests` (seven).
+    - `test_page_photos.py` (thirteen): upright with no EXIF; two and a
+      third refused; the writer's alone; a private page's photos in no
+      response anyone else is sent; a shared page's read by the circle;
+      a page for one person's by them alone; never in Today, never kept,
+      never a cover; never fading; going with a torn-out page, a photo
+      taken off and the account; the export; the R2 move.
+    - **The Privacy Policy says so** (still November 29: up to two photos
+      on a page, kept with it, seen only by whoever it's shared with,
+      stored by Cloudflare, exported). Both copies and a line in the
+      November 29 `PolicyNotice` revision. **Builds 85 and 86 already
+      carry November 29**: anyone who acknowledged it there won't be
+      told of these lines (nor of build 87's question-days wording). If
+      that matters, date the policy the day 87 ships.
+  - **Pages with weight** (part 3). The system's page curl is gone: the
+    `UIPageViewController` in `PageTurner` is replaced by its own pager
+    (`BookView.swift`), and its arithmetic is `PageWeight.swift`. The
+    page in hand **runs a little behind the finger** (each frame it
+    closes most of the gap, `lag` 45 ms), lifting off the next page,
+    which lies beneath it; the page before comes back over it from the
+    left, and a lifted page casts a little shadow. **Let go, it carries
+    on** as thrown: where it comes to rest is where its speed would take
+    it (`settle`: past half the page, or a flick over 450 pt/s), and it
+    lands on the design system's spring (response 0.45, damping 0.82),
+    handed the finger's speed. **At the first and last page it resists**
+    rather than stopping dead: it gives, less the harder it's pulled and
+    never past half the page (`resisted`), and springs back. No curl.
+    A page caught in the air is held where it is. Jumps (a tap on the
+    tab, a letter picked) turn one page to get there. **Reduce Motion**:
+    the page doesn't move under the finger; a quarter-page swipe or a
+    flick changes it in place with a 0.2 s fade. The ribbon's drag at
+    the fore-edge, the swipe down to shut and the pinch are as they
+    were; the page turn waits for them to fail, and a page that scrolls
+    waits for the turn. **VoiceOver** reads only the page in hand; the
+    three-finger swipe (`accessibilityScrollAction`) and the Next and
+    Previous Page actions are unchanged. `PageWeightTests` (six): the
+    lag catches up, the ends give and are bounded, a short drag settles
+    back and a flick turns, never past the book's ends, the throw handed
+    to the spring within reason, the design system's spring.
 
 - **Photos kept on the phone between launches** (build 79, November 17,
   2026; the first of Ayush's order for the trip to India on the 23rd:

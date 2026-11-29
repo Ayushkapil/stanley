@@ -110,7 +110,9 @@ struct MarkSheetScreen: View {
     var body: some View {
         let ink = Ink.black.color
         // The days with a page written: the only rows that lead anywhere.
-        let written = Set(state.journalPages.map(\.day))
+        // (A day whose page is shared isn't one: its page is in the
+        // circle's book, build 87.)
+        let written = Shelf.writtenDays(state.journalPages)
         NavigationStack {
             VStack(spacing: 0) {
                 header(ink: ink)

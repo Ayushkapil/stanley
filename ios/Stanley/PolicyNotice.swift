@@ -57,6 +57,11 @@ enum PolicyNotice {
         Revision(day: "2026-11-19", title: "November 19, 2026", changes: [
             "Photos, profile photos and the photos chosen for journal covers are now stored by Cloudflare, in the eastern United States, instead of on our server's own disk. They're still never public, and a deleted photo is deleted there too.",
         ]),
+        Revision(day: "2026-11-29", title: "November 29, 2026", changes: [
+            "Your circle's question is asked every day now. Your answers are kept until you delete your account, as that day's page in the circle's shared journal, read by everyone in the circle who was there that day.",
+            "Nudges: once you've answered the day's question, you can tap once to tell the people who haven't that you're waiting. Each gets a notice with your name and nothing else, never more than one a day. It's on until you turn it off in Settings → Quiet.",
+            "You can put up to two photos on a page of your journal. They're kept with the page, stored like your other photos, and seen only by whoever you share the page with.",
+        ]),
     ]
 
     static var current: Revision { revisions[revisions.count - 1] }

@@ -3,7 +3,7 @@
 One question a day per circle, answered on each person's own calendar; after
 answering, only faces of who is still to answer; everyone's answers open at
 once when the last person answers, or at the last midnight among those still
-waited for; kept as that day's page in each member's own book; one nudge a
+waited for; kept as that day's page (in the circle's book since build 87); one nudge a
 tap, at most one a day for anyone, never a count.
 """
 from __future__ import annotations

@@ -130,10 +130,11 @@ def test_writing_again_leaves_a_page_where_it_was_unless_told(circle):
     page = write(circle.ana, "Shared, and added to.").json()
     assert page["shared"] is True
     assert pages(circle.ben, circle.id)["ana"]["body"] == "Shared, and added to."
-    # Written again privately: out of the book.
+    # Written privately (build 87): a page of her own, and the shared one
+    # stays in the circle's book.
     page = write(circle.ana, "Private after all.", shared=False).json()
     assert (page["shared"], page["circle_id"]) == (False, None)
-    assert ours(circle.ben, circle.id).json()["days"] == []
+    assert pages(circle.ben, circle.id)["ana"]["body"] == "Shared, and added to."
     # And a new page with nothing said is private.
     assert write(circle.ben, "Ben's day.").json()["shared"] is False
 

@@ -205,18 +205,30 @@ guarded by tests; treat a change to any of them as a spec change.
   for (a block mustn't open another's day early); someone who leaves or
   deletes their account isn't. A reveal is sticky (`day_questions.
   revealed_at`): someone flying west can't reseal or add to a day the
-  circle has read. The answers are kept as that day's page **in each
-  member's own book** (Ayush's answer; `GET /me/questions`), until their
-  writer deletes their account; leaving a circle takes its days out of
-  your book. 120 questions (`journal.DAILY_QUESTIONS`; the weekly forty
+  circle has read. The answers are kept as that day's page **in the
+  circle's book** ("Ours"), until their writer deletes their account;
+  leaving a circle takes its days out of your reach. **Since build 87,
+  a product decision** (Ayush, 2026-11-29: "A question day is made of the
+  circle's answers, so it is a circle page"; it was in each member's own
+  book, Ayush's build 85 answer). Before the reveal, the one who answered
+  sees their own answer alone, as a page waiting in the circle's book
+  (`GET /me/questions` `pending`: their answer and nothing of anyone
+  else's). Held photos, letters to you and reflections stay in your own
+  book. 120 questions (`journal.DAILY_QUESTIONS`; the weekly forty
   kept in `QUESTIONS`). The one notice is the nudge (the notifications
   rule). None of it counts anyone ("how many answered" doesn't exist), and
   the word filter covers the entries, reflections and answers. **The pages of the journal** (build 45, from
   the brief of 2026-11-14) are the same kind of thing: a page a day in the
   person's own words and ink, and the name they give the journal, are in
   no payload anyone else is sent, and every route about one answers 404 to
-  anyone but its writer. A page never fades; one a day, the day being the
-  writer's own, and writing again replaces it. **The word filter is not on
+  anyone but its writer. A page never fades; one a day **in each book**,
+  the day being the writer's own, and writing again in that book replaces
+  it. **Since build 87 the day's limit doesn't span books** (Ayush,
+  2026-11-29): one page a day in your own book, and one in each circle's
+  (whole-circle or for one person, it's the circle's), and writing a
+  shared page never stops a private one the same day
+  (`journal_pages.slot`, unique on owner, day and slot; a move into a
+  book that has that day's page is 409 `page_there`). **The word filter is not on
   pages or the journal's name**: it's for what a circle reads, and a
   private diary that refused its writer's account of their day would
   protect nobody (hold notes are the same). Not asked about as a product
@@ -229,8 +241,21 @@ guarded by tests; treat a change to any of them as a spec change.
   once they take it back, everything above holds: a page that isn't
   shared is in no payload anyone else is sent.
 - **The shared journal is a book, not a feed** (build 51, from the same
-  brief). A shared page is still the day's one page and still in its
-  writer's own book; it's in one circle's shared journal at a time. Each
+  brief). A shared page is still the day's one page; it's in one
+  circle's shared journal at a time. **Since build 87 it is not also in
+  its writer's own book: the two books are separate** (a product
+  decision, the brief of 2026-11-29, "the books are merging"; it
+  reverses build 51's "still in its writer's own book"). Your own book
+  ("Mine") holds the pages you kept to yourself, with what you kept,
+  letters to you and reflections (question days are the circle's,
+  above); a page shared with a circle, or with one person in it,
+  is read in that circle's book ("Ours") and only there, by its writer
+  too; taken back, it's in Mine again. **There is no setting to combine
+  them**: the separation is the behaviour, not an option. The server
+  still sends a writer all their own pages, each saying whether it's
+  shared; the phone builds Mine from the ones that aren't (`Shelf.swift`,
+  `ShelfTests`; `test_books_apart.py` walks every GET for a private
+  page). Each
   day there is facing pages: who faces whom is a pure function of the
   day, the circle and who wrote (`journal.pairings`), the same for every
   member. **One heart per reader per page**, left or taken back at the
@@ -241,7 +266,7 @@ guarded by tests; treat a change to any of them as a spec change.
   build 57's notice; the notifications rule, above), and
   **a shared page never fades**. The word filter is on shared pages (a
   circle reads them) and still not on private ones. Leaving a circle, or
-  being removed, takes your pages out of its book and leaves them in
+  being removed, takes your pages out of its book and puts them back in
   yours. A shared page can be reported like a photo; the operator's
   takedown puts it back to private, it doesn't delete someone's journal.
   A member reads the book **from the day they joined**, as with the
@@ -250,7 +275,8 @@ guarded by tests; treat a change to any of them as a spec change.
   2026-11-14, "Redesign the Journal tab", part 2): a page can be shared
   with one member of the circle on screen instead of all of it
   (`journal_pages.recipient_id`). Its writer and that person read it,
-  nobody else; it's a page of its own in their two books, never paired;
+  nobody else; it's a page of its own in the circle's book for the two
+  of them (since build 87 not in either's own), never paired;
   only the recipient can leave the heart, and the writer sees it as a
   face. The word filter is on it (someone else reads it). It goes back
   to its writer's alone if either leaves the circle or the recipient's
@@ -287,6 +313,18 @@ guarded by tests; treat a change to any of them as a spec change.
   its newest entry still in its public life; your own book's is the first
   photo of your newest kept entry, or a photo you chose. Nothing reads or
   ranks keeps.
+- **A page's photos belong to the page** (build 87, a product decision:
+  the brief of 2026-11-29, "Three changes to the Journal", part 2). A
+  writer may put **up to two photos on a page** of their journal, as
+  illustrations (`physics.PHOTOS_PER_PAGE`; a third is 409 `page_full`).
+  They are a different thing from the day's entry photos: **never in
+  Today, never kept, never fading, never a cover**, and they go when the
+  page does. Read by whoever reads the page (its writer alone, or the
+  circle or one person it's shared with) and nobody else; stored like
+  every photo (R2, signed links) with **no EXIF at all**. Placed, never
+  gridded (`PagePlacement.swift`): varied sizes, a slight lean,
+  overlapping edges. `PagePhoto` in `models.py`, routes in
+  `routes/journal.py`, `test_page_photos.py`.
 - **The Journal tab is the one the app opens to** (build 81, a product
   decision in the same brief; it had been Today). Today is still one tap
   away and still the circle's day, reverse-chronological.
@@ -480,7 +518,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (816 passing as of build 85).
+`cd server && .venv/bin/python -m pytest -q` (842 passing as of build 87).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
@@ -598,6 +636,10 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   and in `ios/Shared/` `JournalInk.swift` (`Ink`, `BookPaper`, `BookHand`)
   and `JournalWidget.swift` (the Journal widget's snapshot and views);
   its feed is in `WidgetFeed.swift`, its widget in `StanleyWidgets.swift`
+- Build 87: `Shelf.swift` (which pages are in which book, turns that
+  stop at a book's ends), `PagePlacement.swift` (where a page's photos
+  lie), `PageWeight.swift` (a page's mass: lag, momentum, the give at
+  the ends; `PageTurner` in `BookView.swift` moves pages by it)
 - Project gen: `ios/project.yml` (two targets, `Stanley` and
   `StanleyWidgets`; run `xcodegen generate` after adding files)
 - App icon: since build 23 a bookmark, the hold's own mark, sketched as one

@@ -10,8 +10,9 @@ import UIKit
 // and turning back goes back).
 //
 // Everything in it is the person's own, and nobody else ever sees it: the
-// pages they wrote, the photos they kept, the letters written to them and
-// opened, and their weekly reflections.
+// pages they wrote and kept to themselves, the photos they kept, the
+// letters written to them and opened, and their weekly reflections. A page
+// they've shared isn't in it (build 87): it's in that circle's book.
 
 /// Which page the journal should be at when it's shown.
 enum BookStart: Equatable {
@@ -22,6 +23,9 @@ enum BookStart: Equatable {
     /// In the shared journal, the spread your own page of today is on:
     /// where a page just shared has landed.
     case own
+    /// In the shared journal, the page with this id (build 87): an older
+    /// page just shared, which has left your own book for this one.
+    case shared(String)
 }
 
 /// Whether pages are ruled (build 52): off by default, so a page is blank
@@ -202,6 +206,9 @@ struct BookPage: Identifiable {
     /// Which part of a long entry this is, from 0, and of how many.
     var part = 0
     var parts = 1
+    /// How much of the page, above the words, its photos take (build 87):
+    /// only on a day's first part, and only when its writer put some there.
+    var band: CGFloat = 0
 
     /// Ruled paper: the pages that are written on.
     var lined: Bool {
@@ -325,7 +332,9 @@ enum Paginator {
         let height: CGFloat
     }
 
-    static func split(_ text: NSAttributedString, width: CGFloat, height: CGFloat) -> [Piece] {
+    /// `first`, when given, is how tall the first page's words may stand:
+    /// shorter than the rest when photos sit above them (build 87).
+    static func split(_ text: NSAttributedString, width: CGFloat, height: CGFloat, first: CGFloat? = nil) -> [Piece] {
         guard text.length > 0, width > 10, height > 10 else { return [] }
         let storage = NSTextStorage(attributedString: text)
         let manager = NSLayoutManager()
@@ -337,7 +346,8 @@ enum Paginator {
         // A day of fifty thousand characters is a few dozen pages; this
         // stops a page too small for any line from going round forever.
         while laid < total, pieces.count < 600 {
-            let container = NSTextContainer(size: CGSize(width: width, height: height))
+            let tall = pieces.isEmpty ? max(first ?? height, 10) : height
+            let container = NSTextContainer(size: CGSize(width: width, height: tall))
             container.lineFragmentPadding = 0
             manager.addTextContainer(container)
             let glyphs = manager.glyphRange(for: container)
@@ -469,6 +479,13 @@ enum BookType {
             ))
             text.append(NSAttributedString(string: answer.body + "\n", attributes: writing(layout, ink: Ink.black.ui)))
         }
+        if day.isPending {
+            // Answered, and the day hasn't opened: yours alone, until it does.
+            text.append(NSAttributedString(
+                string: "\nOPENS WHEN EVERYONE HAS ANSWERED, OR WHEN THE DAY IS OVER\n",
+                attributes: printed(layout, color: BookPaper.quietUI)
+            ))
+        }
         return text
     }
 
@@ -513,7 +530,6 @@ enum BookBuilder {
         hasher.combine(state.threads)
         hasher.combine(state.lettersReceived.opened)
         hasher.combine(state.reflections)
-        hasher.combine(state.questionDays)
         let key = hasher.finalize()
         if let last, last.key == key { return last.book }
         let made = build(state, layout: layout, now: now, today: today)
@@ -532,15 +548,30 @@ enum BookBuilder {
     /// The circle's shared journal as a book (build 51): a page for each
     /// spread, oldest first, so the newest is the last and turning back
     /// goes back. With nothing in it, one page that says so.
+    ///
+    /// Since build 87 the circle's question days are here too, not in your
+    /// own book: a day's question is made of the circle's answers. Each
+    /// closes its day, after the pages shared that day; one you've
+    /// answered that hasn't opened shows only your answer.
     static func shared(_ state: AppState, layout: BookLayout) -> Book {
+        let circleId = state.circle?.id
+        let questions = Shelf.questions(state.questionDays, in: circleId)
         var hasher = Hasher()
         hasher.combine(layout)
+        hasher.combine(circleId)
         hasher.combine(state.sharedDays)
+        hasher.combine(questions)
         let key = hasher.finalize()
         if let lastShared, lastShared.key == key { return lastShared.book }
-        var pages: [BookPage] = []
+        var asked: [Date: [QuestionDay]] = [:]
+        for day in questions {
+            guard let date = LocalDay.date(day.question.day) else { continue }
+            asked[Calendar.current.startOfDay(for: date), default: []].append(day)
+        }
+        var days: [Date: [BookPage]] = [:]
         for day in state.sharedDays {
             guard let date = WeekRange.day(day.day) else { continue }
+            var pages: [BookPage] = []
             for spread in day.spreads {
                 // One page with nobody facing it: the odd one out when
                 // others wrote that day too; the day's only writer otherwise.
@@ -553,7 +584,22 @@ enum BookBuilder {
             for single in day.singles {
                 pages.append(BookPage(id: "o-\(single.id)", date: date, kind: .single(single)))
             }
+            days[Calendar.current.startOfDay(for: date), default: []] += pages
         }
+        for (date, questionDays) in asked {
+            for day in questionDays {
+                let pieces = Paginator.split(
+                    BookType.question(day, layout: layout), width: layout.textWidth, height: layout.textHeight
+                )
+                days[date, default: []] += pieces.enumerated().map { part, piece in
+                    BookPage(
+                        id: "q-\(day.id)-\(part)", date: date, kind: .question(day),
+                        text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                    )
+                }
+            }
+        }
+        var pages = days.keys.sorted().flatMap { days[$0] ?? [] }
         if pages.isEmpty {
             pages = [BookPage(id: "ours-empty", date: Calendar.current.startOfDay(for: .now), kind: .oursEmpty)]
         }
@@ -578,15 +624,24 @@ enum BookBuilder {
         let calendar = Calendar.current
         var leaves: [Leaf] = []
 
-        for page in state.journalPages {
+        // Only the pages kept to yourself (build 87): a shared page is in
+        // the circle's book, not this one.
+        for page in Shelf.mine(state.journalPages) {
             guard let date = WeekRange.day(page.day) else { continue }
+            // Its photos (build 87) sit at the head of its first page, and
+            // the words begin below them.
+            let band = (page.photos ?? []).isEmpty ? 0 : PagePlacement.band(
+                width: layout.textWidth, area: layout.textHeight, pitch: layout.pitch
+            )
             let pieces = Paginator.split(
-                BookType.written(page, layout: layout), width: layout.textWidth, height: layout.textHeight
+                BookType.written(page, layout: layout), width: layout.textWidth, height: layout.textHeight,
+                first: band > 0 ? layout.textHeight - band : nil
             )
             let pages = pieces.enumerated().map { part, piece in
                 BookPage(
                     id: "w-\(page.id)-\(part)", date: date, kind: .written(page),
-                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count,
+                    band: part == 0 ? band : 0
                 )
             }
             leaves.append(Leaf(day: date, order: 8, moment: date, pages: pages))
@@ -635,19 +690,8 @@ enum BookBuilder {
             leaves.append(Leaf(day: sunday, order: 3, moment: reflection.createdAt, pages: pages))
         }
 
-        for day in state.questionDays {
-            guard let date = LocalDay.date(day.question.day), !day.answers.isEmpty else { continue }
-            let pieces = Paginator.split(
-                BookType.question(day, layout: layout), width: layout.textWidth, height: layout.textHeight
-            )
-            let pages = pieces.enumerated().map { part, piece in
-                BookPage(
-                    id: "q-\(day.id)-\(part)", date: date, kind: .question(day),
-                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
-                )
-            }
-            leaves.append(Leaf(day: date, order: 4, moment: date, pages: pages))
-        }
+        // (The circle's question days were here, order 4, until build 87:
+        // they're in the circle's book now, `shared`.)
 
         // (The month's answer sheet was here, at the end of each month's
         // chapter, until build 72: it's the Journal tab's own screen now,
@@ -656,8 +700,10 @@ enum BookBuilder {
         let todayStart = calendar.startOfDay(for: now)
         leaves.sort { ($0.day, $0.order, $0.moment) < ($1.day, $1.order, $1.moment) }
 
-        // Today's page is always in the book: written, or waiting.
-        if state.journalWritable, !state.journalPages.contains(where: { $0.day == today }) {
+        // Today's page is in the book, written or waiting. A page shared
+        // today is the circle's book's, and leaves this one's day free
+        // (build 87: one page a day in each book).
+        if state.journalWritable, !Shelf.mine(state.journalPages).contains(where: { $0.day == today }) {
             let blank = BookPage(id: "today", date: todayStart, kind: .today)
             // After everything else: the book ends on the page being lived.
             leaves.append(Leaf(day: max(todayStart, leaves.last?.day ?? todayStart), order: 9, moment: now, pages: [blank]))
