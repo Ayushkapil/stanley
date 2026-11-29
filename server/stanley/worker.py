@@ -10,7 +10,7 @@ import argparse
 import time
 from datetime import timedelta
 
-from . import decay, news, notifications
+from . import decay, news, notifications, questions
 from .clock import SystemClock
 from .config import Settings
 from .db import Base, ensure_schema, make_engine, make_sessionmaker
@@ -33,6 +33,7 @@ def run_once(settings: Settings | None = None) -> None:
         decay.clear_notes(session, clock)
         decay.open_letters(session, clock)
         decay.clear_letters(session, clock)
+        questions.reveal_due(session, clock.now())
         digests = notifications.run_evening_digests(session, notifier, clock, settings.digest_hour)
         notifications.run_reminders(session, notifier, clock)
         session.commit()

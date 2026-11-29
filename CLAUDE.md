@@ -6,8 +6,8 @@ Stanley is a small-circle photo app built on two structural laws: each person ma
 post **exactly once a day** in each circle they're in (since build 81 one entry, of up to three photos), and every entry **decays out of existence
 within six days unless someone deliberately keeps (anchors) it**. The only social
 gestures are *holding* (a private act of keeping, never counted),
-*story-comments* (co-remembering), since build 26 the circle's *question
-of the week* (answered privately, read together) and, since build 42, a
+*story-comments* (co-remembering), since build 26 the circle's *question*
+(answered privately, read together; daily since build 85, it was weekly) and, since build 42, a
 monthly *letter to the circle* (unsigned, opened together). Beside the circle, since build 45,
 each person has a private **journal kept as a book** (their own pages, what they've held, letters opened,
 weekly reflections; since build 54 the Journal tab opens to its covers, one journal to a page, yours and then one
@@ -82,12 +82,13 @@ guarded by tests; treat a change to any of them as a spec change.
   Today). Never archived, never recountable.
 - **No algorithmic feed.** Today is reverse-chronological and nothing else. No
   ranking, no engagement signals, no recommendation.
-- **Notifications are almost nothing.** Six exist (the sixth, **Written
-  to You**, at the end of this rule: build 57's Journal Entries as
-  narrowed in build 59), and all but that one are **off until
+- **Notifications are almost nothing.** Seven exist (the sixth, **Written
+  to You**, and the seventh, **Nudges**, at the end of this rule: build 57's
+  Journal Entries as narrowed in build 59, and build 85's), and all but
+  those two are **off until
   the person turns them on** in Settings → Quiet (Written to You is on
-  until turned off, build 60; iOS's own permission still has to be
-  given): the owner's single
+  until turned off, build 60, and so is Nudges; iOS's own permission still
+  has to be given): the owner's single
   LAST_LIGHT notice for their own photo, at most one evening digest a day
   ("Something new from your circle today.", when someone else in one of
   their circles posted), since build 37 **Circle Posts** ("Ruby shared a
@@ -103,8 +104,8 @@ guarded by tests; treat a change to any of them as a spec change.
   refused: they exist because the person asked for them, go only to that
   person, and say nothing about what anyone else did.
   No notification may carry a count, deadline, countdown or image, and only
-  Circle Posts carries a name: the poster's, to their own circle, and
-  nothing else about the photo. **Build 37's notice is a product decision**
+  Circle Posts, Written to You and Nudges carry a name (Circle Posts: the
+  poster's, to their own circle, and nothing else about the photo). **Build 37's notice is a product decision**
   (2026-11-07, asked for twice; it's §10 N5 in `notifications.py`): until
   then no round had added a notification and none carried a name. It never
   goes to the poster, across a block either way, or twice for one person's
@@ -151,6 +152,21 @@ guarded by tests; treat a change to any of them as a spec change.
   letters together: a second inside the hour is skipped, never stacked
   or summed. A tap opens the page or the letter. It carries a name, as
   Circle Posts does.
+  **Nudges, build 85, a product decision** (the brief of 2026-11-29,
+  "Replace the weekly question with a daily one"; §10 N8 in
+  `notifications.py`). Someone who has answered the day's question may
+  tap once to send "{name} is still waiting on you" to those in that
+  circle who haven't answered and whose own day is still that day. The
+  tapper's name is Ayush's answer (2026-11-29; no name was recommended),
+  and so is on until turned off (`users.question_nudges`, null is on). It's
+  the first notice from one person that asks something of another. **A
+  tapper taps once a day in each circle; nobody receives more than one a
+  day from anyone in any circle** (`day_nudges`, unique on person and
+  day, so two taps at once can't both send); none between 23:00 and
+  08:00 where the recipient is (skipped, not saved for morning; nobody's
+  day is spent); never across a block, to the tapper, or to someone who
+  turned it off. The words are the name and nothing else: no count, no
+  question, no answer, no streak, nothing that blames. A tap opens Today.
   Likes, holds, stories, mentions and notes still notify nobody. Build 18
   made them real pushes (APNs, `apns.py`) and, because of that, made the
   digest opt-in (it had gone to everyone back when it was only logged). A
@@ -171,12 +187,31 @@ guarded by tests; treat a change to any of them as a spec change.
   `has_journal` flag, None for anyone else), and every route about one
   answers 404 to anyone but its writer. An entry lives as long as the photo
   does for its owner (in Today, then only while the owner holds it); a
-  reflection never fades. Answers to the circle's question are sealed until
-  that week's Saturday, 00:00 UTC (403 before), then open to the whole
-  circle at once, whether they answered or not; answering closes when they
-  open; a member reads from the week they joined. None of it counts anyone
-  ("how many answered" doesn't exist), none of it notifies, and the word
-  filter covers all three. **The pages of the journal** (build 45, from
+  reflection never fades. **The circle's question is daily since build
+  85** (a product decision, the brief of 2026-11-29; it was weekly, sealed
+  until Saturday 00:00 UTC, and those weeks are still read in the circle's
+  journal). One question a day per circle, the same for everyone, each
+  person answering on their own day (`LocalDay` on the phone, the `tz`
+  sent, `journal.local_day` on the server), once, no edits. After
+  answering a person sees only who is still to answer, as faces (not
+  themselves, not across a block), never a number, and nobody's words. A
+  day **reveals** when nobody is left who can still answer it: the last
+  person's answer, or the last midnight among those still waited for
+  (Ayush's answer: the same moment letters open; the sweep's
+  `questions.reveal_due`, and any read). Whatever was written then opens
+  to everyone in the circle at once, whether they answered or not, and a
+  question never stays sealed. "Everyone" is the members who had joined by
+  that day on their own calendar; someone across a block is still waited
+  for (a block mustn't open another's day early); someone who leaves or
+  deletes their account isn't. A reveal is sticky (`day_questions.
+  revealed_at`): someone flying west can't reseal or add to a day the
+  circle has read. The answers are kept as that day's page **in each
+  member's own book** (Ayush's answer; `GET /me/questions`), until their
+  writer deletes their account; leaving a circle takes its days out of
+  your book. 120 questions (`journal.DAILY_QUESTIONS`; the weekly forty
+  kept in `QUESTIONS`). The one notice is the nudge (the notifications
+  rule). None of it counts anyone ("how many answered" doesn't exist), and
+  the word filter covers the entries, reflections and answers. **The pages of the journal** (build 45, from
   the brief of 2026-11-14) are the same kind of thing: a page a day in the
   person's own words and ink, and the name they give the journal, are in
   no payload anyone else is sent, and every route about one answers 404 to
@@ -445,7 +480,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (795 passing as of build 84).
+`cd server && .venv/bin/python -m pytest -q` (816 passing as of build 85).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with

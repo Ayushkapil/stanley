@@ -12,7 +12,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 from sqlalchemy import text
 from starlette.datastructures import MutableHeaders
 
-from . import __version__, decay, legal, news, notifications
+from . import __version__, decay, legal, news, notifications, questions
 from .apple import AppleVerifier
 from .builds import BuildSeen
 from .backup import backup_database, maintain_database, warn_if_disk_low
@@ -106,6 +106,9 @@ def tick(app: FastAPI) -> None:
         decay.clear_notes(session, app.state.clock)
         decay.open_letters(session, app.state.clock)
         decay.clear_letters(session, app.state.clock)
+        # Build 85: a day nobody can still answer opens, at the last midnight
+        # among its members, whether or not anyone asks.
+        questions.reveal_due(session, app.state.clock.now())
         session.commit()
 
     try:

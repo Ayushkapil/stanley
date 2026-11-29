@@ -39,16 +39,9 @@ def reflect(api, body, tz=NY):
     return api.client.post("/me/reflections", json={"body": body, "tz": tz}, headers=api.h)
 
 
-def question(api, circle_id):
-    return api.client.get(f"/circles/{circle_id}/prompt", headers=api.h)
-
-
-def answer(api, circle_id, body):
-    return api.client.post(f"/circles/{circle_id}/prompt/respond", json={"body": body}, headers=api.h)
-
-
-def answers(api, circle_id):
-    return api.client.get(f"/circles/{circle_id}/prompt/responses", headers=api.h)
+def answer(api, circle_id, body, tz=NY):
+    """An answer to the circle's question of the day (build 85)."""
+    return api.client.post(f"/circles/{circle_id}/question/answer", json={"body": body, "tz": tz}, headers=api.h)
 
 
 def walk(value):
@@ -281,78 +274,59 @@ def test_a_reflection_is_bounded_cleaned_and_filtered(circle, clock):
     assert reflect(circle.ana, "x" * 500).status_code == 201
 
 
-# --- the circle's question of the week -----------------------------------------------------------
+# --- the circle's question of the week, kept as history ------------------------------------------
+#
+# Since build 85 the question is a daily one (`test_daily_question_build85.py`)
+# and nothing asks or answers a weekly one. The weeks already answered stay
+# in the circle's journal; these tests seed them as the database kept them.
+
+MONDAY = date(2026, 6, 8)  # the week START is in
 
 
-def test_everyone_in_a_circle_gets_the_same_question_this_week(circle, client):
-    q = question(circle.ana, circle.id).json()
-    assert q["prompt"]["text"] in journal.QUESTIONS
-    assert (q["prompt"]["week_start"], q["prompt"]["week_end"]) == ("2026-06-08", "2026-06-14")
-    assert datetime.fromisoformat(q["prompt"]["reveals_at"]) == SATURDAY
-    assert (q["response"], q["revealed"]) == (None, False)
-    assert question(circle.ben, circle.id).json()["prompt"] == q["prompt"]
-    outsider = make_user(client, "zed")
-    other = outsider.client.post("/circles", json={"name": "elsewhere"}, headers=outsider.h).json()
-    assert question(outsider, circle.id).status_code == 404  # a circle you aren't in doesn't exist
-    assert question(outsider, other["id"]).json()["prompt"]["id"] != q["prompt"]["id"]
+def old_week(db, circle_id, week_start, said, prompt=None):
+    """A week of build 26's question as the database kept it, answered in
+    the order given, a minute apart. Returns the question and the answers'
+    ids."""
+    with db() as s:
+        q = CirclePrompt(
+            circle_id=circle_id, week_start=week_start, prompt=prompt or journal.QUESTIONS[0],
+            created_at=datetime.combine(week_start, datetime.min.time(), tzinfo=timezone.utc),
+        )
+        s.add(q)
+        s.flush()
+        ids = []
+        for i, (api, body) in enumerate(said):
+            row = PromptResponse(prompt_id=q.id, user_id=api.id, body=body, created_at=START + timedelta(minutes=i))
+            s.add(row)
+            s.flush()
+            ids.append(row.id)
+        s.commit()
+        return q.prompt, ids
 
 
-def test_answers_are_sealed_until_saturday_then_read_by_everyone(circle, clock):
-    r = answer(circle.ana, circle.id, "  The quiet after the alarm.  ")
-    assert r.status_code == 201, r.text
-    assert r.json()["response"]["body"] == "The quiet after the alarm."
-    again = answer(circle.ana, circle.id, "Second thoughts.")
-    assert again.status_code == 409 and again.json()["detail"]["code"] == "already_answered"
-    clock.advance(timedelta(minutes=1))
-    answer(circle.ben, circle.id, "Leaving the radiator on.")
-    # Sealed: not even someone who answered can read the others yet, and
-    # your own answer comes back only to you.
-    sealed = answers(circle.ana, circle.id)
-    assert sealed.status_code == 403 and sealed.json()["detail"]["code"] == "not_revealed"
-    assert question(circle.ana, circle.id).json()["response"]["body"] == "The quiet after the alarm."
-    assert question(circle.cam, circle.id).json()["response"] is None
-    assert "Leaving the radiator on." not in list(walk(question(circle.ana, circle.id).json()))
-
-    clock.set(SATURDAY - timedelta(seconds=1))
-    assert answers(circle.cam, circle.id).status_code == 403
-    clock.set(SATURDAY)
-    assert question(circle.ana, circle.id).json()["revealed"] is True
-    for reader in (circle.ana, circle.ben, circle.cam):  # cam never answered
-        got = answers(reader, circle.id).json()
-        assert [(a["author"]["display_name"], a["body"]) for a in got["responses"]] == [
-            ("ana", "The quiet after the alarm."),
-            ("ben", "Leaving the radiator on."),
-        ]
-    late = answer(circle.cam, circle.id, "Now that I've read yours...")
-    assert late.status_code == 409 and late.json()["detail"]["code"] == "question_closed"
+def history(api, circle_id, **params):
+    return api.client.get(f"/circles/{circle_id}/prompts", params=params, headers=api.h)
 
 
-def test_nothing_about_the_question_counts_anyone(circle, clock, monkeypatch):
-    # The week's question is picked at random, and one of the forty has the
-    # word "count" in it. This used to look through every string in the
-    # payload, the question's own words included, so it failed one run in
-    # forty. It's the fields that mustn't count anyone, so it reads only
-    # their names, and asks that very question so the difference is tested.
+def test_the_weekly_routes_are_gone(circle):
+    """A phone from before build 85 asks for this week's question, is told
+    there's none, and shows none, rather than a weekly one beside the day's."""
+    h = circle.ana.h
+    assert circle.ana.client.get(f"/circles/{circle.id}/prompt", headers=h).status_code == 404
+    assert circle.ana.client.post(
+        f"/circles/{circle.id}/prompt/respond", json={"body": "hi"}, headers=h
+    ).status_code == 404
+    assert circle.ana.client.get(f"/circles/{circle.id}/prompt/responses", headers=h).status_code == 404
+
+
+def test_nothing_about_an_old_week_counts_anyone(circle, clock, db):
     counting = next(q for q in journal.QUESTIONS if "count" in q)
-    monkeypatch.setattr(journal, "pick_question", lambda recent, rng=None: counting)
-    assert question(circle.ana, circle.id).json()["prompt"]["text"] == counting
-    answer(circle.ana, circle.id, "One.")
-    answer(circle.ben, circle.id, "Two.")
+    old_week(db, circle.id, MONDAY, [(circle.ana, "One."), (circle.ben, "Two.")], prompt=counting)
     clock.set(SATURDAY)
-    for payload in (question(circle.cam, circle.id).json(), answers(circle.cam, circle.id).json()):
-        keys = set(names(payload))
-        assert keys and not any("count" in k or k.startswith("n_") or k == "total" for k in keys)
-    assert set(answers(circle.cam, circle.id).json()) == {"prompt", "responses"}
-
-
-def test_a_new_question_each_week_none_again_within_forty_weeks(circle, clock):
-    seen = []
-    for _ in range(40):
-        seen.append(question(circle.ana, circle.id).json()["prompt"]["text"])
-        clock.advance(timedelta(days=7))
-    assert len(set(seen)) == 40
-    # The forty-first may be any of them again, but not last week's.
-    assert question(circle.ana, circle.id).json()["prompt"]["text"] != seen[-1]
+    payload = history(circle.cam, circle.id).json()
+    assert payload["prompts"][0]["text"] == counting
+    keys = set(names(payload))
+    assert keys and not any("count" in k or k.startswith("n_") or k == "total" for k in keys)
 
 
 def test_pick_question_skips_the_last_thirty_nine():
@@ -361,67 +335,44 @@ def test_pick_question_skips_the_last_thirty_nine():
         assert journal.pick_question(recent) == journal.QUESTIONS[39]
 
 
-def test_a_block_hides_answers_both_ways(circle, clock):
-    for api, words in ((circle.ana, "Ana's."), (circle.ben, "Ben's."), (circle.cam, "Cam's.")):
-        answer(api, circle.id, words)
-        clock.advance(timedelta(minutes=1))
+def test_a_block_hides_old_answers_both_ways(circle, clock, db):
+    old_week(db, circle.id, MONDAY, [(circle.ana, "Ana's."), (circle.ben, "Ben's."), (circle.cam, "Cam's.")])
     circle.ana.block(circle.ben.id)
     clock.set(SATURDAY)
-    said = lambda api: [a["body"] for a in answers(api, circle.id).json()["responses"]]  # noqa: E731
+    said = lambda api: [a["body"] for a in history(api, circle.id).json()["prompts"][0]["responses"]]  # noqa: E731
     assert said(circle.ana) == ["Ana's.", "Cam's."]
     assert said(circle.ben) == ["Ben's.", "Cam's."]
     assert said(circle.cam) == ["Ana's.", "Ben's.", "Cam's."]
 
 
-def test_an_answer_is_bounded_cleaned_and_filtered(circle):
-    assert answer(circle.ana, circle.id, "x" * 301).status_code == 422
-    r = answer(circle.ana, circle.id, "\n\n")
-    assert r.status_code == 400 and r.json()["detail"]["code"] == "empty_answer"
-    r = answer(circle.ana, circle.id, SLUR_STORY)
-    assert r.status_code == 400 and r.json()["detail"]["code"] == "words_not_allowed"
-    assert answer(circle.ana, circle.id, "x" * 300).status_code == 201
-
-
-def test_the_circle_journal_keeps_every_answered_week_from_when_you_joined(circle, client, clock):
+def test_the_circle_journal_keeps_every_answered_week_from_when_you_joined(circle, client, clock, db):
     weeks = []
     for week in range(4):
-        q = question(circle.ana, circle.id).json()["prompt"]
-        weeks.append(q["text"])
-        if week != 2:  # nobody answered the third week
-            answer(circle.ana, circle.id, f"Ana, week {week}.")
-            clock.advance(timedelta(minutes=1))
-            answer(circle.ben, circle.id, f"Ben, week {week}.")
-        clock.advance(timedelta(days=7))
-    # Now in week four's Tuesday: its answers aren't open, so it isn't here.
-    question(circle.ana, circle.id)
-    answer(circle.ana, circle.id, "Still sealed.")
-    h = circle.cam.h
-    page = circle.cam.client.get(f"/circles/{circle.id}/prompts", params={"limit": 2}, headers=h).json()
+        start = MONDAY + timedelta(days=7 * week)
+        said = [] if week == 2 else [(circle.ana, f"Ana, week {week}."), (circle.ben, f"Ben, week {week}.")]
+        weeks.append(old_week(db, circle.id, start, said, prompt=journal.QUESTIONS[week])[0])
+    # A week whose Saturday hasn't come isn't here.
+    old_week(db, circle.id, MONDAY + timedelta(days=28), [(circle.ana, "Still sealed.")], prompt=journal.QUESTIONS[4])
+    clock.set(START + timedelta(days=28))  # that week's Tuesday
+    page = history(circle.cam, circle.id, limit=2).json()
     got = page["prompts"]
     while page["next_cursor"]:
-        page = circle.cam.client.get(
-            f"/circles/{circle.id}/prompts", params={"limit": 2, "cursor": page["next_cursor"]}, headers=h
-        ).json()
+        page = history(circle.cam, circle.id, limit=2, cursor=page["next_cursor"]).json()
         got += page["prompts"]
     assert [p["text"] for p in got] == [weeks[3], weeks[1], weeks[0]]
     assert [a["body"] for a in got[0]["responses"]] == ["Ana, week 3.", "Ben, week 3."]
     assert "Still sealed." not in list(walk(got))
-
     # Someone who joins now reads from this week on, not what the circle
     # wrote before they were in it.
     dee = make_user(client, "dee")
     dee.join(circle.invite_token)
-    assert dee.client.get(f"/circles/{circle.id}/prompts", headers=dee.h).json()["prompts"] == []
+    assert history(dee, circle.id).json()["prompts"] == []
     clock.set(clock.now() + timedelta(days=4))  # this week's Saturday
-    assert [p["text"] for p in dee.client.get(f"/circles/{circle.id}/prompts", headers=dee.h).json()["prompts"]] == [
-        question(circle.ana, circle.id).json()["prompt"]["text"]
-    ]
+    assert [p["text"] for p in history(dee, circle.id).json()["prompts"]] == [journal.QUESTIONS[4]]
 
 
-def test_an_answer_can_be_reported_once_it_can_be_read_and_taken_down(circle, clock, db, app):
-    answer(circle.ben, circle.id, "Something cruel.")
-    with db() as s:
-        rid = s.scalars(select(PromptResponse.id)).one()
+def test_an_old_answer_can_be_reported_once_it_can_be_read_and_taken_down(circle, clock, db):
+    _, [rid] = old_week(db, circle.id, MONDAY, [(circle.ben, "Something cruel.")])
     assert circle.ana.report(response_id=rid, reason="cruel").status_code == 404  # not readable yet
     clock.set(SATURDAY)
     r = circle.ana.report(response_id=rid, reason="cruel")
@@ -429,7 +380,7 @@ def test_an_answer_can_be_reported_once_it_can_be_read_and_taken_down(circle, cl
     with db() as s:
         assert moderation.take_down_answer(s, rid, clock.now())
         s.commit()
-    assert answers(circle.cam, circle.id).json()["responses"] == []
+    assert history(circle.cam, circle.id).json()["prompts"] == []
     with db() as s:
         report = s.get(Report, r.json()["id"])
         assert report.resolved_at is not None and report.response_id is None
@@ -439,8 +390,9 @@ def test_nothing_here_sends_a_notification(circle, clock, db):
     pid = circle.ana.post_photo().json()["id"]
     put_entry(circle.ana, pid, "quiet")
     answer(circle.ana, circle.id, "quiet")
+    old_week(db, circle.id, MONDAY, [(circle.ana, "quiet")])
     clock.set(SATURDAY)
-    answers(circle.ben, circle.id)
+    history(circle.ben, circle.id)
     clock.set(SUNDAY_EVENING)
     reflect(circle.ana, "quiet")
     with db() as s:
@@ -463,12 +415,8 @@ def test_writing_is_limited_at_the_pace_of_stories(app, circle):
 def test_deleting_an_account_takes_everything_they_wrote_down(circle, clock, db):
     pid = circle.ben.post_photo().json()["id"]
     put_entry(circle.ben, pid, "Ben's day.")
-    answer(circle.ben, circle.id, "Ben's answer.")
-    clock.advance(timedelta(minutes=1))
-    answer(circle.ana, circle.id, "Ana's answer.")
+    _, [bens, _anas] = old_week(db, circle.id, MONDAY, [(circle.ben, "Ben's answer."), (circle.ana, "Ana's answer.")])
     clock.set(SATURDAY)
-    with db() as s:
-        bens = s.scalars(select(PromptResponse.id).where(PromptResponse.user_id == circle.ben.id)).one()
     report = circle.ana.report(response_id=bens, reason="mean").json()["id"]
     clock.set(SUNDAY_EVENING)
     reflect(circle.ben, "Ben's week.")
@@ -478,14 +426,15 @@ def test_deleting_an_account_takes_everything_they_wrote_down(circle, clock, db)
         assert s.scalars(select(WeeklyReflection)).all() == []
         assert s.scalars(select(PromptResponse.body)).all() == ["Ana's answer."]
         assert s.get(Report, report).response_id is None  # the report outlives the answer
-    assert [a["body"] for a in answers(circle.cam, circle.id).json()["responses"]] == ["Ana's answer."]
+    assert [a["body"] for a in history(circle.cam, circle.id).json()["prompts"][0]["responses"]] == ["Ana's answer."]
 
 
-def test_the_export_carries_what_you_wrote_down(circle, clock):
+def test_the_export_carries_what_you_wrote_down(circle, clock, db):
     pid = circle.ana.post_photo(caption="lawn").json()["id"]
     circle.ana.anchor(pid)
     put_entry(circle.ana, pid, "The alarm.")
-    answer(circle.ana, circle.id, "The quiet.")
+    old_week(db, circle.id, MONDAY, [(circle.ana, "The quiet.")])
+    assert answer(circle.ana, circle.id, "Today's quiet.").status_code == 201
     clock.set(SUNDAY_EVENING)
     reflect(circle.ana, "A good one.")
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(circle.ana.export().content)).read("memories.json"))
@@ -494,6 +443,10 @@ def test_the_export_carries_what_you_wrote_down(circle, clock):
     [given] = manifest["answers"]
     assert (given["answer"], given["circle"], given["week_start"]) == ("The quiet.", "floor 3", "2026-06-08")
     assert given["question"] in journal.QUESTIONS
+    # Build 85: the day's answers too.
+    [day] = manifest["day_answers"]
+    assert (day["answer"], day["circle"], day["day"]) == ("Today's quiet.", "floor 3", "2026-06-09")
+    assert day["question"] in journal.DAILY_QUESTIONS
     # Ben's export has none of Ana's words.
     bens = circle.ben.export().content
     assert b"The alarm." not in bens and b"The quiet." not in bens
@@ -510,10 +463,10 @@ def test_an_older_database_gets_the_report_column():
             "comment_id VARCHAR(32), reason TEXT, created_at DATETIME, resolved_at DATETIME)"
         ))
     # And build 27's note column, build 42's two letter columns, and build
-    # 51's for a shared journal page.
+    # 51's for a shared journal page, and build 85's for a day's answer.
     assert ensure_schema(engine) == [
         "reports.response_id", "reports.note_id", "reports.circle_letter_id", "reports.letter_id",
-        "reports.page_id",
+        "reports.page_id", "reports.question_answer_id",
     ]
     assert ensure_schema(engine) == []
     with engine.begin() as conn:

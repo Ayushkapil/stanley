@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from .. import notifications, physics, sharing, wordfilter
+from .. import notifications, physics, questions, sharing, wordfilter
 from ..decay import TOMBSTONE, delete_comments, enqueue_purge, owner_hash_for, scrub
 from ..deps import event, get_clock, get_current_user, get_db, get_settings, get_storage, refuse_objectionable
 from ..images import BadImage, Busy, process_avatar
@@ -20,7 +20,7 @@ from ..ratelimit import per_person
 from ..text import clean
 from ..milestones import milestone_payload, surface_due
 from ..models import (
-    Anchor, Block, CircleLetter, CircleNote, CirclePrompt, Comment, DayMood, JournalEntry, Like, Membership, Milestone,
+    Anchor, Block, CircleLetter, CircleNote, CirclePrompt, Comment, DayAnswer, DayMood, DayNudge, DayQuestion, JournalEntry, Like, Membership, Milestone,
     NotificationLog, PersonLetter, Photo, PhotoTag, PromptResponse, PushToken, Report, Rest,
     JournalPage, ReturnedLog, User, WeeklyReflection, new_id,
 )
@@ -47,6 +47,8 @@ class SettingsPatch(BaseModel):
     photo_reminder_hour: int | None = None
     # Build 57: a page landing in a shared journal you read (§10 N7).
     journal_posts_enabled: bool | None = None
+    # Build 85: "still waiting on you" from someone in a circle.
+    question_nudges_enabled: bool | None = None
 
 
 def _notice_settings(user: User) -> dict:
@@ -60,6 +62,8 @@ def _notice_settings(user: User) -> dict:
         "photo_reminder_hour": user.photo_reminder_hour,
         # The field keeps its build 57 name for the phones that send it.
         "journal_posts_enabled": user.written_to_you_on,
+        # Build 85: on until turned off, like Written to You.
+        "question_nudges_enabled": user.question_nudges_on,
     }
 
 
@@ -228,6 +232,8 @@ def patch_settings(
         user.photo_reminder_hour = body.photo_reminder_hour
     if body.journal_posts_enabled is not None:
         user.written_to_you = body.journal_posts_enabled
+    if body.question_nudges_enabled is not None:
+        user.question_nudges = body.question_nudges_enabled
     return _notice_settings(user)
 
 
@@ -465,6 +471,22 @@ def export_memories(
                 .order_by(CirclePrompt.week_start)
             ).all()
         ]
+        # Build 85: your answers to your circles' questions of the day. Only
+        # yours: the others' were written for the circle, not for an export.
+        manifest["day_answers"] = [
+            {
+                "day": question.day.isoformat(),
+                "circle": circle_name(db, question.circle_id),
+                "question": question.prompt,
+                "answer": row.body,
+            }
+            for row, question in db.execute(
+                select(DayAnswer, DayQuestion)
+                .join(DayQuestion, DayQuestion.id == DayAnswer.question_id)
+                .where(DayAnswer.user_id == user.id)
+                .order_by(DayQuestion.day)
+            ).all()
+        ]
         # Build 42: the letters you've written to your circles that are
         # still there (this month's, and one opened in the last week).
         # Only yours: the rest are nobody's to name.
@@ -546,6 +568,14 @@ def delete_account(
     # The marks they left on their days (build 52).
     db.execute(delete(DayMood).where(DayMood.user_id == user.id))
     delete_answers(db, db.scalars(select(PromptResponse).where(PromptResponse.user_id == user.id)).all())
+    # Build 85: their answers to the questions of the day, gone from every
+    # book they were in, and the nudges they sent or were sent.
+    questions.delete_answers(db, db.scalars(select(DayAnswer).where(DayAnswer.user_id == user.id)).all())
+    # Nudges to them go; nudges from them stay, but no longer name them (the
+    # row is only the recipient's once-a-day guard, which must outlive the
+    # sender's account or the recipient could hear twice that day).
+    db.execute(delete(DayNudge).where(DayNudge.user_id == user.id))
+    db.execute(update(DayNudge).where(DayNudge.sender_id == user.id).values(sender_id=DayNudge.user_id))
     # Their letters to their circles (build 42), sealed or opened. An opened
     # one going now may tell the circle whose it was; deleting an account
     # deletes what the person wrote, and that comes first.
@@ -583,4 +613,5 @@ def delete_account(
     user.photo_reminder_enabled = False
     user.journal_posts_enabled = False
     user.written_to_you = False
+    user.question_nudges = False
     user.deleted_at = now

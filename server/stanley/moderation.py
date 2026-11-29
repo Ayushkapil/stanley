@@ -9,6 +9,7 @@ of editing the database by hand. This is that way, run on the server:
     ... photo <photo id> [--preserve /data/evidence]   take a photo down
     ... story <story id>          take a story down
     ... answer <answer id>        take down an answer to the circle's question
+                                  (of the week, or since build 85 of the day)
     ... note <note id>            take a note off a circle's board
     ... circle-letter <letter id> take down an anonymous letter to a circle
     ... letter <letter id>        take a letter away (build 42)
@@ -41,7 +42,7 @@ from sqlalchemy.orm import Session
 from . import physics, sharing
 from .decay import delete_comments, scrub
 from .models import (
-    CircleLetter, CircleNote, CirclePrompt, Comment, JournalPage, PersonLetter, Photo, PhotoImage, PromptResponse,
+    CircleLetter, CircleNote, CirclePrompt, Comment, DayAnswer, DayQuestion, JournalPage, PersonLetter, Photo, PhotoImage, PromptResponse,
     Report, User,
 )
 
@@ -62,6 +63,7 @@ def _resolve_about(
     photo_id: str | None = None,
     comment_id: str | None = None,
     response_id: str | None = None,
+    question_answer_id: str | None = None,
 ) -> int:
     conditions = []
     if photo_id:
@@ -70,6 +72,8 @@ def _resolve_about(
         conditions.append(Report.comment_id == comment_id)
     if response_id:
         conditions.append(Report.response_id == response_id)
+    if question_answer_id:
+        conditions.append(Report.question_answer_id == question_answer_id)
     reports = session.scalars(
         select(Report).where(Report.resolved_at.is_(None), or_(*conditions))
     ).all()
@@ -157,12 +161,20 @@ def take_down_story(session: Session, comment_id: str, now: datetime) -> bool:
 
 
 def take_down_answer(session: Session, response_id: str, now: datetime) -> bool:
-    """An answer to a circle's question, removed for everyone (build 26)."""
+    """An answer to a circle's question, removed for everyone (build 26): the
+    week's, or since build 85 the day's. It goes from every book it was in."""
+    from . import questions
     from .routes.journal import delete_answers
 
     row = session.get(PromptResponse, response_id)
     if row is None:
-        return False
+        day = session.get(DayAnswer, response_id)
+        if day is None:
+            return False
+        resolved = _resolve_about(session, now, question_answer_id=response_id)
+        questions.delete_answers(session, [day])
+        log.warning("event=answer_taken_down reports_resolved=%d", resolved)
+        return True
     resolved = _resolve_about(session, now, response_id=response_id)
     delete_answers(session, [row])
     log.warning("event=answer_taken_down reports_resolved=%d", resolved)
@@ -251,6 +263,8 @@ def _about(r: Report) -> str:
         return f"story {r.comment_id}"
     if r.response_id:
         return f"answer {r.response_id}"
+    if r.question_answer_id:
+        return f"answer {r.question_answer_id}"
     if r.letter_id:
         return f"letter {r.letter_id}"
     if r.photo_id:
@@ -340,6 +354,12 @@ def _main(argv: list[str] | None = None) -> int:  # pragma: no cover - a thin sh
                 print(f"answer {r.response_id} by {a.user_id if a else '?'}: {a.body if a else '(gone)'}")
                 if q is not None:
                     print(f"to the question of the week of {q.week_start} in circle {q.circle_id}: {q.prompt}")
+            if r.question_answer_id:
+                a = session.get(DayAnswer, r.question_answer_id)
+                q = session.get(DayQuestion, a.question_id) if a else None
+                print(f"answer {r.question_answer_id} by {a.user_id if a else '?'}: {a.body if a else '(gone)'}")
+                if q is not None:
+                    print(f"to the question of {q.day} in circle {q.circle_id}: {q.prompt}")
             if r.circle_letter_id:
                 # Unsigned to its circle; the operator sees who wrote it,
                 # here and in the report's own copy above.

@@ -67,7 +67,7 @@ struct TodayFeedView: View {
                     NoteBoard()
                         .padding(.bottom, Spacing.section)
                         .id("note")
-                    // The circle's question of the week (build 26): a slip
+                    // The circle's question of the day (build 26, daily since 85): a slip
                     // under the note, above the photos.
                     if let question = state.question {
                         QuestionSlip(question: question)
@@ -242,6 +242,19 @@ struct TodayFeedView: View {
             .onDisappear { showing = false }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active && showing { countdownRoll += 1 }
+                // The day may have turned, or the question revealed, while away.
+                if phase == .active { Task { await state.loadQuestion() } }
+            }
+            // The question is the day's: asked again as the phone's own
+            // day turns (build 85).
+            .task {
+                while !Task.isCancelled {
+                    let next = Calendar.current.startOfDay(
+                        for: Calendar.current.date(byAdding: .day, value: 1, to: .now) ?? .now
+                    )
+                    try? await Task.sleep(nanoseconds: UInt64(max(1, next.timeIntervalSinceNow + 2) * 1_000_000_000))
+                    await state.loadQuestion()
+                }
             }
           }
         }

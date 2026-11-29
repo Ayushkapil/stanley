@@ -86,6 +86,7 @@ def test_both_notices_are_off_until_asked_for(circle):
         "photo_reminder_enabled": False,
         "photo_reminder_hour": 18,
         "journal_posts_enabled": True,  # Written to You: on until turned off (build 60)
+        "question_nudges_enabled": True,  # Nudges: on until turned off (build 85)
     }
 
 

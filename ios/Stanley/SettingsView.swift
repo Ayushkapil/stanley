@@ -322,6 +322,9 @@ private struct QuietSection: View {
     @State private var offersCirclePosts = false
     @State private var journalPosts = false
     @State private var offersJournalPosts = false
+    /// "{name} is still waiting on you" (build 85): on until turned off.
+    @State private var questionNudges = true
+    @State private var offersQuestionNudges = false
     /// The two reminders a person sets for themselves (build 39), each at
     /// one of four times of day. Shown only when the server knows them.
     @State private var noteReminder = false
@@ -370,6 +373,17 @@ private struct QuietSection: View {
                     .disabled(!loaded)
                     .onChange(of: journalPosts) { _, on in save("journal_posts_enabled", on) { journalPosts = $0 } }
             }
+            if offersQuestionNudges {
+                Toggle(isOn: $questionNudges) {
+                    QuietRow(
+                        title: "Nudges",
+                        detail: "When someone in your circle is still waiting on your answer to the day's question"
+                    )
+                }
+                    .tint(toggleTint)
+                    .disabled(!loaded)
+                    .onChange(of: questionNudges) { _, on in save("question_nudges_enabled", on) { questionNudges = $0 } }
+            }
             if offersReminders {
                 Toggle(isOn: $noteReminder) {
                     QuietRow(title: "Daily Note Reminder", detail: "Once a day, if you haven't left a note yet")
@@ -407,7 +421,7 @@ private struct QuietSection: View {
             Text(blocked
                 ? "Notifications for Stanley are off in iOS Settings, so these can't reach you yet."
                 : offersJournalPosts
-                    ? "Stanley is quiet on purpose. Six notices exist, and all but Written to You are off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, one when someone writes you a page or sends you a letter (on until you turn it off, at most once an hour from each; a circle's pages can be muted under Circle; the circle's own journal never notifies), and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
+                    ? "Stanley is quiet on purpose. Seven notices exist, and all but Written to You and Nudges are off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, one when someone writes you a page or sends you a letter (on until you turn it off, at most once an hour from each; a circle's pages can be muted under Circle; the circle's own journal never notifies), one when someone is still waiting on your answer to the day's question (on until you turn it off), and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
                 : offersReminders
                     ? "Stanley is quiet on purpose. Five notices exist, all off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
                     : "Stanley is quiet on purpose. Three notices exist, all off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, and one each time someone in your circle shares a moment. No streaks, no nudges, nothing about likes or holds, and never a number.")
@@ -434,6 +448,8 @@ private struct QuietSection: View {
             offersCirclePosts = me.circlePostsEnabled != nil
             journalPosts = me.journalPostsEnabled ?? false
             offersJournalPosts = me.journalPostsEnabled != nil
+            questionNudges = me.questionNudgesEnabled ?? true
+            offersQuestionNudges = me.questionNudgesEnabled != nil
             noteReminder = me.noteReminderEnabled ?? false
             noteHour = me.noteReminderHour ?? 9
             photoReminder = me.photoReminderEnabled ?? false
@@ -447,7 +463,7 @@ private struct QuietSection: View {
 
     private func checkBlocked() async {
         let status = await Push.shared.authorization()
-        blocked = status == .denied && (lastLight || digest || circlePosts || journalPosts || noteReminder || photoReminder)
+        blocked = status == .denied && (lastLight || digest || circlePosts || journalPosts || questionNudges || noteReminder || photoReminder)
     }
 
     /// Turning a notice on asks iOS first. If iOS says no, the switch goes

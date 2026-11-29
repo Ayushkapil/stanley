@@ -109,6 +109,8 @@ _LATER_COLUMNS = {
         "journal_posts_enabled": "BOOLEAN DEFAULT 0",
         # Build 60: Written to You, never chosen (on) for everyone already here.
         "written_to_you": "BOOLEAN",
+        # Build 85: the day's question's nudge, never chosen (on).
+        "question_nudges": "BOOLEAN",
     },
     # Build 57: a circle's shared journal muted by one member; none is.
     "memberships": {"journal_muted": "BOOLEAN DEFAULT 0"},
@@ -139,6 +141,8 @@ _LATER_COLUMNS = {
         "letter_id": "VARCHAR(32) REFERENCES person_letters(id)",
         # Build 51: a report about a page in a circle's shared journal.
         "page_id": "VARCHAR(32)",
+        # Build 85: a report about an answer to the day's question.
+        "question_answer_id": "VARCHAR(32) REFERENCES day_answers(id)",
     },
 }
 _LATER_UNIQUE_INDEXES = [("uq_users_username", "users", "username")]
@@ -180,6 +184,8 @@ _LATER_INDEXES = [
     ("ix_person_letters_sender", "person_letters", "sender_id"),
     # Build 51: a circle's shared journal is read by circle and day.
     ("ix_journal_pages_circle_day", "journal_pages", "circle_id, day"),
+    # Build 85: deleting an answer to the day's question detaches its reports.
+    ("ix_reports_question_answer", "reports", "question_answer_id"),
 ]
 # Tables left behind by a rename. Their data was ephemeral by design, so a drop
 # is safe — "warmth" became "likes" (same mechanic, cosmetic heart), and

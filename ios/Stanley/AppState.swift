@@ -38,9 +38,14 @@ final class AppState {
     var notes: [CommunityNote] = []
     var mosaic: Mosaic?
     var returned: ReturnedItem?
-    /// The circle on screen's question of the week, and your answer to it
-    /// (build 26). Nil before it's loaded, and from an older server.
-    var question: WeekQuestion?
+    /// The circle on screen's question today, and your answer to it (the
+    /// weekly question of build 26 became a daily one in build 85). Nil
+    /// before it's loaded, and from an older server.
+    var question: DayQuestion?
+    /// Every revealed day of the circles' questions, for the book (build
+    /// 85), newest first, and where the next stretch starts.
+    var questionDays: [QuestionDay] = []
+    var questionDaysCursor: String?
     /// The circle on screen's letters (build 42): your own for this month,
     /// and whether last month's are open. Nil before it's loaded, and from
     /// a server that doesn't have them.
@@ -473,6 +478,8 @@ final class AppState {
         thisWeek = nil
         reflections = []
         reflectionsCursor = nil
+        questionDays = []
+        questionDaysCursor = nil
         journalPages = []
         journalTitle = nil
         journalCover = nil
@@ -1124,32 +1131,35 @@ final class AppState {
     // own photo, your reflection on the week, and the circle's question of
     // the week, sealed until Saturday and then read together.
 
-    /// The circle on screen's question this week. Loaded when Today is
-    /// (not on every refresh: it changes once a week, and opens once).
+    /// The circle on screen's question today. Loaded when Today is, on a
+    /// switch of circle, when the day turns and when the app comes back.
     func loadQuestion() async {
         guard let circleId = circle?.id else {
             question = nil
             return
         }
         do {
-            let loaded: WeekQuestion = try await api.send("GET", "/circles/\(circleId)/prompt")
+            let loaded: DayQuestion = try await api.send(
+                "GET", "/circles/\(circleId)/question", query: ["tz": TimeZone.current.identifier]
+            )
             guard circle?.id == circleId else { return }
             question = loaded
         } catch APIError.status(404) {
-            // A server from before the question existed.
+            // A server from before the daily question.
             question = nil
         } catch {
             // Keep what was showing; Today says if it's offline.
         }
     }
 
-    /// Answer this week's question, once. True when it's in; the words stay
+    /// Answer today's question, once. True when it's in; the words stay
     /// in the field otherwise, with the reason said.
     func answerQuestion(_ text: String) async -> Bool {
         guard let circleId = circle?.id else { return false }
         do {
-            let answered: WeekQuestion = try await api.send(
-                "POST", "/circles/\(circleId)/prompt/respond", json: ["body": text]
+            let answered: DayQuestion = try await api.send(
+                "POST", "/circles/\(circleId)/question/answer",
+                json: ["body": text, "tz": TimeZone.current.identifier]
             )
             Trail.note(.answeredQuestion)
             if circle?.id == circleId { question = answered }
@@ -1162,14 +1172,70 @@ final class AppState {
         }
     }
 
-    /// Everyone's answers to this week's question, once they're out.
-    func questionAnswers() async -> QuestionAnswers? {
-        guard let circleId = circle?.id else { return nil }
+    /// A nudge to those who haven't answered: once a day, and it never says
+    /// to how many. True once it's sent.
+    func nudge() async -> Bool {
+        guard let circleId = circle?.id else { return false }
         do {
-            return try await api.send("GET", "/circles/\(circleId)/prompt/responses")
+            let nudged: DayQuestion = try await api.send(
+                "POST", "/circles/\(circleId)/question/nudge", json: ["tz": TimeZone.current.identifier]
+            )
+            if circle?.id == circleId { question = nudged }
+            return true
+        } catch {
+            surface(error)
+            if case APIError.server = error { await loadQuestion() }
+            return false
+        }
+    }
+
+    /// A notice about the day's question was tapped: Today, in that circle.
+    func openQuestion(circleId: String) async {
+        if circles.contains(where: { $0.id == circleId }), circle?.id != circleId {
+            await switchCircle(to: circleId)
+        }
+        todayAsked += 1
+    }
+
+    /// Your book's pages of revealed days, from the newest.
+    func loadQuestionDays() async {
+        do {
+            let page: QuestionDaysPage = try await api.send("GET", "/me/questions", query: ["limit": "50"])
+            questionDays = page.days
+            questionDaysCursor = page.nextCursor
+        } catch APIError.status(404) {
+            questionDays = []
+            questionDaysCursor = nil
         } catch {
             missed(error)
-            return nil
+        }
+    }
+
+    func loadMoreQuestionDays() async {
+        guard let cursor = questionDaysCursor else { return }
+        do {
+            let page: QuestionDaysPage = try await api.send(
+                "GET", "/me/questions", query: ["cursor": cursor, "limit": "50"]
+            )
+            guard questionDaysCursor == cursor else { return }
+            let showing = Set(questionDays.map(\.id))
+            questionDays += page.days.filter { !showing.contains($0.id) }
+            questionDaysCursor = page.nextCursor
+        } catch {
+            missed(error)
+        }
+    }
+
+    /// Every revealed day, not only the newest stretch: the book has a
+    /// page for each.
+    func loadAllQuestionDays(unlessWithin fresh: TimeInterval? = nil) async {
+        await once("questionDays", unlessWithin: fresh) { await self.fetchLoadAllQuestionDays() }
+    }
+
+    private func fetchLoadAllQuestionDays() async {
+        await loadQuestionDays()
+        for _ in 0..<20 where questionDaysCursor != nil {
+            await loadMoreQuestionDays()
         }
     }
 
@@ -1390,7 +1456,8 @@ final class AppState {
         async let kept: Void = refreshMemories(unlessWithin: fresh)
         async let weeks: Void = loadAllReflections(unlessWithin: fresh)
         async let dots: Void = loadMoods(unlessWithin: fresh)
-        _ = await (pages, kept, weeks, dots)
+        async let asked: Void = loadAllQuestionDays(unlessWithin: fresh)
+        _ = await (pages, kept, weeks, dots, asked)
     }
 
     // MARK: loads that needn't be repeated (build 79)
@@ -1955,14 +2022,15 @@ final class AppState {
     /// A report about a photo or a story, with the reason in words. Read by a
     /// person within a day (Terms §5). True once it's in.
     func report(
-        photo: Photo? = nil, comment: Comment? = nil, answer: Answer? = nil, note: CommunityNote? = nil,
-        circleLetter: CircleLetter? = nil, letter: Letter? = nil, page: SharedPage? = nil, reason: String
+        photo: Photo? = nil, comment: Comment? = nil, answer: Answer? = nil, dayAnswer: Answer? = nil,
+        note: CommunityNote? = nil, circleLetter: CircleLetter? = nil, letter: Letter? = nil, page: SharedPage? = nil, reason: String
     ) async -> Bool {
         do {
             let _: Empty = try await api.send(
                 "POST", "/reports",
                 json: [
                     "photo_id": photo?.id, "comment_id": comment?.id, "response_id": answer?.id,
+                    "question_answer_id": dayAnswer?.id,
                     "note_id": note?.id, "circle_letter_id": circleLetter?.id, "letter_id": letter?.id,
                     "page_id": page?.id, "reason": reason,
                 ]

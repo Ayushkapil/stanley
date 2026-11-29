@@ -355,6 +355,9 @@ struct MeSettings: Codable {
     let noteReminderHour: Int?
     let photoReminderEnabled: Bool?
     let photoReminderHour: Int?
+    /// "{name} is still waiting on you" (build 85): on until turned off.
+    /// Absent from an older server.
+    let questionNudgesEnabled: Bool?
 }
 
 /// Own profile (GET /me, PATCH /me/profile). Identity only — the API has no
@@ -667,6 +670,62 @@ struct PastQuestion: Codable, Identifiable, Hashable {
     var question: Question {
         Question(id: id, text: text, weekStart: weekStart, weekEnd: weekEnd, revealsAt: revealsAt)
     }
+}
+
+// MARK: - The daily question (build 85)
+
+/// The day's question for a circle: one a day, the same for everyone.
+struct DayQuestionText: Codable, Identifiable, Hashable {
+    let id: String
+    /// The day it was asked ("2026-11-29").
+    let day: String
+    let text: String
+}
+
+/// Yesterday's question, once it has revealed and has answers.
+struct PreviousDayQuestion: Codable, Hashable {
+    let question: DayQuestionText
+    let answers: [Answer]
+}
+
+/// The circle on screen's question today: your answer if you've given it,
+/// and, until it reveals, only who is still to answer, as faces. Nothing in
+/// it counts anyone.
+struct DayQuestion: Codable, Hashable {
+    let question: DayQuestionText
+    /// Yours.
+    let answer: Answer?
+    /// You can still answer it.
+    let open: Bool
+    let revealed: Bool
+    /// After you've answered and before it reveals; never you. Empty can
+    /// mean someone you can't see is outstanding.
+    let waitingOn: [UserBrief]?
+    let canNudge: Bool
+    /// You nudged today (yours alone). Optional: a server before it says nothing.
+    let nudged: Bool?
+    /// Everyone's, in the order written, once revealed.
+    let answers: [Answer]?
+    let previous: PreviousDayQuestion?
+}
+
+struct QuestionCircle: Codable, Hashable {
+    let id: String
+    let name: String
+}
+
+/// A revealed day, in any of your circles: what goes in your book.
+struct QuestionDay: Codable, Identifiable, Hashable {
+    let circle: QuestionCircle
+    let question: DayQuestionText
+    let answers: [Answer]
+
+    var id: String { "\(circle.id)-\(question.id)" }
+}
+
+struct QuestionDaysPage: Codable {
+    let days: [QuestionDay]
+    let nextCursor: String?
 }
 
 struct CircleJournalPage: Codable {

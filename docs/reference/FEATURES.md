@@ -199,6 +199,62 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     `ios/AppStoreScreenshots/` and the plan in `APP_STORE_METADATA.md`
     (whose description lost its filters sentence).
 
+- **The circle's question of the day** (build 85, November 29, 2026, a
+  product brief from Ayush, "Replace the weekly question with a daily one";
+  the locked rule is in CLAUDE.md). One question a day per circle
+  (`day_questions`, unique on circle and day, chosen the first time anyone
+  asks; `journal.DAILY_QUESTIONS`, 120: the weekly forty reworded for a day
+  and eighty new, no repeat within 120 days; the weekly `QUESTIONS` kept).
+  Each person's day is their own: the phone sends `tz` (`LocalDay`), and
+  the server works the day out with `journal.local_day`.
+  - **Answering** (`POST /circles/{id}/question/answer`, 201): once, up to
+    300 characters (`ANSWER_MAX`), cleaned, word-filtered, rate-limited
+    with the journal; `empty_answer`, `already_answered`, `question_closed`
+    (the day has already opened). `day_answers`, unique on question and
+    person.
+  - **Waiting** (`GET /circles/{id}/question?tz=`): `{question, answer,
+    open, revealed, waiting_on, can_nudge, answers, previous}`. After
+    answering, `waiting_on` is faces of who is still to answer (never you,
+    never across a block); before answering it is empty and nobody's words
+    are sent. `previous` is yesterday's day once it has opened.
+  - **Revealing** (`questions.py`): a day opens when nobody who could still
+    answer is left, so at the last answer, or at the last midnight among
+    the members still waited for (Ayush's answer). Who is waited for:
+    members, live accounts, who had joined by that day on their own
+    calendar, whose own day hasn't passed it; across a block too. Sticky
+    (`revealed_at`). The sweep's `questions.reveal_due` opens days nobody
+    asks about (days three or more behind UTC's are opened outright).
+  - **The book** (`GET /me/questions?limit&cursor`): every opened day of
+    every circle you're in, from the day you joined, newest first, as
+    `{circle, question, answers}`; on the phone a `.question` page in Mine
+    (Ayush's answer: each member's own book, not the circle's). Leaving a
+    circle takes its days out.
+  - **The nudge** (`POST /circles/{id}/question/nudge`; §10 N8): after
+    answering, one tap a day in each circle (`answer_first`,
+    `already_nudged`), "{name} is still waiting on you" to those not yet
+    answered whose day is still that day; one a day for anyone from any
+    circle (`day_nudges`, unique on person and day, `ON CONFLICT DO
+    NOTHING`); never 23:00 to 08:00 where they are, across a block, or
+    with Nudges off (`users.question_nudges`, on until turned off;
+    `question_nudges_enabled` on `/me` and `PATCH /me/settings`). Kind
+    `question_nudge`; a tap opens Today. The payload's `nudged` says only
+    whether *you* nudged today (never who else has), so the slip can say
+    "Nudged." where the button was.
+  - **Safety and leaving**: an opened answer can be reported
+    (`question_answer_id`, never your own, never sealed, never across a
+    block) and taken down (`moderation.take_down_answer`); the export
+    carries `day_answers`; deleting an account deletes its answers and
+    the nudges sent to it; nudges it sent stay, re-pointed off its id, so
+    a recipient's one nudge a day isn't freed for a second; `integrity_check.py` counts answers of deleted accounts.
+  - **The weekly routes** (`/prompt`, `/prompt/respond`,
+    `/prompt/responses`) answer 404; the weeks already answered are still
+    read at `GET /circles/{id}/prompts`.
+  - **iOS**: `QuestionSlip` on Today (the question, your answer, faces, a
+    quiet Nudge, then "Nudged."), `DayAnswersSheet` (every answer in the hand, on one
+    page), the Nudges switch in Settings → Quiet, push routing, and
+    `Haptics.nudged()`. The Privacy Policy changed (dated November 29,
+    2026). Tests: `test_daily_question_build85.py`.
+
 - **Photos kept on the phone between launches** (build 79, November 17,
   2026; the first of Ayush's order for the trip to India on the 23rd:
   the cache, then expired links and faces, then the mosaic and small
@@ -3051,7 +3107,8 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     page with the week's dates, the words, and that week's photos still
     there. A Debug build launched with `STANLEY_SUNDAY_EVENING=1` opens the
     window on any day, for the simulator.
-  - **The circle's question of the week**: `circle_prompts` (one per circle
+  - **The circle's question of the week** (daily since build 85, its entry
+    above; the weeks already answered are still read): `circle_prompts` (one per circle
     per UTC week, chosen the first time anyone asks, never one of its last
     thirty-nine) and `prompt_responses` (one each, ≤300, never edited).
     `GET /circles/{id}/prompt` (the question, your own answer, `revealed`),

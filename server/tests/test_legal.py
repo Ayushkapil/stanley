@@ -31,7 +31,12 @@ def test_the_policy_says_what_stanley_does_with_location_and_notifications(clien
     assert f"Effective {legal.EFFECTIVE}" in client.get("/terms").text
     # What the journal keeps, and who reads it (build 26).
     assert "Only you ever see these" in text
-    assert "sealed until that week&#x27;s answers open" in text
+    # The question of the day and its nudge (build 85).
+    assert "sealed until everyone in the circle has answered it" in text
+    assert "at the last midnight among them" in text
+    assert "never how many" in text
+    assert "Nobody gets more than one a day" in text
+    assert "question of the week" not in text
     assert "<h3>What we don&#x27;t collect</h3>" in text  # subheadings render
 
 

@@ -15,7 +15,7 @@ from ..deps import (
 from ..models import Block, CircleNote, Comment, PersonLetter, Photo, Report, User
 from ..ratelimit import per_person
 from .circle_letters import readable_letter
-from .journal import readable_answer
+from .journal import readable_answer, readable_day_answer
 from ..serialize import blocked_ids, user_brief
 from ..text import clean
 
@@ -33,6 +33,8 @@ class ReportBody(BaseModel):
     comment_id: str | None = Field(default=None, max_length=64)
     # An answer to the circle's question of the week (build 26).
     response_id: str | None = Field(default=None, max_length=64)
+    # An answer to the circle's question of the day (build 85).
+    question_answer_id: str | None = Field(default=None, max_length=64)
     # A note on the circle's board (build 27).
     note_id: str | None = Field(default=None, max_length=64)
     # An anonymous letter to the circle (build 42).
@@ -65,10 +67,12 @@ def report(
     require_membership(db, user)
     if not (
         body.photo_id or body.comment_id or body.response_id or body.note_id
-        or body.circle_letter_id or body.letter_id or body.page_id
+        or body.circle_letter_id or body.letter_id or body.page_id or body.question_answer_id
     ):
         raise HTTPException(
-            400, "photo_id, comment_id, response_id, note_id, circle_letter_id, letter_id or page_id required"
+            400,
+            "photo_id, comment_id, response_id, question_answer_id, note_id, circle_letter_id, "
+            "letter_id or page_id required",
         )
     if body.photo_id:
         photo = db.get(Photo, body.photo_id)
@@ -85,6 +89,14 @@ def report(
         # week you were there for.
         raise HTTPException(404, "not found")
     reason = clean(body.reason, multiline=True) or "(no reason given)"
+    if body.question_answer_id:
+        # Only an answer to the day's question you could have read: revealed,
+        # in a circle you're in, from a day you were there for, by someone no
+        # block stands between. Never your own.
+        answer = readable_day_answer(db, user, body.question_answer_id, clock.now())
+        if answer is None or answer.user_id == user.id or answer.user_id in blocked_ids(db, user.id):
+            raise HTTPException(404, "not found")
+        reason = f"{reason}\n\nThe answer, by {answer.user_id}: {answer.body}"
     if body.letter_id:
         # Only a letter addressed to you, and only once you've opened it.
         # A sealed letter has no words to object to yet.
@@ -136,6 +148,7 @@ def report(
         photo_id=body.photo_id,
         comment_id=body.comment_id,
         response_id=body.response_id,
+        question_answer_id=body.question_answer_id,
         note_id=body.note_id,
         circle_letter_id=body.circle_letter_id,
         letter_id=body.letter_id,

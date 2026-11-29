@@ -9,7 +9,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
@@ -17,16 +17,16 @@ from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from .. import journal, physics, sharing
+from .. import journal, physics, questions, sharing
 from ..decay import forget_journal
 from ..deps import (
     active_circle_id, event, get_clock, get_current_user, get_db, get_notifier, get_settings, get_storage,
     membership_in, refuse_objectionable, require_membership,
 )
 from ..images import BadImage, Busy, process_cover
-from ..notifications import send_journal_page_notices
+from ..notifications import send_journal_page_notices, send_question_nudges
 from ..models import (
-    Anchor, CirclePrompt, JournalEntry, JournalPage, Membership, PageHeart, Photo, PromptResponse, Report,
+    Anchor, Circle, CirclePrompt, DayAnswer, DayQuestion, JournalEntry, JournalPage, Membership, PageHeart, Photo, PromptResponse, Report,
     User, WeeklyReflection, new_id,
 )
 from ..ratelimit import per_person
@@ -954,34 +954,12 @@ def name_journal(
     return {"title": user.journal_title}
 
 
-# --- The circle's question of the week ----------------------------------------
-
-
-def current_prompt(db: Session, circle_id: str, now: datetime) -> CirclePrompt:
-    """The circle's question this week, chosen the first time anyone asks:
-    one it hasn't had in its last thirty-nine weeks of questions."""
-    week = journal.question_week(now)
-    this_week = select(CirclePrompt).where(CirclePrompt.circle_id == circle_id, CirclePrompt.week_start == week)
-    found = db.scalars(this_week).first()
-    if found is not None:
-        return found
-    recent = db.scalars(
-        select(CirclePrompt.prompt)
-        .where(CirclePrompt.circle_id == circle_id)
-        .order_by(CirclePrompt.week_start.desc())
-        .limit(len(journal.QUESTIONS) - 1)
-    ).all()
-    # Two people opening Today at once both choose; one choice is kept,
-    # and both see it.
-    db.execute(
-        sqlite_insert(CirclePrompt)
-        .values(
-            id=new_id(), circle_id=circle_id, prompt=journal.pick_question(list(recent)),
-            week_start=week, created_at=now,
-        )
-        .on_conflict_do_nothing(index_elements=["circle_id", "week_start"])
-    )
-    return db.scalars(this_week).one()
+# --- The circle's question of the week (build 26, until build 85) -------------
+#
+# The weeks already answered stay readable, from the week a member joined;
+# no new week starts. The routes that asked and answered this week's are
+# gone (404), so a phone from before build 85 shows no question at all
+# rather than a weekly one beside the daily.
 
 
 def _prompt_payload(prompt: CirclePrompt) -> dict:
@@ -1021,84 +999,6 @@ def _first_week(membership: Membership) -> date:
     return journal.question_week(membership.joined_at)
 
 
-def _mine(db: Session, prompt: CirclePrompt, user: User) -> PromptResponse | None:
-    return db.scalars(
-        select(PromptResponse).where(PromptResponse.prompt_id == prompt.id, PromptResponse.user_id == user.id)
-    ).first()
-
-
-def _question(db: Session, settings, now: datetime, prompt: CirclePrompt, user: User) -> dict:
-    mine = _mine(db, prompt, user)
-    return {
-        "prompt": _prompt_payload(prompt),
-        "response": _answer_payload(db, settings, now, mine) if mine else None,
-        "revealed": journal.revealed(prompt.week_start, now),
-    }
-
-
-@router.get("/circles/{circle_id}/prompt")
-def this_weeks_question(
-    circle_id: str,
-    db: Session = Depends(get_db, scope="function"),
-    user: User = Depends(get_current_user),
-    clock=Depends(get_clock),
-    settings=Depends(get_settings),
-):
-    """This week's question, your answer if you've given one, and whether
-    the answers are open. Nothing about who else has answered, or how many."""
-    _, circle = membership_in(db, user, circle_id)
-    now = clock.now()
-    return _question(db, settings, now, current_prompt(db, circle.id, now), user)
-
-
-@router.post("/circles/{circle_id}/prompt/respond", status_code=201, dependencies=[per_person("journal")])
-def answer(
-    circle_id: str,
-    body: AnswerBody,
-    db: Session = Depends(get_db, scope="function"),
-    user: User = Depends(get_current_user),
-    clock=Depends(get_clock),
-    settings=Depends(get_settings),
-):
-    """Your answer, once, sealed until Saturday. Answering closes when the
-    answers open, so nobody answers having read the rest."""
-    _, circle = membership_in(db, user, circle_id)
-    now = clock.now()
-    prompt = current_prompt(db, circle.id, now)
-    if journal.revealed(prompt.week_start, now):
-        raise HTTPException(409, {"code": "question_closed"})
-    words = clean_optional(body.body, multiline=True)
-    if words is None:
-        raise HTTPException(400, {"code": "empty_answer"})
-    refuse_objectionable(words)
-    written = db.execute(
-        sqlite_insert(PromptResponse)
-        .values(id=new_id(), prompt_id=prompt.id, user_id=user.id, body=words, created_at=now)
-        .on_conflict_do_nothing(index_elements=["prompt_id", "user_id"])
-    )
-    if not written.rowcount:
-        raise HTTPException(409, {"code": "already_answered"})
-    return _question(db, settings, now, prompt, user)
-
-
-@router.get("/circles/{circle_id}/prompt/responses")
-def this_weeks_answers(
-    circle_id: str,
-    db: Session = Depends(get_db, scope="function"),
-    user: User = Depends(get_current_user),
-    clock=Depends(get_clock),
-    settings=Depends(get_settings),
-):
-    """Everyone's answers to this week's question, once they're open: to
-    everyone in the circle, answered or not. Sealed before (403)."""
-    _, circle = membership_in(db, user, circle_id)
-    now = clock.now()
-    prompt = current_prompt(db, circle.id, now)
-    if not journal.revealed(prompt.week_start, now):
-        raise HTTPException(403, {"code": "not_revealed"})
-    return {"prompt": _prompt_payload(prompt), "responses": _answers(db, settings, now, prompt, user)}
-
-
 @router.get("/circles/{circle_id}/prompts")
 def circle_journal(
     circle_id: str,
@@ -1111,7 +1011,8 @@ def circle_journal(
 ):
     """The circle journal: every week's question whose answers are open,
     newest first, with what everyone said, from the week you joined on. A
-    week nobody answered (that you can see) isn't a page."""
+    week nobody answered (that you can see) isn't a page. The weeks stop at
+    build 85, when the question became a daily one."""
     membership, circle = membership_in(db, user, circle_id)
     now = clock.now()
     rows = db.scalars(
@@ -1135,6 +1036,259 @@ def circle_journal(
         "prompts": weeks,
         "next_cursor": _cursor(page[-1].week_start, page[-1].id) if more else None,
     }
+
+
+# --- The circle's question of the day (build 85) ------------------------------
+#
+# Who answers, when a day opens and who is waited for are in `questions.py`.
+# Before a day opens, someone who has answered sees who is still to answer,
+# as faces, and nothing else: no count, no "3 of 9", nobody's words.
+
+
+class DayAnswerBody(BaseModel):
+    body: str = Field(min_length=1, max_length=journal.ANSWER_MAX)
+    # The phone's zone, so the day is the answerer's own.
+    tz: str | None = Field(default=None, max_length=64)
+
+
+class NudgeBody(BaseModel):
+    tz: str | None = Field(default=None, max_length=64)
+
+
+def _day_question_payload(question: DayQuestion) -> dict:
+    return {"id": question.id, "day": question.day.isoformat(), "text": question.prompt}
+
+
+def _day_answer_payload(db: Session, settings, now: datetime, row: DayAnswer) -> dict:
+    return {
+        "id": row.id,
+        "author": user_brief(db, row.user_id, settings, now),
+        "body": row.body,
+        "created_at": iso(row.created_at),
+    }
+
+
+def _day_answers(db: Session, settings, now: datetime, question: DayQuestion, viewer: User) -> list[dict]:
+    """A day's answers, in the order written, without anyone a block stands
+    between."""
+    hidden = blocked_ids(db, viewer.id)
+    return [
+        _day_answer_payload(db, settings, now, row)
+        for row in questions.answers(db, question)
+        if row.user_id not in hidden
+    ]
+
+
+def _day(db: Session, settings, now: datetime, question: DayQuestion, user: User, today: date) -> dict:
+    """What someone is shown of a day's question. Before it opens: the
+    question, their own answer, and once they've answered, the faces of who
+    is still to answer. After: everyone's answers."""
+    revealed = questions.reveal_if_due(db, question, now)
+    mine = questions.mine(db, question, user)
+    waiting: list[dict] = []
+    can_nudge = False
+    if mine is not None and not revealed:
+        hidden = blocked_ids(db, user.id)
+        still = [u for u in questions.still_to_answer(db, question, now) if u.id != user.id and u.id not in hidden]
+        waiting = [user_brief(db, u.id, settings, now) for u in still]
+        can_nudge = mine.nudged_at is None and any(questions.today_for(u, now) == question.day for u in still)
+    return {
+        "question": _day_question_payload(question),
+        "answer": _day_answer_payload(db, settings, now, mine) if mine else None,
+        "open": mine is None and not revealed and question.day == today,
+        "revealed": revealed,
+        "waiting_on": waiting,
+        "can_nudge": can_nudge,
+        # Only whether you did, today: never who else has, or how often.
+        "nudged": bool(mine is not None and mine.nudged_at is not None and not revealed),
+        "answers": _day_answers(db, settings, now, question, user) if revealed else None,
+    }
+
+
+def _previous(db: Session, settings, now: datetime, circle_id: str, membership: Membership, user: User, today: date):
+    """Yesterday's question, on your calendar, once it's open and has words
+    you can read: the day that most often opens at someone else's midnight."""
+    yesterday = today - timedelta(days=1)
+    if yesterday < questions.joined_on(membership, user):
+        return None
+    question = questions.existing(db, circle_id, yesterday)
+    if question is None or not questions.reveal_if_due(db, question, now):
+        return None
+    words = _day_answers(db, settings, now, question, user)
+    if not words:
+        return None
+    return {"question": _day_question_payload(question), "answers": words}
+
+
+def _todays(db: Session, settings, now: datetime, membership: Membership, circle_id: str, user: User, tz: str):
+    today = journal.local_day(now, tz)
+    question = questions.question_for(db, circle_id, today, now)
+    return question, today, _day(db, settings, now, question, user, today) | {
+        "previous": _previous(db, settings, now, circle_id, membership, user, today)
+    }
+
+
+@router.get("/circles/{circle_id}/question")
+def todays_question(
+    circle_id: str,
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+    tz: str | None = Query(default=None, max_length=64),
+):
+    """Today's question, on your own calendar, and where it stands for you."""
+    membership, circle = membership_in(db, user, circle_id)
+    now = clock.now()
+    _, _, payload = _todays(db, settings, now, membership, circle.id, user, _zone(user, tz))
+    return payload
+
+
+@router.post("/circles/{circle_id}/question/answer", status_code=201, dependencies=[per_person("journal")])
+def answer_todays_question(
+    circle_id: str,
+    body: DayAnswerBody,
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+):
+    """Your answer to today's question, once. If you were the last the day
+    was waiting for, everyone's answers open now."""
+    membership, circle = membership_in(db, user, circle_id)
+    now = clock.now()
+    tz = _zone(user, body.tz)
+    today = journal.local_day(now, tz)
+    question = questions.question_for(db, circle.id, today, now)
+    if questions.reveal_if_due(db, question, now):
+        raise HTTPException(409, {"code": "question_closed"})
+    words = clean_optional(body.body, multiline=True)
+    if words is None:
+        raise HTTPException(400, {"code": "empty_answer"})
+    refuse_objectionable(words)
+    written = db.execute(
+        sqlite_insert(DayAnswer)
+        .values(id=new_id(), question_id=question.id, user_id=user.id, body=words, created_at=now)
+        .on_conflict_do_nothing(index_elements=["question_id", "user_id"])
+    )
+    if not written.rowcount:
+        raise HTTPException(409, {"code": "already_answered"})
+    db.flush()
+    event("question_answered", user=user.id, circle=circle.id)
+    _, _, payload = _todays(db, settings, now, membership, circle.id, user, tz)
+    return payload
+
+
+@router.post("/circles/{circle_id}/question/nudge")
+def nudge(
+    circle_id: str,
+    body: NudgeBody,
+    background: BackgroundTasks,
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+    notifier=Depends(get_notifier),
+):
+    """One tap, once a day, for someone who has answered: "{name} is still
+    waiting on you" to those still to answer whose day it is (§10 N8). Says
+    nothing back about who heard it, or how many."""
+    membership, circle = membership_in(db, user, circle_id)
+    now = clock.now()
+    tz = _zone(user, body.tz)
+    today = journal.local_day(now, tz)
+    question = questions.question_for(db, circle.id, today, now)
+    if questions.reveal_if_due(db, question, now):
+        raise HTTPException(409, {"code": "question_closed"})
+    mine = questions.mine(db, question, user)
+    if mine is None:
+        raise HTTPException(409, {"code": "answer_first"})
+    if mine.nudged_at is not None:
+        raise HTTPException(409, {"code": "already_nudged"})
+    mine.nudged_at = now
+    recipients = [u for u in questions.still_to_answer(db, question, now) if questions.today_for(u, now) == today]
+    send_question_nudges(db, notifier, question, user, recipients, now, later=background)
+    event("question_nudged", user=user.id, circle=circle.id)
+    _, _, payload = _todays(db, settings, now, membership, circle.id, user, tz)
+    return payload
+
+
+@router.get("/me/questions")
+def my_question_days(
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    clock=Depends(get_clock),
+    settings=Depends(get_settings),
+    limit: int = Query(default=PAGE, ge=1, le=PAGE_MAX),
+    cursor: str | None = Query(default=None, max_length=200),
+):
+    """The days of the circles' questions, for your own book: every day that
+    has opened in a circle you're in, from the day you joined it, newest
+    first, a page each, with what everyone said. A day nobody answered (that
+    you can see) isn't a page. Leaving a circle takes its days out of your
+    book; they were the circle's to read together."""
+    now = clock.now()
+    rows = db.execute(
+        select(Membership, Circle).join(Circle, Circle.id == Membership.circle_id).where(Membership.user_id == user.id)
+    ).all()
+    if not rows:
+        return {"days": [], "next_cursor": None}
+    first = {m.circle_id: questions.joined_on(m, user) for m, _ in rows}
+    names = {c.id: c for _, c in rows}
+    # Open what's due first, so the book and Today agree.
+    for question in db.scalars(
+        select(DayQuestion).where(DayQuestion.circle_id.in_(first), DayQuestion.revealed_at.is_(None))
+    ).all():
+        questions.reveal_if_due(db, question, now)
+    window = (
+        DayQuestion.circle_id.in_(first),
+        DayQuestion.revealed_at.is_not(None),
+        # A day nobody answered is never a page: don't walk them one by one.
+        select(DayAnswer.question_id).where(DayAnswer.question_id == DayQuestion.id).exists(),
+    )
+    days: list[dict] = []
+    after, finished = cursor, False
+    while len(days) < limit and not finished:
+        batch = db.scalars(
+            select(DayQuestion)
+            .where(*window, _before((DayQuestion.day, DayQuestion.id), after))
+            .order_by(DayQuestion.day.desc(), DayQuestion.id.desc())
+            .limit(PAGE_MAX)
+        ).all()
+        finished = len(batch) < PAGE_MAX
+        for question in batch:
+            after = _cursor(question.day, question.id)
+            if question.day < first[question.circle_id]:
+                continue
+            words = _day_answers(db, settings, now, question, user)
+            if not words:
+                continue
+            days.append({
+                "circle": {"id": question.circle_id, "name": names[question.circle_id].name},
+                "question": _day_question_payload(question),
+                "answers": words,
+            })
+            if len(days) == limit:
+                break
+    more = after is not None and db.scalars(
+        select(DayQuestion.id).where(*window, _before((DayQuestion.day, DayQuestion.id), after)).limit(1)
+    ).first() is not None
+    return {"days": days, "next_cursor": after if more else None}
+
+
+def readable_day_answer(db: Session, user: User, answer_id: str, now: datetime) -> DayAnswer | None:
+    """A day's answer this person could have read: open, in a circle they're
+    in, from a day they were there for. What a report may be about."""
+    row = db.get(DayAnswer, answer_id)
+    question = db.get(DayQuestion, row.question_id) if row else None
+    membership = db.get(Membership, (question.circle_id, user.id)) if question else None
+    if (
+        membership is None
+        or not questions.reveal_if_due(db, question, now)
+        or question.day < questions.joined_on(membership, user)
+    ):
+        return None
+    return row
 
 
 def readable_answer(db: Session, user: User, response_id: str, now: datetime) -> PromptResponse | None:

@@ -186,6 +186,9 @@ struct BookPage: Identifiable {
         /// A page shared with one person (build 52), to you or by you: a
         /// page of its own, never one of a pair.
         case single(SharedPage)
+        /// A day's question in one of your circles, revealed (build 85):
+        /// the question and everyone's answers, in the hand.
+        case question(QuestionDay)
     }
 
     let id: String
@@ -203,7 +206,7 @@ struct BookPage: Identifiable {
     /// Ruled paper: the pages that are written on.
     var lined: Bool {
         switch kind {
-        case .written, .today, .reflection: true
+        case .written, .today, .reflection, .question: true
         // A spread, and a single, rule their own pages.
         default: false
         }
@@ -216,6 +219,7 @@ struct BookPage: Identifiable {
         case .chapter: nil
         case .reflection(let reflection): BookType.weekTitle(reflection)
         case .oursEmpty: nil
+        case .question(let day): day.circle.name
         default: BookType.dayTitle(date)
         }
     }
@@ -244,6 +248,7 @@ struct BookPage: Identifiable {
             let names = [spread.left.writer.displayName, spread.right?.writer.displayName].compactMap { $0 }
             return "\(day). Shared pages by \(names.joined(separator: " and "))"
         case .oursEmpty: return "The shared journal, with nothing in it yet"
+        case .question(let asked): return "\(day). The day's question in \(asked.circle.name)"
         case .single(let single):
             if single.mine { return "\(day). Your page, shared with \(single.to?.displayName ?? "one person")" }
             return "\(day). A page from \(single.writer.displayName), for you"
@@ -449,6 +454,24 @@ enum BookType {
         NSAttributedString(string: reflection.body, attributes: writing(layout, ink: Ink.black.ui))
     }
 
+    /// A day's question and what each person said: the question in bold,
+    /// then each answer under the name of who wrote it. The circle's name
+    /// is at the head of the page.
+    static func question(_ day: QuestionDay, layout: BookLayout) -> NSAttributedString {
+        let text = NSMutableAttributedString(
+            string: day.question.text + "\n",
+            attributes: writing(layout, ink: Ink.black.ui, bold: true)
+        )
+        for answer in day.answers {
+            text.append(NSAttributedString(
+                string: "\n" + answer.author.displayName.uppercased() + "\n",
+                attributes: printed(layout, color: BookPaper.quietUI)
+            ))
+            text.append(NSAttributedString(string: answer.body + "\n", attributes: writing(layout, ink: Ink.black.ui)))
+        }
+        return text
+    }
+
     /// A letter, as it was written: who it's from at its head, the words,
     /// and the name signed at the foot with the day it was written.
     static func letter(_ letter: Letter, layout: BookLayout) -> NSAttributedString {
@@ -490,6 +513,7 @@ enum BookBuilder {
         hasher.combine(state.threads)
         hasher.combine(state.lettersReceived.opened)
         hasher.combine(state.reflections)
+        hasher.combine(state.questionDays)
         let key = hasher.finalize()
         if let last, last.key == key { return last.book }
         let made = build(state, layout: layout, now: now, today: today)
@@ -609,6 +633,20 @@ enum BookBuilder {
                 )
             }
             leaves.append(Leaf(day: sunday, order: 3, moment: reflection.createdAt, pages: pages))
+        }
+
+        for day in state.questionDays {
+            guard let date = LocalDay.date(day.question.day), !day.answers.isEmpty else { continue }
+            let pieces = Paginator.split(
+                BookType.question(day, layout: layout), width: layout.textWidth, height: layout.textHeight
+            )
+            let pages = pieces.enumerated().map { part, piece in
+                BookPage(
+                    id: "q-\(day.id)-\(part)", date: date, kind: .question(day),
+                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                )
+            }
+            leaves.append(Leaf(day: date, order: 4, moment: date, pages: pages))
         }
 
         // (The month's answer sheet was here, at the end of each month's

@@ -29,6 +29,8 @@ enum Haptics {
 
     /// Your answer to the circle's question, in and sealed.
     static func answered() { impact(.light, "answered") }
+    /// A nudge to someone still to answer (build 85): softer than an answer.
+    static func nudged() { impact(.soft, "nudged") }
 
     /// Your letter to the circle, sealed (or changed and sealed again).
     static func circleLetterSealed() { impact(.light, "letter sealed") }

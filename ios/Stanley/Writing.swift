@@ -338,53 +338,44 @@ struct HeldJournalNote: View {
     }
 }
 
-// MARK: - The circle's question of the week
+// MARK: - The circle's question of the day
 
-/// This week's question, as a clean card under the notes: the question in
-/// serif italic, and under it a line to answer on in your own hand, or
-/// "You answered" behind a lock until the answers open, then the way to
-/// read them. Never how many have answered.
+/// Today's question, as a clean card under the notes: the question in
+/// serif italic, and under it a line to answer on in your own hand. Once
+/// you've answered, your words and the faces still to answer (never how
+/// many), and a quiet nudge once a day. Revealed, the way to read what
+/// everyone said. Nothing counts anyone.
 struct QuestionSlip: View {
     @Environment(AppState.self) private var state
-    let question: WeekQuestion
+    let question: DayQuestion
     @State private var text = ""
     @State private var sending = false
+    @State private var nudging = false
     @State private var reading = false
-
-    private var reveal: String { RevealTime.phrase(question.prompt.revealsAt) }
+    @State private var readingPrevious = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("This week's question")
+            Text("Today's question")
                 .quietLabel()
-            Text(question.prompt.text)
+            Text(question.question.text)
                 .questionType()
                 .fixedSize(horizontal: false, vertical: true)
-            if question.revealed {
-                Button { reading = true } label: {
-                    HStack(spacing: 8) {
-                        Text("See what everyone said")
-                            .wordButton(.body)
-                        Image(systemName: "arrow.right")
-                            .font(.footnote.weight(.semibold))
+            if question.revealed, let answers = question.answers {
+                wordLink("See what everyone said") { reading = true }
+                    .sheet(isPresented: $reading) {
+                        DayAnswersSheet(question: question.question, answers: answers)
                     }
-                    .frame(minHeight: 44)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
-            } else if let mine = question.response {
-                VStack(alignment: .leading, spacing: 6) {
+            } else if let mine = question.answer {
+                VStack(alignment: .leading, spacing: 10) {
                     Label("You answered", systemImage: "lock.fill")
                         .font(.subheadline.weight(.medium))
                     Text(mine.body)
                         .font(.hand(18, relativeTo: .callout))
                         .fixedSize(horizontal: false, vertical: true)
-                    Text("Responses revealed \(reveal)")
-                        .quietLabel()
-                        .padding(.top, 2)
+                    waiting
                 }
-            } else {
+            } else if question.open {
                 HandField(prompt: "Your answer", text: $text, limit: WritingLimit.answer, lines: 1...8) {
                     if text.hasWords {
                         Button(sending ? "Sending…" : "Answer") { send() }
@@ -393,16 +384,68 @@ struct QuestionSlip: View {
                             .disabled(sending)
                     }
                 }
-                Text("Your answer is private until \(reveal)")
+                Text("Everyone's answers open together, once all have answered or the day is over.")
                     .quietLabel()
                     .fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text("This one has closed.")
+                    .quietLabel()
+            }
+            if let previous = question.previous, !previous.answers.isEmpty {
+                wordLink("Yesterday's answers") { readingPrevious = true }
+                    .sheet(isPresented: $readingPrevious) {
+                        DayAnswersSheet(question: previous.question, answers: previous.answers)
+                    }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         // A clean card (build 44; a dog-eared slip of paper before).
         .card()
-        .sheet(isPresented: $reading) {
-            AnswersSheet(question: question.prompt)
+    }
+
+    private func wordLink(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                Text(title).wordButton(.body)
+                Image(systemName: "arrow.right").font(.footnote.weight(.semibold))
+            }
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(Color.accentColor)
+    }
+
+    /// After you've answered: who is still to, as faces, and the nudge.
+    @ViewBuilder
+    private var waiting: some View {
+        let people = question.waitingOn ?? []
+        if people.isEmpty {
+            Text("Waiting on the circle.")
+                .quietLabel()
+        } else {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Still to answer")
+                    .quietLabel()
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 34), spacing: 8)], alignment: .leading, spacing: 8) {
+                    ForEach(people, id: \.id) { person in
+                        AvatarView(url: person.avatarUrl, name: person.displayName, size: 34)
+                    }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Still to answer: " + people.map(\.displayName).joined(separator: ", "))
+            }
+        }
+        if question.canNudge {
+            Button(nudging ? "Sending…" : "Nudge") { nudge() }
+                .wordButton()
+                .disabled(nudging)
+                .frame(minHeight: 44, alignment: .leading)
+                .accessibilityHint("Lets the people who haven't answered know you're waiting")
+        } else if question.nudged == true, !people.isEmpty {
+            Text("Nudged.")
+                .quietLabel()
+                .frame(minHeight: 44, alignment: .leading)
         }
     }
 
@@ -416,6 +459,14 @@ struct QuestionSlip: View {
             sending = false
         }
     }
+
+    private func nudge() {
+        nudging = true
+        Task {
+            if await state.nudge() { Haptics.nudged() }
+            nudging = false
+        }
+    }
 }
 
 /// One person's answer: their name small in their own tone, as a mention of
@@ -424,6 +475,8 @@ struct QuestionSlip: View {
 struct AnswerLine: View {
     @Environment(AppState.self) private var state
     let answer: Answer
+    /// An answer to a day's question (build 85), reported as one.
+    var daily = false
     @State private var reporting = false
 
     private var isMine: Bool { state.myId != nil && answer.author.id == state.myId }
@@ -455,7 +508,7 @@ struct AnswerLine: View {
                     }
                 }
                 .sheet(isPresented: $reporting) {
-                    ReportSheet(target: .answer(answer))
+                    ReportSheet(target: daily ? .dayAnswer(answer) : .answer(answer))
                 }
         }
     }
@@ -463,13 +516,13 @@ struct AnswerLine: View {
 
 /// A week's question and everyone's answers, in the order they were
 /// written: the question in a hand atop the page, then each answer under a
-/// hairline. Opened from the slip once the answers are out, or handed a past
-/// week's from the circle journal.
+/// hairline. Handed a past week's from the circle journal (the weekly
+/// question ended in build 85; its history stays readable).
 struct AnswersSheet: View {
     @Environment(AppState.self) private var state
     @Environment(\.dismiss) private var dismiss
     let question: Question
-    /// A past week's answers, already here. Nil asks for this week's.
+    /// A past week's answers, already here.
     var given: [Answer]?
 
     @State private var answers: [Answer]?
@@ -511,11 +564,49 @@ struct AnswersSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
             .task {
-                if let given {
-                    answers = given
-                } else {
-                    answers = await state.questionAnswers()?.responses ?? []
+                answers = given ?? []
+            }
+        }
+    }
+}
+
+/// A day's question and everyone's answers, in the order they were
+/// written, on one page: the question atop, then each answer in the hand
+/// under a hairline, with its writer's name. Opened from the slip once the
+/// answers are out, and for yesterday's.
+struct DayAnswersSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let question: DayQuestionText
+    let answers: [Answer]
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let day = LocalDay.date(question.day) {
+                        Text(BookType.dayTitle(day))
+                            .quietLabel()
+                    }
+                    Text(question.text)
+                        .questionType(.title2)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6)
+                    Rule(weight: 0.5)
+                        .padding(.vertical, 14)
+                    ForEach(Array(answers.enumerated()), id: \.element.id) { index, answer in
+                        if index > 0 { Rule(weight: 0.5).padding(.vertical, 14) }
+                        AnswerLine(answer: answer, daily: true)
+                    }
                 }
+                .padding(20)
+                .frame(maxWidth: 600, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .atmosphereWash()
+            .navigationTitle("")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
     }

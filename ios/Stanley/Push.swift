@@ -118,10 +118,26 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         return [.banner, .list]
     }
 
-    // A notice tapped: a journal's opens its page.
+    /// A tap on "{name} is still waiting on you" (build 85): Today, in that
+    /// circle. Set by the app; a tap before it's ready waits.
+    var onOpenQuestion: ((String) -> Void)? {
+        didSet { if let waiting = waitingQuestion { waitingQuestion = nil; onOpenQuestion?(waiting) } }
+    }
+    private var waitingQuestion: String?
+
+    fileprivate func open(question circleId: String) {
+        if let onOpenQuestion { onOpenQuestion(circleId) } else { waitingQuestion = circleId }
+    }
+
+    // A notice tapped: a journal's opens its page, a nudge opens Today.
     nonisolated func userNotificationCenter(
         _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
     ) async {
+        let info = response.notification.request.content.userInfo
+        if info["question_day"] != nil, let circle = info["circle_id"] as? String {
+            await MainActor.run { Push.shared.open(question: circle) }
+            return
+        }
         guard let notice = JournalNotice(response.notification.request.content) else { return }
         await MainActor.run { Push.shared.open(notice) }
     }

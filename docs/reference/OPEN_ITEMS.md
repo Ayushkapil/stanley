@@ -4,6 +4,13 @@
 
 ## Open items (not yet built / not yet done)
 
+- **Build 85's question of the day, left to do.** Not deployed or
+  uploaded yet. Undone on the phone: a report menu on a question page in
+  the book; the past-weeks subtitle and the crash trail's words still say
+  "week"; a nudge that arrives while Today is open doesn't refresh it.
+  `scripts/seed_screenshots.py` still seeds weekly `CirclePrompt` rows, so
+  App Store screenshots show the weekly question until it seeds
+  `day_questions`.
 - **Deploy for real.** Stood up on **Fly** (`server/fly.toml`) — a third path
   beyond the two [`server/DEPLOY.md`](server/DEPLOY.md) documents, and the one
   actually in use. Live at `https://server-earnest-stream-9793.fly.dev`, `GET

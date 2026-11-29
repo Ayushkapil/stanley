@@ -46,13 +46,29 @@ N7: (build 57, a product decision on 2026-11-14; narrowed in build 59, a
     quiet, not "2 new". Beside the words, the ids the app needs to open the
     page or the letter; nothing else. Hearts still notify nobody.
 
+N8: (build 85, a product decision on 2026-11-29: the daily question brief,
+    and Ayush's answers to it.) The day's question's nudge, and the first
+    notice one person sends another that asks for something. Someone who
+    has answered the circle's question of the day may tap once that day;
+    each member still to answer, whose own day it is, hears "{name} is
+    still waiting on you". The tapper's name and nothing else: no question,
+    no answer, no count of who else is waiting or who has answered (N4), no
+    deadline. At most one a day for each recipient, whichever circle or
+    person it's from (a second tap that day reaches them not at all, it
+    doesn't stack); never to the tapper, never across a block either way,
+    never at night by the recipient's own clock (not from 11pm, nor before
+    8am: that tap simply doesn't reach them), and never to someone who
+    turned it off. Like N7, it's on until turned off ("Nudges" in Settings
+    → Quiet). Beside the words, the circle and the day, so a tap opens the
+    question.
+
 There is deliberately no generic "send a push" endpoint anywhere else in the
 codebase; everything funnels through the functions below.
 
 All of them are off until the person turns them on (build 18; the digest used
 to go to everyone, back when it was only ever logged), but N7, Written to
 You, which since build 60 is on until the person turns it off (iOS's own
-permission still has to be given). A notice reaches a
+permission still has to be given), and N8, the nudge, which is the same. A notice reaches a
 phone through APNs (`apns.py`) once its log row is committed, never before: a
 pass that rolls back sends nothing, so nothing is ever sent twice.
 """
@@ -63,6 +79,7 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from sqlalchemy import event, select
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
 from .clock import Clock
@@ -120,7 +137,7 @@ class Notifier:
         response, and a request whose commit fails has no response to run
         its background tasks after.
 
-        `data` (build 57, N7 alone): ids the app needs to open what the
+        `data` (build 57, N7 and N8 alone): ids the app needs to open what the
         notice is about, set beside the alert, never shown. `circle_id` and
         `sender_id` are logged with the notice, for N7's one an hour."""
         session.add(
@@ -412,6 +429,64 @@ def send_letter_notice(
         data={"letter": letter.id}, sender_id=sender.id,
     )
     return 1
+
+
+# --- §10 N8: the day's question's nudge (build 85) ----------------------------
+
+QUESTION_NUDGE_KIND = "question_nudge"
+
+
+def question_nudge_body(sender: User) -> str:
+    """Who is waiting: nothing of the question, no count, no deadline (N4)."""
+    return f"{_first_name_or_someone(sender)} is still waiting on you"
+
+
+def send_question_nudges(
+    session: Session,
+    notifier: Notifier,
+    question,
+    sender: User,
+    recipients: list[User],
+    now: datetime,
+    later=None,
+) -> int:
+    """§10 N8. `recipients` are those still to answer whose own day it is.
+    Each hears it unless they turned Nudges off, a block stands between them
+    either way, it's night where they are, or they've had one today from
+    anyone. Returns sends (for tests; never shown to anyone)."""
+    from . import journal
+    from .models import DayNudge
+    from .questions import nudged_today, zone_of
+
+    sent = 0
+    for recipient in recipients:
+        if recipient.id == sender.id or recipient.deleted_at is not None or not recipient.question_nudges_on:
+            continue
+        if _blocked_either_way(session, recipient.id, sender.id):
+            continue
+        if journal.night_for(now, zone_of(recipient)):
+            continue
+        if nudged_today(session, recipient.id, question.day):
+            continue
+        # The table's own once a day: of two taps at the same moment, from
+        # this circle or another, one is kept and the other sends nothing.
+        kept = session.execute(
+            sqlite_insert(DayNudge)
+            .values(
+                question_id=question.id, user_id=recipient.id, sender_id=sender.id,
+                day=question.day, created_at=now,
+            )
+            .on_conflict_do_nothing()
+        )
+        if not kept.rowcount:
+            continue
+        notifier.send(
+            session, recipient.id, QUESTION_NUDGE_KIND, question_nudge_body(sender), now, later=later,
+            data={"circle_id": question.circle_id, "question_day": question.day.isoformat()},
+            circle_id=question.circle_id, sender_id=sender.id,
+        )
+        sent += 1
+    return sent
 
 
 # --- §10 N6: the two reminders a person sets for themselves -------------------

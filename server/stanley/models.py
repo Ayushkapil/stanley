@@ -71,9 +71,17 @@ class User(Base):
     # column so that everyone already here starts at the default, once.
     written_to_you: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
 
+    # §10 N8, the day's question's nudge (build 85, a product decision): on
+    # until turned off, like Written to You; null is never chosen.
+    question_nudges: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
+
     @property
     def written_to_you_on(self) -> bool:
         return self.written_to_you is not False
+
+    @property
+    def question_nudges_on(self) -> bool:
+        return self.question_nudges is not False
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     deleted_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
 
@@ -292,6 +300,7 @@ class Report(Base):
         Index("ix_reports_photo", "photo_id"),
         Index("ix_reports_response", "response_id"),
         Index("ix_reports_letter", "letter_id"),
+        Index("ix_reports_question_answer", "question_answer_id"),
     )
 
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
@@ -320,6 +329,9 @@ class Report(Base):
     # writer can take it back or tear it out at any time, so the report
     # keeps who wrote it and the start of its words in `reason`.
     page_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    # An answer to the circle's question of the day (build 85), once the
+    # day has revealed. Set null when the answer is deleted, like response_id.
+    question_answer_id: Mapped[str | None] = mapped_column(ForeignKey("day_answers.id"), nullable=True)
     reason: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(UTCDateTime)
     resolved_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
@@ -520,6 +532,61 @@ class DayMood(Base):
     score: Mapped[int] = mapped_column(Integer)
     photo_id: Mapped[str | None] = mapped_column(String(32), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(UTCDateTime)
+
+
+class DayQuestion(Base):
+    """The circle's question of the day (build 85): one a day per circle, the
+    same for everyone in it, made the first time anyone asks for that day's.
+    Each person answers it on their own calendar day. `revealed_at` is set
+    once, when nobody who could still answer is left (the last answer, or
+    the last member's midnight), and never unset: a member who moves zones
+    or joins later can't seal a day that's open."""
+
+    __tablename__ = "day_questions"
+    __table_args__ = (UniqueConstraint("circle_id", "day", name="uq_day_question"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    circle_id: Mapped[str] = mapped_column(ForeignKey("circles.id"))
+    day: Mapped[date] = mapped_column(Date)
+    prompt: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    revealed_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class DayAnswer(Base):
+    """One person's answer to the day's question: once, never edited,
+    sealed until the day reveals, then read by the circle on one page and
+    kept in each member's book until its writer deletes their account.
+    `nudged_at`: when its writer used the day's one nudge (§10 N8)."""
+
+    __tablename__ = "day_answers"
+    __table_args__ = (
+        UniqueConstraint("question_id", "user_id", name="uq_day_answer_once"),
+        Index("ix_day_answers_user", "user_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=new_id)
+    question_id: Mapped[str] = mapped_column(ForeignKey("day_questions.id"))
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    body: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
+    nudged_at: Mapped[datetime | None] = mapped_column(UTCDateTime, nullable=True)
+
+
+class DayNudge(Base):
+    """A nudge someone was sent about a day's question (§10 N8): at most one
+    a day for each person, whichever circle it's from. Kept so it isn't sent
+    twice; nothing reads or shows it otherwise. One a day for each person is
+    the table's own rule, so two taps at once can't both be sent."""
+
+    __tablename__ = "day_nudges"
+    __table_args__ = (UniqueConstraint("user_id", "day", name="uq_day_nudge_once_a_day"),)
+
+    question_id: Mapped[str] = mapped_column(ForeignKey("day_questions.id"), primary_key=True)
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    sender_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
+    day: Mapped[date] = mapped_column(Date)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime)
 
 
 class PageHeart(Base):

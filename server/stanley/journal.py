@@ -21,6 +21,11 @@ What each one is, and who reads it:
   joined, so an answer is never read by someone it wasn't written for.
 
 None of them counts anything, and none sends a notification.
+
+Since build 85 the circle's question is a daily one (`DAILY_QUESTIONS`,
+and who answers and when in `questions.py`); the weekly questions above
+are kept so the weeks already answered stay readable, and as the journal's
+writing prompts (build 63), which the app carries a copy of.
 """
 from __future__ import annotations
 
@@ -190,3 +195,169 @@ def pairings(day: date, circle_id: str, writer_ids: list[str]) -> list[tuple[str
             # Which of the two is on the left turns with the days as well.
             pairs.append((a, b) if (day.toordinal() + i) % 2 == 0 else (b, a))
     return pairs + ([alone] if alone else [])
+
+
+# --- The circle's question of the day (build 85) ------------------------------
+#
+# One a day per circle, the same for everyone in it, each person answering
+# on their own calendar day. The forty weekly questions, said of a day, then
+# eighty more, so a circle goes four months before one comes round again.
+
+DAILY_QUESTIONS = [
+    "What's something you believed this morning that you're not sure about anymore?",
+    "What moment today would you relive if you could?",
+    "What's something you didn't say today but wanted to?",
+    "If today had a title, what would it be and why?",
+    "What's something you noticed that nobody else seemed to?",
+    "What felt heavy today, and did it get lighter?",
+    "What would your day look like from someone else's eyes?",
+    "What's a conversation you had today that stuck with you?",
+    "What are you carrying into tomorrow that you wish you could leave behind?",
+    "What's something small that happened that might matter more than you think?",
+    "Where did your mind keep going today when it wandered?",
+    "What's something you did for the first time, even if it was tiny?",
+    "What would you want to remember about today five years from now?",
+    "What's something you're figuring out right now?",
+    "Who were you closest to today, and why?",
+    "What made you feel most like yourself?",
+    "What's something you're not ready to talk about but could write about?",
+    "What surprised you about yourself today?",
+    "If you could give today a color, what would it be?",
+    "What are you slowly becoming?",
+    "What question should you be asking yourself right now?",
+    "What's something you let go of today?",
+    "What's the difference between who you were this morning and who you are now?",
+    "What does your day look like if you only keep the quiet moments?",
+    "What's one thing you want to be true about tomorrow?",
+    "What are you pretending is fine?",
+    "What did you make time for, and what made time for itself?",
+    "What would you write on a postcard to your future self about today?",
+    "What's a feeling you had today that you don't have a word for?",
+    "What are you building, even if nobody can see it yet?",
+    "What mattered more than you expected?",
+    "What's something you keep coming back to in your head?",
+    "What didn't make it into today's photo?",
+    "What are you grateful for that you didn't expect?",
+    "What's the most honest thing you could say about where you are right now?",
+    "What did you learn about someone in your circle today?",
+    "What's something you want but haven't admitted to yourself?",
+    "What does rest look like for you right now?",
+    "What question would you want your circle to answer honestly?",
+    "What's one line you'd write in a letter to the person you were a year ago?",
+    "What's the first thing you remember about today?",
+    "What sound from today would you keep?",
+    "Who made you laugh today?",
+    "What did you eat today that you'd happily eat again tomorrow?",
+    "Where were you at noon, and what were you thinking?",
+    "What did you see today that you'd like to show someone here?",
+    "What did you put off today, and what was underneath it?",
+    "What did the light look like where you were today?",
+    "What's a small kindness you noticed today?",
+    "What did you change your mind about today?",
+    "What would you tell yesterday's you about today?",
+    "What was the best part of your day, however small?",
+    "What did you do today that nobody will ever know about?",
+    "What's a song that fits today?",
+    "What were you waiting for today?",
+    "Where did you feel most at home today?",
+    "What's something you're looking forward to that's still a while away?",
+    "What did someone say today that you want to remember word for word?",
+    "What made today different from yesterday?",
+    "What would you do with an extra hour today?",
+    "What did your hands spend most of today doing?",
+    "What's the smallest thing that made you happy today?",
+    "What did you learn today, about anything at all?",
+    "What were you brave about today, even a little?",
+    "Who did you think about today without telling them?",
+    "What's something you'd like to ask someone in this circle?",
+    "What did today smell like?",
+    "What's one thing you'd keep exactly the same about today?",
+    "What took longer than you thought it would today?",
+    "What did you see out of a window today?",
+    "When did you feel most awake today?",
+    "What did you need today that you didn't get?",
+    "What did you give today without being asked?",
+    "What's something you're proud of that you wouldn't say out loud?",
+    "What's a place you passed today that you'd like to know more about?",
+    "What did you almost do today?",
+    "What did you read, watch or hear today that stayed with you?",
+    "Where did today go off-plan, and was it better or worse for it?",
+    "What does tonight look like from where you are?",
+    "What did you do today just because you wanted to?",
+    "What's something you'd tell this circle that you haven't yet?",
+    "What's a question someone asked you today?",
+    "What made you slow down today?",
+    "What part of today would make a good story later?",
+    "What did you notice about the weather today, or manage to ignore?",
+    "What reminded you of home today?",
+    "What did you hear yourself say today that sounded like someone else?",
+    "Who would you have liked to spend today with?",
+    "What's one thing you'd undo about today, if you could?",
+    "What are you curious about right now?",
+    "What was hard today that you handled anyway?",
+    "What would you name the place you spent most of today?",
+    "What did you forget today, and did it matter?",
+    "What's the last thing that made you stop and look?",
+    "What did you see today that you'd want to draw?",
+    "What felt easy today that used to be hard?",
+    "What's a small plan you made today?",
+    "Who did you see today that you don't usually see?",
+    "What's something you hope stays the same for a long time?",
+    "What did today ask of you?",
+    "What did you leave unfinished today, on purpose?",
+    "What's a word you'd use for today, and why that one?",
+    "Where would you have gone today if you could have gone anywhere?",
+    "What did you find funny today that nobody else did?",
+    "What made you feel looked after today?",
+    "What did you carry with you all day?",
+    "What would you like more of tomorrow?",
+    "What did you walk past today without stopping?",
+    "What's something you'd like to get better at, slowly?",
+    "What surprised you about someone today?",
+    "What did you say yes to today?",
+    "What did you say no to today?",
+    "What were you thinking about just before you fell asleep last night?",
+    "What's something ordinary from today you'd miss if it were gone?",
+    "When were you just watching today, and what did you see?",
+    "What was the kindest thing you said to yourself today?",
+    "What do you want to remember to tell someone tomorrow?",
+    "What did today teach you about the people around you?",
+    "Where did you sit longest today, and what was around you?",
+    "If today were a page in a book, what would happen on the next one?",
+]
+
+# A nudge (§10 N8) never reaches anyone at night, by their own clock: not
+# from 11pm, nor before 8am.
+NUDGE_QUIET_FROM = 23
+NUDGE_QUIET_UNTIL = 8
+
+
+def day_ends(day: date, tz: str | None) -> datetime:
+    """The moment that day is over for someone in `tz`: midnight as it ends.
+    An unknown zone reads as UTC."""
+    try:
+        zone = ZoneInfo(tz) if tz else timezone.utc
+    except Exception:
+        zone = timezone.utc
+    after = day + timedelta(days=1)
+    return datetime(after.year, after.month, after.day, tzinfo=zone).astimezone(timezone.utc)
+
+
+def night_for(now: datetime, tz: str | None) -> bool:
+    """Whether it's too late or too early, where they are, for a nudge."""
+    try:
+        zone = ZoneInfo(tz) if tz else timezone.utc
+    except Exception:
+        zone = timezone.utc
+    hour = now.astimezone(zone).hour
+    return hour >= NUDGE_QUIET_FROM or hour < NUDGE_QUIET_UNTIL
+
+
+def pick_daily_question(recent: list[str], rng: random.Random | None = None) -> str:
+    """A day's question for a circle: any that isn't among its most recent
+    days' (all but one of the bank), so none comes round again within as
+    many days as there are questions. `recent` is newest first."""
+    rng = rng or random.SystemRandom()
+    used = set(recent[: len(DAILY_QUESTIONS) - 1])
+    fresh = [q for q in DAILY_QUESTIONS if q not in used]
+    return rng.choice(fresh or DAILY_QUESTIONS)

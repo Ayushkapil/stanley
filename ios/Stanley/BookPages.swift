@@ -280,7 +280,7 @@ struct BookPageView: View {
         switch page.kind {
         case .chapter:
             chapter
-        case .written, .reflection:
+        case .written, .reflection, .question:
             written
         case .today:
             blank
@@ -546,7 +546,7 @@ private struct PageMenu: ViewModifier {
     private var hasMenu: Bool {
         switch page.kind {
         // A spread's two pages, and a single, have a menu of their own.
-        case .chapter, .tombstone, .spread, .oursEmpty, .single: return false
+        case .chapter, .tombstone, .spread, .oursEmpty, .single, .question: return false
         default: return true
         }
     }
@@ -607,7 +607,7 @@ private struct PageMenu: ViewModifier {
             Button(role: .destructive) { actions.deleteReflection(reflection) } label: {
                 Label("Delete Reflection", systemImage: "trash")
             }
-        case .chapter, .tombstone, .spread, .oursEmpty, .single:
+        case .chapter, .tombstone, .spread, .oursEmpty, .single, .question:
             EmptyView()
         }
     }

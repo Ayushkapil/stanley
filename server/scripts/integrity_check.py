@@ -87,6 +87,7 @@ CHECKS: list[tuple[str, str]] = [
     ("deleted accounts' reflections, answers, journal entries or notes",
      "SELECT (SELECT count(*) FROM weekly_reflections r JOIN users u ON u.id = r.owner_id WHERE u.deleted_at IS NOT NULL)"
      " + (SELECT count(*) FROM prompt_responses a JOIN users u ON u.id = a.user_id WHERE u.deleted_at IS NOT NULL)"
+     " + (SELECT count(*) FROM day_answers d JOIN users u ON u.id = d.user_id WHERE u.deleted_at IS NOT NULL)"
      " + (SELECT count(*) FROM journal_entries j JOIN users u ON u.id = j.owner_id WHERE u.deleted_at IS NOT NULL)"
      " + (SELECT count(*) FROM circle_notes n JOIN users u ON u.id = n.author_id WHERE u.deleted_at IS NOT NULL)"),
 ]

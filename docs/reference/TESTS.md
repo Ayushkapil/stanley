@@ -4,7 +4,7 @@
 
 ## Tests
 
-**774 passing** (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
+**816 passing** (build 85) (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
 hard logic: physics (Hypothesis property tests across DST/timezones), full decay
 lifecycle at exact boundaries, A1/A2, deletion cascades, block bidirectionality,
 likes-no-count, Returned priority/dismiss/rest/tombstone, the circle's board
@@ -63,12 +63,23 @@ flag, bounded, cleaned and filtered, fading with the photo unless its owner
 held it, gone with a delete, a purge or a let-go; a reflection filed under
 its writer's week, Sunday after midnight included, one a week, paged,
 private, never fading, with only the writer's own surviving photos; the
-same question for the whole circle, forty weeks without a repeat, answers
-sealed to the second and then open to everyone, closed once open, nothing
-counted, blocks both ways, the circle journal from the week you joined,
-reporting an answer only once it's readable, account deletion and export,
-the writing rate limit, no notification, and the older database's report
-column), and letters to the circle (`test_circle_letters.py`: written, read
+the weekly question's routes gone since build 85 and its weeks still read
+in the circle journal from the week you joined, nothing counted, blocks both
+ways, reporting an old answer and taking it down, account deletion and
+export, the writing rate limit, no notification, and the older database's
+report column), the question of the day (`test_daily_question_build85.py`,
+build 85: one a day the same for everyone; the day rolling over at each
+person's own midnight in Bloomington, Nairobi and Delhi; no repeat within
+the 120; faces only after answering, never a count, nobody's words before
+the day opens; everything revealed at once on the last answer; partial
+answers revealed at the last midnight, by the sweep and by any read; a
+revealed day staying open and closed to late answers; who is waited for
+(joined by that day, leaving, deleted accounts, blocks); each day kept as a
+page in every member's book, paged, out of it once you leave; the nudge:
+answer first, one tap a day, one a day for anyone across circles, never at
+night, across a block or with the switch off, the switch on until turned
+off, the words a name and nothing else; answering notifying nobody; bounds,
+cleaning and the word filter; report and takedown), and letters to the circle (`test_circle_letters.py`: written, read
 back and rewritten as one letter a month; what a member is told about the
 month the same to the byte whoever else has written; cleaned, bounded and
 filtered; sealed to the second and then open to everyone who was there,

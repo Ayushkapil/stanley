@@ -201,6 +201,8 @@ enum ReportTarget {
     case story(Comment, on: Photo)
     /// An answer to the circle's question of the week (build 26).
     case answer(Answer)
+    /// An answer to the circle's question of the day (build 85).
+    case dayAnswer(Answer)
     /// A note on the circle's board (build 27).
     case note(CommunityNote)
     /// An unsigned letter to the circle (build 42).
@@ -216,7 +218,7 @@ enum ReportTarget {
         switch self {
         case .photo(let photo): photo.owner
         case .story(let comment, _): comment.author
-        case .answer(let answer): answer.author
+        case .answer(let answer), .dayAnswer(let answer): answer.author
         case .note(let note): note.author
         case .circleLetter: nil
         case .letter(let letter):
@@ -229,7 +231,7 @@ enum ReportTarget {
         switch self {
         case .photo: "photo"
         case .story: "story"
-        case .answer: "answer"
+        case .answer, .dayAnswer: "answer"
         case .note: "note"
         case .circleLetter: "letter"
         case .letter: "letter"
@@ -369,19 +371,20 @@ struct ReportSheet: View {
         guard !reason.isEmpty, !sending else { return }
         sending = true
         Task {
-            var photo: Photo?, comment: Comment?, answer: Answer?, note: CommunityNote?
+            var photo: Photo?, comment: Comment?, answer: Answer?, dayAnswer: Answer?, note: CommunityNote?
             var circleLetter: CircleLetter?, letter: Letter?, page: SharedPage?
             switch target {
             case .photo(let p): photo = p
             case .story(let c, _): comment = c
             case .answer(let a): answer = a
+            case .dayAnswer(let a): dayAnswer = a
             case .note(let n): note = n
             case .circleLetter(let l): circleLetter = l
             case .letter(let l): letter = l
             case .page(let p): page = p
             }
             let ok = await state.report(
-                photo: photo, comment: comment, answer: answer, note: note,
+                photo: photo, comment: comment, answer: answer, dayAnswer: dayAnswer, note: note,
                 circleLetter: circleLetter, letter: letter, page: page, reason: reason
             )
             sending = false
