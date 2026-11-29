@@ -95,9 +95,10 @@
   reads the logs, and only if all are clean `delete-local --confirm`.
 - **Build 84** (0.2.0): every photo of a day in Held, the Today mosaic,
   the widget and the journal's pages (FEATURES.md). The server's only
-  change is the mosaic tile's `images`; it deploys with the build. Made
-  November 29, 2026; not archived or uploaded until Ayush has read the
-  report. Still the first photo only: the Returned card, a member's
+  change is the mosaic tile's `images`; it went to Fly as v43 with the
+  build. Made November 29, 2026; archived and uploaded that day, beta
+  review passed, and added to Pilot Testers and Friends. Still the first
+  photo only: the Returned card, a member's
   profile prints, the journal-entry sheet's thumbnail.
 - **Build 83** (0.2.0): the last day's flip clock, hours, minutes and
   seconds (FEATURES.md). Phone only, no server change. Made November 22,
