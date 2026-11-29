@@ -4,8 +4,9 @@
 
 ## Open items (not yet built / not yet done)
 
-- **Build 85's question of the day, left to do.** Not deployed or
-  uploaded yet. Undone on the phone: a report menu on a question page in
+- **Build 85's question of the day, left to do.** Its server went to Fly
+  as v44 and the build was uploaded on November 29, 2026, in Testing for
+  Pilot Testers and Friends. Undone on the phone: a report menu on a question page in
   the book; the past-weeks subtitle and the crash trail's words still say
   "week"; a nudge that arrives while Today is open doesn't refresh it.
   `scripts/seed_screenshots.py` still seeds weekly `CirclePrompt` rows, so
@@ -100,6 +101,12 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+- **Build 85** (0.2.0): a question a day per circle, revealed when
+  everyone has answered or at the last midnight among them, kept as a page
+  in each member's book, with the once-a-day nudge (FEATURES.md). Server
+  to Fly as v44 with the build (new tables, `users.question_nudges`, the
+  November 29 Privacy Policy). Made November 29, 2026; archived and
+  uploaded that day, and added to Pilot Testers and Friends.
 - **Build 84** (0.2.0): every photo of a day in Held, the Today mosaic,
   the widget and the journal's pages (FEATURES.md). The server's only
   change is the mosaic tile's `images`; it went to Fly as v43 with the
