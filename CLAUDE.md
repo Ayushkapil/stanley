@@ -445,7 +445,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (793 passing as of build 81).
+`cd server && .venv/bin/python -m pytest -q` (795 passing as of build 84).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with

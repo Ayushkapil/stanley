@@ -579,6 +579,66 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     the transition frame by frame, Rename typed through, VoiceOver, a
     real phone.
 
+- **Every photo of a day, everywhere a day is shown** (build 84, November
+  29, 2026, from Ayush: "show every photo of a multi-photo day on every
+  surface that currently shows only the first … Do all four in one
+  change"). Held, the Today mosaic card, the widget and the journal's
+  pages now draw build 81's whole entry. **Where build 81's entry below
+  says these show the first photo, this wins.** The layout rule stands:
+  never a grid; a person's day is one print or one scrapbook, however many
+  photos; nothing anywhere says how many.
+  - **One layout, shared.** Build 81's `Scrapbook` moved to
+    `ios/Shared/ScrapbookLayout.swift` so the widget compiles it too, made
+    generic (`Scrapbook<Item, Cell>`: the pictures, a seed, a shadow, a
+    cell to draw each) with its constants in `enum Placement` (generic
+    types can't hold static stored properties). Same places and leans as
+    build 81: the first print largest to one side, the second over its
+    lower corner, the third at the other edge, mirrored by the entry's id,
+    so a day lies the same way on every surface. `Stanley/Scrapbook.swift`
+    keeps only the `printed` extension. One photo still draws as before
+    everywhere.
+  - **The mosaic** (Today's "Your week" card): each tile (one page of the
+    carousel, one person's day) carries `images` (`serialize.weekly_mosaic`,
+    `entry_images`; null with no derivative, as `image` is) and draws two
+    or three as the scrapbook in the card's own frame. The page dots are
+    the days, as before. `MosaicTile.pictures` falls back to
+    `thumb`/`image` from an older server; `seed` is the entry's id.
+  - **Held** (You tab): a kept day of several photos is the scrapbook laid
+    small in its tile, from the thumbs (`HeldTile`, `thumb(_:)`).
+    `/me/anchored` already sent `images` (build 81); `Memory` now reads it
+    (`pictures`, falling back to `urls`; a tombstone has none).
+  - **The journal's pages**: a held photo's page pastes in the whole day,
+    as tall as one print would be and a little wider (`BookPages`
+    `photo(_ held:)`, `heldPrint`).
+  - **The held viewer** (opened from a page): a day of several photos
+    opens as the scrapbook over the dark; a tap on a print brings that one
+    up alone, to pinch and pan as before; a tap on the dark beside it goes
+    back to the whole day, and from there a tap on the dark closes
+    (`HeldPageView.focus`, `day(_:)`; VoiceOver "Back to the whole day").
+    Swiping sideways still goes to the next held day.
+  - **The widget** (medium and large; the small shows no photos, as
+    before): the app writes each shot's first photo as before and the
+    day's others, best effort, at 360 points on the long side, named by a
+    hash of their path (`WidgetFeed.name`, so removing the first photo
+    can't leave a stale file under the old name) and listed in the new
+    `Shot.more` (absent from older snapshots). `WidgetDay` reads them only
+    for the days it draws and lays them as the scrapbook; with none, it is
+    `WidgetPrint` as before. Pruning keeps every file a shot names.
+  - **Server**: only the mosaic's `images`. `tests/test_day_photos_build84.py`
+    (a tile is the whole day, in order, the first again `thumb`/`image`; no
+    key on a tile counts anything); `test_pilot`'s tile key set gains
+    `images`.
+  - **Still the first photo only, not asked about**: the Returned card on
+    Today, a member's profile prints, the journal-entry sheet's thumbnail,
+    and covers (one photo by rule). Capture's preview of today's entry is
+    unchanged.
+  - Seen on the iPhone 17 Pro against a seeded local server (Ruby three
+    photos, Theo two, Mae one, the viewer three; Ruby's and Theo's held):
+    the mosaic, Held, a journal page, the viewer and its focus, and the
+    widget's three sizes in the Debug gallery
+    (`docs/day-photos-build84/`). Not seen: dark mode, a large text size,
+    the widget on a real home screen, a real phone.
+
 - **The last day's flip clock** (build 83, November 22, 2026, from Ayush
   on seeing build 82 on a phone: "I wanted it like what we had before;
   since now we only have hours left we can have now hours and minutes
@@ -3701,4 +3761,5 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   **The Journal tab is the one the app opens to** (`StanleyApp`: `tab =
   .held`), a product decision in the same brief. Left as they were: the
   Held viewer, the mosaic, the returned card, the widget and the book's
-  pages show an entry's first photo; the brand line "One Day, One Photo".
+  pages show an entry's first photo (all but the returned card show the
+  whole day since build 84); the brand line "One Day, One Photo".

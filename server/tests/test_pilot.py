@@ -28,7 +28,7 @@ def test_mosaic_appears_on_sunday_with_the_weeks_photos(circle, clock):
     # view-only: a tile is the photo + its caption + a face — presentation
     # only, nothing interactive, no counts or gesture state.
     assert all(
-        set(t.keys()) == {"thumb", "image", "caption", "owner"} for t in mosaic["tiles"]
+        set(t.keys()) == {"thumb", "image", "images", "caption", "owner"} for t in mosaic["tiles"]
     )
 
 

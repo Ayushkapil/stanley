@@ -129,6 +129,10 @@ def weekly_mosaic(session: Session, settings: Settings, now: datetime, circle, v
             # A larger derivative for the swipeable carousel, plus the caption —
             # the mosaic is still view-only, this is just presentation detail.
             "image": read_url(settings, p.deriv_key, now) if p.deriv_key else None,
+            # Build 84: a tile is a person's day, so it carries every photo
+            # of the entry, in order (the first is `thumb`/`image` again).
+            # The list is the photos; nothing says how many.
+            "images": entry_images(session, settings, now, p) if p.deriv_key else None,
             "caption": p.caption,
             "owner": user_brief(session, p.owner_id, settings, now),
         }

@@ -1399,10 +1399,31 @@ struct MosaicCard: View {
         .card(h: density.cardPadding + 4, v: density.cardPadding + 4)
     }
 
+    /// A person's day, one page of the carousel however many photos it
+    /// holds (build 84): one photo fills its print as before; two or three
+    /// lie as the scrapbook lays them in Today, the same places and leans.
+    @ViewBuilder
     private func tilePhoto(_ tile: MosaicTile) -> some View {
+        let pictures = tile.pictures
+        if pictures.count > 1 {
+            Scrapbook(pictures: pictures, seed: tile.seed) { picture in
+                tileCell(picture).asPrint()
+            }
+            .frame(maxHeight: .infinity)
+            .padding(.horizontal, 2)
+            .padding(.vertical, 4)
+        } else {
+            tileCell(pictures.first)
+                .asPrint()
+                .padding(.horizontal, 2)
+                .padding(.vertical, 4)
+        }
+    }
+
+    private func tileCell(_ picture: PhotoImage?) -> some View {
         Color.clear
             .overlay {
-                if let url = state.api.absoluteURL(tile.image ?? tile.thumb) {
+                if let picture, let url = state.api.absoluteURL(picture.image) {
                     SignedImage(url: url) { image in
                         image.resizable().scaledToFill()
                     } placeholder: {
@@ -1410,9 +1431,7 @@ struct MosaicCard: View {
                     }
                 }
             }
-            .asPrint()
-            .padding(.horizontal, 2)
-            .padding(.vertical, 4)
+            .clipped()
     }
 }
 

@@ -151,6 +151,9 @@ private struct HeldPageView: View {
     let page: HeldPage
     @Binding var zoomed: Bool
     let onClose: () -> Void
+    /// In a day of several photos (build 84), the one tapped to see large;
+    /// nil while the day lies as a scrapbook.
+    @State private var focus: PhotoImage?
 
     private var memory: Memory { page.memory }
 
@@ -175,7 +178,22 @@ private struct HeldPageView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let urls = memory.urls, let url = state.api.absoluteURL(urls.image) {
+            let pictures = memory.pictures
+            if pictures.count > 1 {
+                // The whole day, laid as Today lays it; a tap on a print
+                // brings that one up large, and a tap beside it puts it back.
+                if let focus, let url = state.api.absoluteURL(focus.image) {
+                    ZoomablePhoto(url: url, zoomed: $zoomed) {
+                        withAnimation(.easeOut(duration: 0.2)) { self.focus = nil }
+                    }
+                    .id(focus.id)
+                    .transition(.opacity)
+                    .accessibilityLabel("Held photo")
+                    .accessibilityAction(named: "Back to the whole day") { self.focus = nil }
+                } else {
+                    day(pictures)
+                }
+            } else if let picture = pictures.first, let url = state.api.absoluteURL(picture.image) {
                 ZoomablePhoto(url: url, zoomed: $zoomed, onMiss: onClose)
                     .accessibilityLabel(memory.caption.flatMap { $0.isEmpty ? nil : "Held photo: \($0)" } ?? "Held photo")
             }
@@ -184,6 +202,36 @@ private struct HeldPageView: View {
                 .animation(.easeOut(duration: 0.15), value: zoomed)
         }
         .padding(.top, 52)
+    }
+
+    /// A kept day of several photos, as large as the screen leaves room
+    /// for: the scrapbook, each print a button that opens it large.
+    private func day(_ pictures: [PhotoImage]) -> some View {
+        GeometryReader { geo in
+            let width = min(geo.size.width - 32, geo.size.height * Placement.pageAspect)
+            Scrapbook(pictures: pictures, seed: memory.id) { picture in
+                Button {
+                    withAnimation(.easeOut(duration: 0.2)) { focus = picture }
+                } label: {
+                    Color.clear
+                        .overlay {
+                            SignedImage(url: state.api.absoluteURL(picture.image)) { image in
+                                image.resizable().aspectRatio(contentMode: .fill)
+                            } placeholder: {
+                                Rectangle().fill(.white.opacity(0.08))
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(PressedPrint())
+                .accessibilityLabel("Held photo")
+                .accessibilityHint("Opens it large")
+            }
+            .frame(width: width)
+            .position(x: geo.size.width / 2, y: geo.size.height / 2)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onClose)
     }
 
     /// What's written about it, beneath: as tall as its words, and the

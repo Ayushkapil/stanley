@@ -397,20 +397,24 @@ struct BookPageView: View {
         let room = layout.textHeight
         let width = min(layout.textWidth * 0.84, (room * 0.6) * PhotoShape.aspect)
         let lean = max(0.7, abs(PrintTilt.degrees(memory.id)) * 1.6) * (number.isMultiple(of: 2) ? 1 : -1)
+        let pictures = memory.pictures
+        // A day of several photos (build 84) is pasted in as the scrapbook
+        // lays it in Today, as tall as one print would be and a little wider.
+        let page = min(layout.textWidth * 0.94, room * 0.6 * Placement.pageAspect)
         return VStack(alignment: .leading, spacing: 14) {
             Button { actions.openPhoto(held) } label: {
-                Color.clear
-                    .frame(width: width, height: width / PhotoShape.aspect)
-                    .overlay {
-                        SignedImage(url: memory.urls.flatMap { state.api.absoluteURL($0.image) }) { image in
-                            image.resizable().aspectRatio(contentMode: .fill)
-                        } placeholder: {
-                            Rectangle().fill(BookPaper.quiet.opacity(0.15))
-                        }
+                if pictures.count > 1 {
+                    Scrapbook(pictures: pictures, seed: memory.id, shadow: colorScheme == .dark ? 0 : 4) { picture in
+                        heldPrint(picture).asPrint(corner: 4)
                     }
-                    .asPrint(corner: 4, tilt: lean)
-                    // Pasted in: the page shows a little shadow under it.
-                    .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 6, y: 3)
+                    .frame(width: page)
+                } else {
+                    heldPrint(pictures.first)
+                        .frame(width: width, height: width / PhotoShape.aspect)
+                        .asPrint(corner: 4, tilt: lean)
+                        // Pasted in: the page shows a little shadow under it.
+                        .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 6, y: 3)
+                }
             }
             .buttonStyle(PressedPrint())
             .disabled(!live)
@@ -446,6 +450,19 @@ struct BookPageView: View {
 
     /// "From Ines · Collins · Climbing Club": whose it was, where, and the
     /// circle once there's more than one to tell apart.
+    /// One photo of a kept day, filling its print.
+    private func heldPrint(_ picture: PhotoImage?) -> some View {
+        Color.clear
+            .overlay {
+                SignedImage(url: picture.flatMap { state.api.absoluteURL($0.image) }) { image in
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } placeholder: {
+                    Rectangle().fill(BookPaper.quiet.opacity(0.15))
+                }
+            }
+            .clipped()
+    }
+
     private func photoLine(_ held: HeldPage, mine: Bool) -> String {
         var parts = [mine ? "Yours" : "From \(held.friend.displayName)"]
         if let place = held.memory.location, !place.isEmpty { parts.append(place) }

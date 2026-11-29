@@ -379,18 +379,19 @@ struct HeldTile: View {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
                             .strokeBorder(DarkRoom.line(0.14), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
                     }
-            } else {
+            } else if memory.pictures.count > 1 {
+                // A kept day of several photos (build 84): its prints laid
+                // small in the tile's own room, as Today lays them.
                 Color.clear
                     .aspectRatio(PhotoShape.aspect, contentMode: .fit)
                     .overlay {
-                        if let urls = memory.urls, let url = state.api.absoluteURL(urls.thumb) {
-                            SignedImage(url: url) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                Rectangle().fill(.quaternary)
-                            }
+                        Scrapbook(pictures: memory.pictures, seed: memory.id, shadow: 2) { picture in
+                            thumb(picture).asPrint(corner: 4)
                         }
                     }
+            } else {
+                thumb(memory.pictures.first)
+                    .aspectRatio(PhotoShape.aspect, contentMode: .fit)
                     .asPrint(corner: 6)
             }
             if let trace {
@@ -402,6 +403,20 @@ struct HeldTile: View {
             }
         }
         .contentShape(Rectangle())
+    }
+
+    private func thumb(_ picture: PhotoImage?) -> some View {
+        Color.clear
+            .overlay {
+                if let picture, let url = state.api.absoluteURL(picture.thumb) {
+                    SignedImage(url: url) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        Rectangle().fill(.quaternary)
+                    }
+                }
+            }
+            .clipped()
     }
 }
 

@@ -93,6 +93,12 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+- **Build 84** (0.2.0): every photo of a day in Held, the Today mosaic,
+  the widget and the journal's pages (FEATURES.md). The server's only
+  change is the mosaic tile's `images`; it deploys with the build. Made
+  November 29, 2026; not archived or uploaded until Ayush has read the
+  report. Still the first photo only: the Returned card, a member's
+  profile prints, the journal-entry sheet's thumbnail.
 - **Build 83** (0.2.0): the last day's flip clock, hours, minutes and
   seconds (FEATURES.md). Phone only, no server change. Made November 22,
   2026, from Ayush on seeing 82 on a phone; it shows only until
@@ -109,9 +115,10 @@
   deployed with it; the build is to be archived and uploaded after Ayush
   has read the report. Not done: the Terms changed (November 19) but the
   app's policy notice is keyed to the Privacy Policy, so no line tells
-  people the Terms changed; the Held viewer, mosaic, returned card, widget
-  and book pages show an entry's first photo only; the brand line "One
-  Day, One Photo" is unchanged.
+  people the Terms changed; the returned card shows an entry's first
+  photo only (the Held viewer, mosaic, widget and book pages show the
+  whole day since build 84); the brand line "One Day, One Photo" is
+  unchanged.
 - **Build 80** (0.2.0): the November 19 policy in the app and its notice
   (one line: photos now stored by Cloudflare), nothing else. Uploaded
   right after the switch, and **added to Friends the same day** (Testing,

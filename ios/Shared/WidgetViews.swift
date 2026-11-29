@@ -146,7 +146,7 @@ struct StanleyWidgetView: View {
         let print = prints.first { $0.shot.mine } ?? prints.first
         return HStack(alignment: .center, spacing: 16) {
             if let print {
-                WidgetPrint(image: print.image, takenAt: print.shot.takenAt, date: date)
+                WidgetDay(shot: print.shot, image: print.image, date: date)
                     .frame(maxHeight: .infinity)
                     .padding(.vertical, 2)
                     .accessibilityLabel(print.shot.mine ? "Your photo" : "Photo by \(print.shot.name)")
@@ -190,7 +190,7 @@ struct StanleyWidgetView: View {
                 HStack(alignment: .top, spacing: 14) {
                     ForEach(Array(prints.enumerated()), id: \.element.shot.id) { _, print in
                         VStack(spacing: 5) {
-                            WidgetPrint(image: print.image, takenAt: print.shot.takenAt, date: date)
+                            WidgetDay(shot: print.shot, image: print.image, date: date)
                             Text(print.shot.mine ? "You" : print.shot.name)
                                 .font(.uiFixed(12, .medium))
                                 .foregroundStyle(quiet)
@@ -334,6 +334,43 @@ struct StanleyWidgetView: View {
     }
 }
 
+/// One person's day in the widget (build 84): its one photo as a print, or,
+/// when the day has more, the same scrapbook the app lays it out in, inside
+/// the room one print would take, so a day is one thing however many photos
+/// it holds. The others' files are read only here, for the days drawn.
+struct WidgetDay: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let shot: WidgetSnapshot.Shot
+    let image: UIImage
+    let date: Date
+
+    private struct Picture: Identifiable {
+        let id: String
+        let image: UIImage
+    }
+
+    var body: some View {
+        let more: [Picture] = (shot.more ?? []).compactMap { file in
+            guard let url = WidgetStore.photo(file), let image = UIImage(contentsOfFile: url.path)
+            else { return nil }
+            return Picture(id: file, image: image)
+        }
+        if more.isEmpty {
+            WidgetPrint(image: image, takenAt: shot.takenAt, date: date)
+        } else {
+            Color.clear
+                .aspectRatio(3.0 / 4.0, contentMode: .fit)
+                .overlay {
+                    Scrapbook(pictures: [Picture(id: shot.file, image: image)] + more,
+                              seed: shot.id,
+                              shadow: colorScheme == .dark ? 0 : 2) { picture in
+                        WidgetPrint(image: picture.image, takenAt: shot.takenAt, date: date, corner: 4)
+                    }
+                }
+        }
+    }
+}
+
 /// A photo in the widget: 3:4, cut with small corners, straight, faded as
 /// far as it has faded in Today. On the page a hairline and the faintest
 /// shadow; in the dark room nothing round it at all. (A tilted print on
@@ -343,11 +380,12 @@ struct WidgetPrint: View {
     let image: UIImage
     let takenAt: Date
     let date: Date
+    var corner: CGFloat = 6
 
     var body: some View {
         let dark = colorScheme == .dark
         let fade = WidgetSnapshot.fade(takenAt, at: date)
-        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: corner, style: .continuous)
         Color.clear
             .aspectRatio(3.0 / 4.0, contentMode: .fit)
             .overlay {

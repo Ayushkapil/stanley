@@ -63,6 +63,9 @@ struct WidgetSnapshot: Codable, Equatable {
         let name: String
         let mine: Bool
         let takenAt: Date
+        /// The day's other photos' files, in order (build 84), when it has
+        /// more than one. Absent in a snapshot from before.
+        var more: [String]? = nil
     }
 
     static let signedOut = WidgetSnapshot(writtenAt: .distantPast, signedIn: false)

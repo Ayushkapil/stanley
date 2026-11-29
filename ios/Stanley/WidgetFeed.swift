@@ -1,3 +1,4 @@
+import CryptoKit
 import SwiftUI
 import UIKit
 import WidgetKit
@@ -44,6 +45,8 @@ enum WidgetFeed {
     /// A picture's longest side in the folder: plenty for a print two inches
     /// wide, and small enough that a handful of them is nothing.
     private static let side: CGFloat = 480
+    /// The day's other photos (build 84) lie smaller, overlapping the first.
+    private static let sideMore: CGFloat = 360
 
     /// Everything the widget shows, gathered from the app as it stands.
     struct Draft: Equatable {
@@ -52,6 +55,11 @@ enum WidgetFeed {
             let name: String
             let mine: Bool
             let takenAt: Date
+            /// Every photo of the day, in order (build 84; one until then).
+            let pictures: [Picture]
+        }
+
+        struct Picture: Equatable {
             /// The photo as Today shows it (already in memory, if it's been
             /// seen) and its small copy (fetched if it hasn't).
             let image: URL?
@@ -97,8 +105,9 @@ enum WidgetFeed {
                     name: Self.first(photo.owner.displayName),
                     mine: state.myId != nil && photo.owner.id == state.myId,
                     takenAt: photo.takenAt,
-                    image: photo.urls.flatMap { state.api.absoluteURL($0.image) },
-                    thumb: photo.urls.flatMap { state.api.absoluteURL($0.thumb) }
+                    pictures: photo.pictures.map {
+                        Picture(image: state.api.absoluteURL($0.image), thumb: state.api.absoluteURL($0.thumb))
+                    }
                 )
             }
         }
@@ -123,14 +132,24 @@ enum WidgetFeed {
         let wanted = await onHomeScreen()
         var kept: [WidgetSnapshot.Shot] = []
         for shot in wanted ? draft.shots : [] {
-            let file = "\(shot.id).jpg"
-            guard await picture(for: shot, named: file) else { continue }
-            kept.append(.init(id: shot.id, file: file, name: shot.name, mine: shot.mine, takenAt: shot.takenAt))
+            guard let first = shot.pictures.first, let file = name(first),
+                  await picture(first, named: file, side: side)
+            else { continue }
+            // The day's other photos, as far as they can be had: one that
+            // can't yet is simply not drawn, never a blank print.
+            var more: [String] = []
+            for extra in shot.pictures.dropFirst() {
+                if let name = name(extra), await picture(extra, named: name, side: sideMore) {
+                    more.append(name)
+                }
+            }
+            kept.append(.init(id: shot.id, file: file, name: shot.name, mine: shot.mine,
+                              takenAt: shot.takenAt, more: more.isEmpty ? nil : more))
         }
         // Overtaken by a newer draft while the pictures came down: that one
         // writes, not this.
         guard !Task.isCancelled else { return }
-        WidgetStore.prune(keeping: Set(kept.map(\.file)))
+        WidgetStore.prune(keeping: Set(kept.flatMap { [$0.file] + ($0.more ?? []) }))
         publish(WidgetSnapshot(
             writtenAt: .now,
             signedIn: true,
@@ -172,21 +191,32 @@ enum WidgetFeed {
         }
     }
 
-    /// Make sure the shot's small picture is in the folder: there already,
-    /// or cut down from the photo Today has in memory, or fetched as the
-    /// server's own small copy. False when it can't be had right now.
-    private static func picture(for shot: Draft.Shot, named file: String) async -> Bool {
+    /// A picture's file in the folder, named for the blob it was cut from
+    /// (its link's path, without the signature, hashed), so a day whose
+    /// photos change gets new files rather than an old one under its id.
+    private static func name(_ picture: Draft.Picture) -> String? {
+        guard let path = (picture.thumb ?? picture.image)?.path, !path.isEmpty else { return nil }
+        let digest = SHA256.hash(data: Data(path.utf8))
+        return digest.prefix(12).map { String(format: "%02x", $0) }.joined() + ".jpg"
+    }
+
+    /// Make sure a small copy of the picture is in the folder: there
+    /// already, or cut down from the photo Today has in memory, or fetched
+    /// as the server's own small copy. False when it can't be had right now.
+    private static func picture(_ shot: Draft.Picture, named file: String, side: CGFloat) async -> Bool {
         guard let folder = WidgetStore.photos, let target = WidgetStore.photo(file) else { return false }
         if FileManager.default.fileExists(atPath: target.path) { return true }
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         var data: Data?
         if let image = shot.image.flatMap(PhotoMemory.image(for:)) {
-            data = small(image).jpegData(compressionQuality: 0.82)
+            data = small(image, side: side).jpegData(compressionQuality: 0.82)
         } else if let thumb = shot.thumb,
                   let (fetched, response) = try? await URLSession.shared.data(from: thumb),
                   (response as? HTTPURLResponse)?.statusCode == 200,
-                  UIImage(data: fetched) != nil {
-            data = fetched
+                  let image = UIImage(data: fetched) {
+            data = max(image.size.width, image.size.height) * image.scale > side
+                ? small(image, side: side).jpegData(compressionQuality: 0.82)
+                : fetched
         }
         guard let data else { return false }
         // Readable while the phone is locked after its first unlock, as a
@@ -203,7 +233,7 @@ enum WidgetFeed {
         }
     }
 
-    private static func small(_ image: UIImage) -> UIImage {
+    private static func small(_ image: UIImage, side: CGFloat) -> UIImage {
         let longest = max(image.size.width, image.size.height) * image.scale
         guard longest > side else { return image }
         let ratio = side / longest

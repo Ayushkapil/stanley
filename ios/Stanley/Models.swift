@@ -119,8 +119,20 @@ struct FeedItem: Codable, Identifiable {
 struct MosaicTile: Codable, Hashable {
     let thumb: String
     let image: String?
+    /// Every photo of the person's day, in order (build 84). Absent from a
+    /// server before it, when `thumb`/`image` are the whole tile.
+    let images: [PhotoImage]?
     let caption: String?
     let owner: UserBrief
+
+    /// What to draw: the day's photos, or the one from before build 84.
+    var pictures: [PhotoImage] {
+        if let images, !images.isEmpty { return images }
+        return [PhotoImage(id: thumb, image: image ?? thumb, thumb: thumb)]
+    }
+
+    /// The day's id, which places its prints: the entry's, the first photo's.
+    var seed: String { images?.first?.id ?? thumb }
 }
 
 struct Mosaic: Codable, Hashable {
@@ -197,6 +209,9 @@ struct Memory: Codable, Identifiable, Hashable {
     let caption: String?
     let location: String?
     let urls: PhotoURLs?
+    /// Every photo of the kept day, in order (build 81's entry, read since
+    /// build 84). Absent from an older server and from a tombstone.
+    let images: [PhotoImage]?
     let comments: [Comment]?
     let tagged: [UserBrief]?
     // both
@@ -211,8 +226,16 @@ struct Memory: Codable, Identifiable, Hashable {
 
     var id: String { photoId ?? photoPayloadId ?? UUID().uuidString }
 
+    /// Every picture of the day, in order: `images`, or just the first from
+    /// `urls`. Nothing shows how many; only what to draw.
+    var pictures: [PhotoImage] {
+        if let images, !images.isEmpty { return images }
+        guard let urls else { return [] }
+        return [PhotoImage(id: id, image: urls.image, thumb: urls.thumb)]
+    }
+
     enum CodingKeys: String, CodingKey {
-        case tombstone, photoId, date, takenAt, caption, location, urls, comments, tagged, note, anchoredAt
+        case tombstone, photoId, date, takenAt, caption, location, urls, images, comments, tagged, note, anchoredAt
         case circleName, journal
         case photoPayloadId = "id"
     }
