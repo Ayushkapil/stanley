@@ -485,6 +485,7 @@
 				122938433CCECDCFAC346C29 /* Resources */,
 				8BE788128040AF9FA247F2C8 /* Frameworks */,
 				5B994037068E54E25F7ABAC9 /* Embed Foundation Extensions */,
+				ED5601F5B9B7638994A1209E /* Upload Debug Symbols to Sentry */,
 			);
 			buildRules = (
 			);
@@ -572,6 +573,29 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		ED5601F5B9B7638994A1209E /* Upload Debug Symbols to Sentry */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}",
+			);
+			name = "Upload Debug Symbols to Sentry";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${PROJECT_DIR}/Tools/sentry_debug_files.sh\"";
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
 		6BDFA6591E97EE0E08CF1B62 /* Sources */ = {
@@ -853,6 +877,8 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.ayushkapileshwar.stanley;
 				SDKROOT = iphoneos;
+				SENTRY_ORG = "";
+				SENTRY_PROJECT = "";
 				STANLEY_API_BASE = "";
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = 1;
@@ -873,6 +899,8 @@
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.ayushkapileshwar.stanley;
 				SDKROOT = iphoneos;
+				SENTRY_ORG = "";
+				SENTRY_PROJECT = "";
 				STANLEY_API_BASE = "https://server-earnest-stream-9793.fly.dev";
 				SWIFT_VERSION = 5.9;
 				TARGETED_DEVICE_FAMILY = 1;

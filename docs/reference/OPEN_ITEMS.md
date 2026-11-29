@@ -57,16 +57,49 @@
   2. The Privacy Policy: region, retention, no identifier; a new date in
      `legal.py` and `Legal.swift`; a `PolicyNotice.Revision`;
      `PRIVACY_LABEL.md`'s "checked against" line; `fly deploy`.
-  3. `STANLEY_SENTRY_DSN` in `ios/project.yml`; `brew install
-     getsentry/tools/sentry-cli`; a Release-only post-build phase running
-     `sentry-cli debug-files upload --include-sources
-     "$DWARF_DSYM_FOLDER_PATH"` with the org and project, skipped with a
-     warning when no token is found, so a build never fails for it (and
-     covering `Sentry.framework`'s dSYM, which build 68's upload warned
-     about: that framework is dynamic).
+  3. `STANLEY_SENTRY_DSN` in `ios/project.yml`. **The symbols half is
+     done** (November 29, 2026, the commit "Debug symbols step for Release builds"): `sentry-cli` is installed,
+     `ios/Tools/sentry_debug_files.sh` runs as the Stanley target's last
+     phase in Release, makes `Sentry.framework.dSYM` (so an archive no
+     longer says "Upload Symbols Failed") and uploads every dSYM when
+     `SENTRY_ORG`, `SENTRY_PROJECT` (in `project.yml`, empty for now) and
+     a token are there, skipping with a warning otherwise; `.sentryclirc`
+     is gitignored. Checked with a Release build: the dSYM made, the
+     upload skipped, the build green.
   4. Prove it: a Release build crashed on purpose, the report read in
      Sentry for a readable stack and nothing identifying.
   5. Tell the pilot: build 70's notice does it in the app.
+
+  **What remains, exactly** (the branch `claude/sentry-tooling`, worktree
+  `.claude/worktrees/sentry-tooling`, holds these as uncommitted changes,
+  unmerged; the older `.claude/worktrees/crash-reporting` has the
+  originals, based on build 81):
+  - **None of the Sentry project settings has been applied.** An
+    earlier draft of `PRIVACY_LABEL.md` said they were done on November
+    21; that never happened and the claim was dropped. Its "Action
+    required" line on main still stands.
+  - **The DSN.** `STANLEY_SENTRY_DSN` stays empty in both configurations
+    until the project exists (an empty DSN is what keeps the SDK from
+    starting). The uncommitted change moves it to a build setting
+    (`Info.plist` reads `$(STANLEY_SENTRY_DSN)`; `project.yml` sets it
+    empty in Debug and Release); the real DSN goes in Release only.
+  - `SENTRY_ORG` and `SENTRY_PROJECT` filled in, and a token in
+    `~/.sentryclirc` (none on this Mac now).
+  - **The Privacy Policy and its notice, dated the day Sentry ships**
+    (never November 21, which the old draft used; main is at November
+    29). The lines, in both `legal.py` and `Legal.swift`, adjusted if the
+    region or plan turn out different: in section 4's retention list,
+    "A crash report is kept by Sentry for 30 days, then deleted"; in
+    section 5, Sentry "receives anonymous crash reports, stores them in
+    the United States, and keeps them for 30 days"; in section 6, "and
+    crash reports in the United States by Sentry". A
+    `PolicyNotice.Revision` for that day: "When Stanley crashes, a report
+    of what went wrong in the code goes to Sentry, in the United States,
+    and is deleted after 30 days. It carries no account, name or
+    location, no photo and nothing you wrote." Then `PRIVACY_LABEL.md`
+    records the settings with the day they were really applied, and
+    `fly deploy` for the server's copy.
+  - Steps 4 and 5 above.
 - **The engineering review** (November 17, 2026): three read-only reviews
   (the phone's speed, its code health, the server), ranked with severity
   and effort, and Ayush's order: (1) the sign-out leak, done in build 77;

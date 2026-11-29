@@ -89,11 +89,26 @@ targets:
         # this machine, which APIClient reaches by falling back to
         # 127.0.0.1:8000 when it finds no address here.
         STANLEY_API_BASE: ""
+        # Where a Release build's debug symbols go (Tools/sentry_debug_files.sh).
+        # Empty until crash reporting is switched on (OPEN_ITEMS.md); the
+        # script then skips the upload with a warning.
+        SENTRY_ORG: ""
+        SENTRY_PROJECT: ""
       configs:
         Release:
           # The deployed pilot server (Fly). A TestFlight build has no localhost
           # to fall back to, so this is the only address it will ever have.
           STANLEY_API_BASE: "https://server-earnest-stream-9793.fly.dev"
+    # Release only: makes Sentry.framework's missing dSYM, so an archive no
+    # longer says "Upload Symbols Failed", and sends every dSYM to Sentry
+    # when an org, project and token are there. Skips with a warning when
+    # they aren't; never fails a build.
+    postBuildScripts:
+      - name: Upload Debug Symbols to Sentry
+        script: '"${PROJECT_DIR}/Tools/sentry_debug_files.sh"'
+        inputFiles:
+          - "${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${TARGET_NAME}"
+        basedOnDependencyAnalysis: false
   # Unit tests (build 61): logic only, no host app. Each test file says
   # which of the app's pure files it compiles alongside it.
   StanleyTests:

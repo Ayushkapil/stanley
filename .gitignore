@@ -40,3 +40,8 @@ xcuserdata/
 
 # --- Local tool state --------------------------------------------------
 .claude/settings.local.json
+
+# --- Sentry --------------------------------------------------------------
+# sentry-cli's config with the auth token that uploads debug symbols
+# (ios/Tools/sentry_debug_files.sh). Never committed.
+.sentryclirc
