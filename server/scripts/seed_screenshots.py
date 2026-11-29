@@ -4,9 +4,10 @@
 Eight people on a dorm floor, "Third Floor", three days of photos (two from
 tonight, a shared moment at Griffy Lake yesterday, a fading Sunday), stories
 with a mention, likes, who-was-there faces, notes on the board, and a Held
-page with memories from late October. Since build 33 the circle's question
-too: last week's, its answers open and kept in the circle journal, and this
-week's, with Maya's answer sealed. Every photo is drawn in code
+page with memories from late October. The circle's question too (since
+build 86 the question of the day): yesterday's, its answers open and a page
+in Maya's journal, and today's, with Maya's answer in and the faces of who
+is still to answer; and one old week in the circle journal. Every photo is drawn in code
 (`scenes.py`): nobody's real photos, no stock licence. Times are relative to
 now, so the journal reads "Today" and "Yesterday" whenever it's run.
 
@@ -41,8 +42,8 @@ from stanley.config import Settings  # noqa: E402
 from stanley.db import Base, ensure_schema, make_engine, make_sessionmaker  # noqa: E402
 from stanley.images import process_avatar, process_upload  # noqa: E402
 from stanley.models import (  # noqa: E402
-    Anchor, Circle, CircleNote, CirclePrompt, Comment, Like, Membership, Photo, PhotoTag,
-    PromptResponse, User, new_id,
+    Anchor, Circle, CircleNote, CirclePrompt, Comment, DayAnswer, DayQuestion, Like, Membership, Photo,
+    PhotoTag, PromptResponse, User, new_id,
 )
 from stanley.notifications import Notifier  # noqa: E402
 from stanley.storage import make_blob_store  # noqa: E402
@@ -223,37 +224,62 @@ def main() -> None:
                 expires_at=(midnight + timedelta(days=1)).astimezone(timezone.utc),
             ))
 
-        # The circle's question. Last week's answers are open, read together
-        # and kept in the circle journal; this week's are sealed until
-        # Saturday, Maya's among them.
-        this_week = journal.question_week(now)
-        last_week = this_week - timedelta(days=7)
-        opened = CirclePrompt(
+        # The circle's question. Since build 85 it's a question a day:
+        # yesterday's is open, everyone's answers read together (a page in
+        # Maya's journal, and "yesterday's" on Today's slip); today's is
+        # sealed, Maya's answer in, with the faces of who's still to answer.
+        # The circle journal keeps one week from before, as an old circle's
+        # would.
+        today = local_now.date()
+        yesterday = today - timedelta(days=1)
+        opened_day = DayQuestion(
+            circle_id=circle.id, day=yesterday,
+            prompt="If you could give today a color, what would it be?",
+            created_at=at(1, 8, 12), revealed_at=at(1, 23, 41),
+        )
+        today_q = DayQuestion(
+            circle_id=circle.id, day=today,
+            prompt="What moment today would you relive if you could?",
+            created_at=tonight(600),
+        )
+        s.add_all([opened_day, today_q])
+        s.flush()
+        for (hour, minute), who, words in (
+            ((8, 40), "Priya", "Gray-blue. The fog this morning, and I liked it more than I expected."),
+            ((11, 5), "Jonah", "Burnt orange, like the trail at Griffy."),
+            ((13, 30), "Ines", "The yellow of the lounge lamps, when the studio finally made sense."),
+            ((16, 15), "Theo", "Library green. I don't think I saw daylight."),
+            ((19, 50), "Ruby", "Popcorn butter. Movie night carried the whole day."),
+            ((21, 10), "Maya", "Pale pink, the sky the morning I finally slept in."),
+            ((22, 35), "Sam", "Bus-stop yellow."),
+            ((23, 41), "Marcus", "Navy, with a few stars in it."),
+        ):
+            s.add(DayAnswer(question_id=opened_day.id, user_id=users[who].id, body=words,
+                            created_at=at(1, hour, minute)))
+        for minutes_ago, who, words in (
+            (300, "Priya", "The first coffee, before anyone else was up."),
+            (95, "Maya", "Running up the hill at Griffy before the sun went down."),
+            (40, "Jonah", "The view from the top, all of us out of breath."),
+        ):
+            s.add(DayAnswer(question_id=today_q.id, user_id=users[who].id, body=words,
+                            created_at=tonight(minutes_ago)))
+
+        last_week = journal.question_week(now) - timedelta(days=7)
+        weekly = CirclePrompt(
             circle_id=circle.id, week_start=last_week,
             prompt="If you could give this week a color, what would it be?",
             created_at=datetime.combine(last_week, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=9),
         )
-        current = CirclePrompt(
-            circle_id=circle.id, week_start=this_week,
-            prompt="What moment this week would you relive if you could?",
-            created_at=datetime.combine(this_week, datetime.min.time(), tzinfo=timezone.utc) + timedelta(hours=9),
-        )
-        s.add_all([opened, current])
+        s.add(weekly)
         s.flush()
         for hours, who, words in (
             (20, "Priya", "Gray-blue. Every morning was fog, and I liked it more than I expected."),
             (31, "Jonah", "Burnt orange, like the trail at Griffy on Saturday."),
-            (44, "Ines", "The yellow of the lounge lamps at 1am, when the studio finally made sense."),
             (52, "Theo", "Library green. I don't think I saw daylight until Thursday."),
-            (66, "Ruby", "Popcorn butter. Movie night carried the whole week."),
             (79, "Maya", "Pale pink, the sky the morning I finally slept in."),
-            (90, "Marcus", "Navy, with a few stars in it."),
         ):
-            s.add(PromptResponse(prompt_id=opened.id, user_id=users[who].id, body=words,
-                                 created_at=opened.created_at + timedelta(hours=hours)))
-        s.add(PromptResponse(prompt_id=current.id, user_id=maya.id,
-                             body="Running up the hill at Griffy before the sun went down.",
-                             created_at=min(now, at(1, 22, 30))))
+            s.add(PromptResponse(prompt_id=weekly.id, user_id=users[who].id, body=words,
+                                 created_at=weekly.created_at + timedelta(hours=hours)))
         s.commit()
 
     with Session() as s:

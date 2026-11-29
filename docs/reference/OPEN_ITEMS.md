@@ -4,14 +4,12 @@
 
 ## Open items (not yet built / not yet done)
 
-- **Build 85's question of the day, left to do.** Its server went to Fly
-  as v44 and the build was uploaded on November 29, 2026, in Testing for
-  Pilot Testers and Friends. Undone on the phone: a report menu on a question page in
-  the book; the past-weeks subtitle and the crash trail's words still say
-  "week"; a nudge that arrives while Today is open doesn't refresh it.
-  `scripts/seed_screenshots.py` still seeds weekly `CirclePrompt` rows, so
-  App Store screenshots show the weekly question until it seeds
-  `day_questions`.
+- **Build 86, not yet uploaded or deployed.** It finishes what build 85
+  left on the phone (the entry in FEATURES.md). Build 85's server is on Fly
+  as v44, and build 85 itself is in Testing for Pilot Testers and Friends.
+  Build 86's only server change is `scripts/seed_screenshots.py`, so the
+  server needs no deploy for it. The App Store screenshots still need
+  re-shooting from the new seed.
 - **Deploy for real.** Stood up on **Fly** (`server/fly.toml`) — a third path
   beyond the two [`server/DEPLOY.md`](server/DEPLOY.md) documents, and the one
   actually in use. Live at `https://server-earnest-stream-9793.fly.dev`, `GET

@@ -45,6 +45,9 @@ enum Trail {
         case wroteJournal = "wrote in the journal"
         case wroteReflection = "wrote a reflection"
         case answeredQuestion = "answered the circle's question"
+        // Build 86: the question of the day.
+        case nudged = "nudged the circle"
+        case readDayAnswers = "read the day's answers"
         case openedCircleJournal = "opened the circle journal"
         case sealedCircleLetter = "sealed a letter to the circle"
         case readCircleLetters = "read the circle's letters"

@@ -125,7 +125,8 @@ struct SettingsView: View {
                         )
                     }
                 }
-                // Each week's question and what everyone said (build 26).
+                // The weekly questions from before build 85 and what everyone said
+                // (build 26); each day's question goes in your own journal now.
                 NavigationLink("Circle Journal") {
                     CircleJournalView()
                 }

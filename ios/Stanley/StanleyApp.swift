@@ -387,6 +387,9 @@ struct HomeView: View {
             Push.shared.onJournalNotice = { notice in state.journalBanner = notice }
             Push.shared.onOpenJournalPage = { notice in state.openJournalPage(notice) }
             Push.shared.onOpenQuestion = { circleId in Task { await state.openQuestion(circleId: circleId) } }
+            Push.shared.onQuestionNotice = { circleId in
+                Task { @MainActor in if state.circle?.id == circleId { await state.loadQuestion() } }
+            }
         }
     }
 }

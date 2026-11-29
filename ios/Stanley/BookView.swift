@@ -362,6 +362,7 @@ struct BookView: View {
     @State private var forgetting: Reflection?
     @State private var discarding: Letter?
     @State private var reporting: Letter?
+    @State private var reportingAnswer: Answer?
 
     private var palette: Atmosphere.Palette { Atmosphere.resolve(raw).palette }
 
@@ -369,7 +370,7 @@ struct BookView: View {
     /// (writing, or a sheet with a field in it), or one is showing.
     private var held: Bool {
         writing != nil || typing || readingLetters || reflecting || reporting != nil
-            || reportingPage != nil
+            || reportingPage != nil || reportingAnswer != nil
     }
 
     /// There is a shared journal to read: a circle, and a server that
@@ -604,6 +605,9 @@ struct BookView: View {
         }
         .sheet(item: $reporting) { letter in
             ReportSheet(target: .letter(letter))
+        }
+        .sheet(item: $reportingAnswer) { answer in
+            ReportSheet(target: .dayAnswer(answer))
         }
         .alert("Tear out this page?", isPresented: present($tearingOut)) {
             Button("Delete", role: .destructive) {
@@ -845,7 +849,9 @@ struct BookView: View {
                 }
             },
             people: hasOurs ? people : [],
-            shareWithPerson: { page, person in Task { _ = await state.sharePage(page, shared: true, to: person.id) } }
+            shareWithPerson: { page, person in Task { _ = await state.sharePage(page, shared: true, to: person.id) } },
+            myId: state.myId,
+            reportAnswer: { reportingAnswer = $0 }
         )
         let accent = palette.accent
         let state = self.state

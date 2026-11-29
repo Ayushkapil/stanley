@@ -10,9 +10,10 @@ import SwiftUI
 // - "How was your week?": on Sunday evenings the You tab asks, with your
 //   week's photos that are still there. What you write is kept in the
 //   Journal at the foot of the You tab, and doesn't fade.
-// - "This week's question": the circle's question, on a slip under the
-//   note. Answered privately, then everyone's opens together on Saturday.
-//   Past weeks are in the circle journal.
+// - The question of the day (build 85; a week's until then): the circle's
+//   question, on a slip under the note. Answered privately, then everyone's
+//   opens together once all have answered or the day is over. Opened days
+//   are pages in your own journal; the old weeks are in the circle journal.
 //
 // No counts anywhere: not how many answered, not how many words are left.
 
@@ -609,12 +610,15 @@ struct DayAnswersSheet: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
             }
         }
+        .onAppear { Trail.note(.readDayAnswers) }
     }
 }
 
 /// The circle journal: every week's question whose answers are out, newest
 /// first, with what everyone said, from the week you joined. Opened from the
-/// circle's name atop Today and from Settings.
+/// circle's name atop Today and from Settings. Since build 85 it holds only
+/// the weeks from before the question of the day, whose days go in each
+/// person's own book; its words stopped promising a week to come in 86.
 struct CircleJournalView: View {
     @Environment(AppState.self) private var state
     @State private var weeks: [PastQuestion] = []
@@ -630,12 +634,12 @@ struct CircleJournalView: View {
                         .font(.pageTitle)
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
-                    Text("Each week's question, and what everyone said")
+                    Text("The questions from when there was one a week, and what everyone said")
                         .quietLabel()
                 }
                 .padding(.bottom, 18)
                 if loaded && weeks.isEmpty {
-                    Text("Nothing here yet. Once a week's answers are read together, they're kept here.")
+                    Text("Nothing here. Now that there's a question a day, each day's answers go in your journal.")
                         .font(.body)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

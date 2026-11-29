@@ -34,6 +34,10 @@ struct BookActions {
     /// of them alone.
     var people: [CircleMember] = []
     var shareWithPerson: (DayPage, CircleMember) -> Void = { _, _ in }
+    /// A day's question (build 86): someone else's answer reported. Your
+    /// own isn't offered (the server refuses it too).
+    var myId: String?
+    var reportAnswer: (Answer) -> Void = { _ in }
 }
 
 /// A text view that says its words once: as its label, with no value (a
@@ -546,9 +550,16 @@ private struct PageMenu: ViewModifier {
     private var hasMenu: Bool {
         switch page.kind {
         // A spread's two pages, and a single, have a menu of their own.
-        case .chapter, .tombstone, .spread, .oursEmpty, .single, .question: return false
+        case .chapter, .tombstone, .spread, .oursEmpty, .single: return false
+        // A day's question: only when someone else answered (build 86).
+        case .question(let day): return !others(day).isEmpty
         default: return true
         }
+    }
+
+    /// The answers on a day's page that aren't yours.
+    private func others(_ day: QuestionDay) -> [Answer] {
+        day.answers.filter { $0.author.id == nil || $0.author.id != actions.myId }
     }
 
     @ViewBuilder
@@ -607,7 +618,24 @@ private struct PageMenu: ViewModifier {
             Button(role: .destructive) { actions.deleteReflection(reflection) } label: {
                 Label("Delete Reflection", systemImage: "trash")
             }
-        case .chapter, .tombstone, .spread, .oursEmpty, .single, .question:
+        case .question(let day):
+            // By whose it is, as the page names them; one answer, no menu
+            // within the menu.
+            let answers = others(day)
+            if answers.count == 1, let answer = answers.first {
+                Button { actions.reportAnswer(answer) } label: {
+                    Label("Report \(answer.author.displayName)'s Answer", systemImage: "flag")
+                }
+            } else {
+                Menu {
+                    ForEach(answers) { answer in
+                        Button(answer.author.displayName) { actions.reportAnswer(answer) }
+                    }
+                } label: {
+                    Label("Report an Answer", systemImage: "flag")
+                }
+            }
+        case .chapter, .tombstone, .spread, .oursEmpty, .single:
             EmptyView()
         }
     }

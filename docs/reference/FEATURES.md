@@ -255,6 +255,35 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     `Haptics.nudged()`. The Privacy Policy changed (dated November 29,
     2026). Tests: `test_daily_question_build85.py`.
 
+- **The question of the day, finished on the phone** (build 86, November
+  29, 2026; the four items build 85 left open). Phone, plus one server
+  script.
+  - **Reporting from the book**: a question page's long-press menu has
+    "Report {name}'s Answer", or "Report an Answer" with a name for each
+    answer when there are several. Every answer that day except the
+    reader's own is listed, not only the ones on the part of the page
+    showing. It opens the `ReportSheet` (`.dayAnswer`) Today's sheet
+    already used. The code is `PageMenu` in `BookPages.swift`
+    (`BookActions.myId`, `reportAnswer`) and `BookView.reportingAnswer`.
+  - **A nudge while Today is open** refreshes the circle's question.
+    `Push.willPresent` hands a `question_day` notice to
+    `Push.onQuestionNotice`, and `StanleyApp` reloads the question if
+    the notice is for the circle on screen.
+  - **"Week" wording**: the Circle Journal's subtitle is now "The
+    questions from when there was one a week, and what everyone said",
+    and its empty text points to your journal. About's how-it-works
+    line describes the question of the day. The `already_answered`
+    and `question_closed` errors now say "today", and `answer_first`
+    and `already_nudged` have their own words. The crash trail had no
+    weekly words; it gains "nudged the circle" and "read the day's
+    answers" (`Trail.swift`).
+  - **Screenshots seed** (`server/scripts/seed_screenshots.py`): seeds
+    yesterday's question (opened, eight answers) and today's (sealed,
+    three answered, so the slip shows faces and a Nudge), plus one old
+    week for the Circle Journal. Checked through the API and on the
+    iPhone 17 Pro simulator as Maya: the report menu, the report sheet
+    (cancelled), and the Circle Journal.
+
 - **Photos kept on the phone between launches** (build 79, November 17,
   2026; the first of Ayush's order for the trip to India on the 23rd:
   the cache, then expired links and faces, then the mosaic and small

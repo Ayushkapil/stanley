@@ -17,7 +17,7 @@ struct AboutStanleyView: View {
         "Tap the bookmark on a photo, or press and hold it and choose Hold, to keep it in Held. Double-tap a photo to like it; only the person who posted it sees who did.",
         "Under a photo, write what you remember. Type @ to mention someone.",
         "The board at the top of Today holds a sticky note from each of you, for the day. Swipe to read them.",
-        "Each week your circle gets one question. Answers stay sealed until the week's end, then everyone's open at once.",
+        "Each day your circle gets one question. Answers stay sealed until everyone has answered, or the day is over, then open at once and go in your journal.",
         "On Sunday evening, the You tab asks how your week was. Your journal entries and reflections are only ever yours.",
         "Tap the tab you're on to go back to the top of it.",
     ]

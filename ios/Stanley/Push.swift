@@ -115,6 +115,12 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
             await MainActor.run { Push.shared.banner(notice) }
             return []
         }
+        // A nudge (build 86): its banner shows, and the question it's about
+        // is fetched again, so Today isn't left as it was.
+        let info = notification.request.content.userInfo
+        if info["question_day"] != nil, let circle = info["circle_id"] as? String {
+            await MainActor.run { Push.shared.onQuestionNotice?(circle) }
+        }
         return [.banner, .list]
     }
 
@@ -124,6 +130,10 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
         didSet { if let waiting = waitingQuestion { waitingQuestion = nil; onOpenQuestion?(waiting) } }
     }
     private var waitingQuestion: String?
+
+    /// Set by the app: a nudge arrived with Stanley open (build 86). Nothing
+    /// waits for this one; a cold launch loads the question anyway.
+    var onQuestionNotice: ((String) -> Void)?
 
     fileprivate func open(question circleId: String) {
         if let onOpenQuestion { onOpenQuestion(circleId) } else { waitingQuestion = circleId }

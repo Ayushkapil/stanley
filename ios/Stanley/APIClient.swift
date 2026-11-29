@@ -62,8 +62,11 @@ enum APIError: LocalizedError {
             case "empty_reflection": return "A reflection needs a few words."
             case "already_reflected": return "This week's reflection is already in your journal."
             case "empty_answer": return "An answer needs a few words."
-            case "already_answered": return "You've already answered this week's question."
-            case "question_closed": return "This week's answers are already out, so the question has closed."
+            case "already_answered": return "You've already answered today's question."
+            case "question_closed": return "Today's answers are already out, so the question has closed."
+            // The question of the day's nudge (build 85).
+            case "answer_first": return "Answer today's question first, then you can nudge."
+            case "already_nudged": return "You've nudged everyone today already."
             case "not_revealed": return "Everyone's answers aren't out yet."
             // Letters to the circle (build 42).
             case "empty_circle_letter": return "A letter needs a few words."

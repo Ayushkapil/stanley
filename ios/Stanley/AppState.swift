@@ -1180,6 +1180,7 @@ final class AppState {
             let nudged: DayQuestion = try await api.send(
                 "POST", "/circles/\(circleId)/question/nudge", json: ["tz": TimeZone.current.identifier]
             )
+            Trail.note(.nudged)
             if circle?.id == circleId { question = nudged }
             return true
         } catch {
