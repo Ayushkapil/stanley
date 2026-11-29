@@ -40,6 +40,15 @@ extension Countdown {
         /// days or fewer), and 1 once it's begun.
         let warmth: Double
         let label: String
+        /// What the days and hours count to, while they count (build 83:
+        /// the last day's flip clock counts the seconds to it).
+        var until: Date? = nil
+
+        /// The last day: under a day left, counted on the flip clock.
+        var lastDay: Bool {
+            if case .left(0, _) = stage { return until != nil }
+            return false
+        }
 
         /// Seven days or fewer: the numbers are written in the hand.
         var close: Bool {
@@ -169,7 +178,8 @@ extension Countdown {
             if case .left(let days, _) = stage { close = days <= Self.closeDays } else { close = true }
             let window = (Double(Self.closeDays) + 1) * 86_400
             let warmth = close ? min(1, max(0.12, 1 - remaining / window)) : 0
-            return Journey(stage: stage, progress: progress, marks: marks, stops: stops, warmth: warmth, label: label)
+            return Journey(stage: stage, progress: progress, marks: marks, stops: stops, warmth: warmth, label: label,
+                           until: now < target ? target : nil)
         }
 
         let index = stops.lastIndex { $0.at <= now } ?? 0

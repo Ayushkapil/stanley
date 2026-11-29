@@ -93,11 +93,17 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+- **Build 83** (0.2.0): the last day's flip clock, hours, minutes and
+  seconds (FEATURES.md). Phone only, no server change. Made November 22,
+  2026, from Ayush on seeing 82 on a phone; it shows only until
+  midnight that night, when the strip reads "Leaving today". Uploaded
+  that day to Pilot Testers; added to Friends November 29.
 - **Build 82** (0.2.0): the countdown's number turns into place each time
   Today appears (FEATURES.md). Phone only, no server change. Archived and
   uploaded November 22, 2026, the day before the trip, so it shows only
   the last day's hours; from the 23rd the strip reads "Leaving today" with
-  no number.
+  no number. Added to Friends that day (beta review passed at once); 81
+  had gone to Pilot Testers only.
 - **Build 81** (0.2.0): the day's entry of up to three photos, placed
   like a scrapbook, and the Journal tab first (FEATURES.md). Server
   deployed with it; the build is to be archived and uploaded after Ayush

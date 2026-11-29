@@ -68,12 +68,28 @@ struct CountdownRoute: View {
                     .padding(.bottom, 6)
             }
             FlightPath(journey: journey, ink: ink)
-            StripWords(
-                journey: journey,
-                size: 20,
-                pending: rolled.wrappedValue != roll,
-                onRolled: { rolled.wrappedValue = roll }
-            )
+            Group {
+                if journey.lastDay, let until = journey.until {
+                    // The last day (build 83): the flip clock, back from
+                    // build 36, counting hours, minutes and seconds.
+                    VStack(spacing: 8) {
+                        Text("\(journey.label) in")
+                        LastDayClock(
+                            until: until,
+                            ink: ink,
+                            pending: rolled.wrappedValue != roll,
+                            onRolled: { rolled.wrappedValue = roll }
+                        )
+                    }
+                } else {
+                    StripWords(
+                        journey: journey,
+                        size: 20,
+                        pending: rolled.wrappedValue != roll,
+                        onRolled: { rolled.wrappedValue = roll }
+                    )
+                }
+            }
             // A new roll is a new view, which comes in unturned.
             .id(roll)
                 .font(.system(.subheadline, design: .rounded).weight(.medium))
@@ -216,6 +232,148 @@ private extension AnyTransition {
             insertion: .modifier(active: FlipTurn(turn: -1), identity: FlipTurn(turn: 0)),
             removal: .modifier(active: FlipTurn(turn: 1), identity: FlipTurn(turn: 0))
         )
+    }
+}
+
+// MARK: - The last day's flip clock
+
+/// The last day (build 83, from Ayush: "since now we only have hours left
+/// we can have now hours and minutes and seconds"): 12 : 05 : 51 on three
+/// little cards split by a hairline, Hours, Min and Sec under them in the
+/// hand, build 36's flip clock without its days card. Each digit flips on
+/// its own as it changes, about 0.3 s; the whole clock turns into place
+/// once each time Today appears, as the number does on other days. The
+/// digits are in the strip's ink. Ticks fall on whole seconds from the
+/// start of the day, so it turns over with the phone's own clock. Hidden
+/// from VoiceOver: the strip speaks "India in 12 hours" as one element.
+private struct LastDayClock: View {
+    let until: Date
+    let ink: Color
+    let pending: Bool
+    let onRolled: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .subheadline) private var scaled: CGFloat = 22
+    @State private var turn: Double
+
+    init(until: Date, ink: Color, pending: Bool, onRolled: @escaping () -> Void) {
+        self.until = until
+        self.ink = ink
+        self.pending = pending
+        self.onRolled = onRolled
+        _turn = State(initialValue: pending ? -1 : 0)
+    }
+
+    /// Grows with Dynamic Type, up to where three cards still fit.
+    private var digit: CGFloat { min(scaled, 30) }
+
+    var body: some View {
+        TimelineView(.periodic(from: Calendar.current.startOfDay(for: .now), by: 1)) { context in
+            let left = Countdown.clock(until.timeIntervalSince(CountdownClock.now(context.date)))
+            let height = (digit * 1.6).rounded()
+            HStack(alignment: .top, spacing: 4) {
+                ClockUnit(value: left.hours, label: "Hours", digit: digit, height: height, ink: ink)
+                ClockColon(digit: digit, height: height)
+                ClockUnit(value: left.minutes, label: "Min", digit: digit, height: height, ink: ink)
+                ClockColon(digit: digit, height: height)
+                ClockUnit(value: left.seconds, label: "Sec", digit: digit, height: height, ink: ink)
+            }
+        }
+        .modifier(FlipTurn(turn: turn, still: reduceMotion))
+        .accessibilityHidden(true)
+        .onAppear {
+            guard pending else { return }
+            onRolled()
+            withAnimation(.easeOut(duration: 0.45).delay(0.1)) { turn = 0 }
+        }
+    }
+}
+
+private struct ClockColon: View {
+    let digit: CGFloat
+    let height: CGFloat
+
+    var body: some View {
+        Text(":")
+            .font(.system(size: digit * 0.9, weight: .medium, design: .rounded))
+            .foregroundStyle(.secondary)
+            .frame(height: height)
+            .offset(y: -1)
+    }
+}
+
+/// One card and its label. Its digits are told apart by place, so when one
+/// turns over only that one flips.
+private struct ClockUnit: View {
+    let value: Int
+    let label: String
+    let digit: CGFloat
+    let height: CGFloat
+    let ink: Color
+
+    var body: some View {
+        let digits = Array(String(format: "%02d", value))
+        VStack(spacing: 4) {
+            HStack(spacing: 0) {
+                ForEach((0..<digits.count).reversed(), id: \.self) { place in
+                    ClockDigit(digit: digits[digits.count - 1 - place], size: digit, ink: ink)
+                }
+            }
+            .padding(.horizontal, digit * 0.3)
+            .frame(height: height)
+            .background(ClockCard())
+            Text(label)
+                .font(.hand(11, bold: true, relativeTo: .caption2))
+                .textCase(.uppercase)
+                .tracking(0.8)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize()
+        }
+        // Every unit as wide as the widest, so the cards and colons are
+        // evenly spaced whatever the word under them.
+        .frame(width: digit * 3)
+    }
+}
+
+private struct ClockDigit: View {
+    let digit: Character
+    let size: CGFloat
+    let ink: Color
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Text(String(digit))
+                .font(.system(size: size, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(ink)
+                .id(digit)
+                // Under Reduce Motion, the new digit only fades in.
+                .transition(reduceMotion ? .opacity : .flip)
+        }
+        .frame(width: size * 0.64)
+        .animation(.easeInOut(duration: 0.3), value: digit)
+    }
+}
+
+/// A flip clock's card: the atmosphere's card color on the page, a hairline
+/// round it and one across the middle where the card would split. In the
+/// dark room, black boxed in the room's rule gray, like everything else.
+private struct ClockCard: View {
+    @AppStorage("stanley.atmosphere") private var raw = "auto"
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
+        let dark = DarkRoom.isDark(colorScheme)
+        let palette = Atmosphere.resolve(raw).palette
+        let line = dark ? DarkRoom.line(1) : DarkRoom.line(0.12)
+        ZStack {
+            shape.fill(dark ? Color.clear : palette.floor)
+            shape.fill(dark ? Color.clear : palette.card)
+        }
+        .overlay(shape.strokeBorder(line, lineWidth: 0.5))
+        .overlay(Rectangle().fill(line).frame(height: 0.5))
     }
 }
 

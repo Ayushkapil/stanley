@@ -579,6 +579,29 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     the transition frame by frame, Rename typed through, VoiceOver, a
     real phone.
 
+- **The last day's flip clock** (build 83, November 22, 2026, from Ayush
+  on seeing build 82 on a phone: "I wanted it like what we had before;
+  since now we only have hours left we can have now hours and minutes
+  and seconds"). Phone only. **Where build 82's entry below says the
+  last day turns its hours on the words, this wins.**
+  - With under a day to go (`Journey.lastDay`: `.left(0, _)` and a
+    moment to count to, `Journey.until`), the strip reads "India in" and
+    under it build 36's flip clock without its days card: three cards,
+    Hours : Min : Sec, ticking each second on whole seconds
+    (`LastDayClock` in `CountdownRoute.swift`, remade from `eb1077d^`
+    in the app target; nothing in `ios/Shared/`, so the widget is
+    untouched). Digits in the strip's ink, the cards the atmosphere's,
+    labels in the hand.
+  - Each digit flips as it changes (0.3 s); the whole clock turns into
+    place each time Today appears, as the number does on other days
+    (the same roll). Reduce Motion: fades.
+  - VoiceOver: unchanged, the strip is one element read as
+    `journey.spoken` ("India in 12 hours"); the clock is hidden.
+  - Seen on the iPhone 17 Pro against the local server at 11:06,
+    reading 12 : 53 : 26 and ticking (`docs/countdown-build83/`), and in
+    dark (black cards in the room's rule gray). Not seen: a large text
+    size, the turn frame by frame, a real phone.
+
 - **The countdown's number turns into place** (build 82, November 22,
   2026, a product brief from Ayush, "Apply the flip-digit
   treatment from the clock on Today to the India countdown's number").
