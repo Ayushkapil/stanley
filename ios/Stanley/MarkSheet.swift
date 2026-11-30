@@ -139,10 +139,10 @@ enum MarkSheet {
     /// The card at the end of the covers (build 72), and the words under it.
     static let daysName = "Your days"
     static let daysLine = "Only you see them"
-    static let daysHint = "Opens the month's sheet"
+    static let daysHint = "Opens your month as a calendar"
     /// The cover's five bubbles.
     static let lastFewName = "Your last few days. Only you see them."
-    static let lastFewHint = "Opens the month's sheet"
+    static let lastFewHint = "Opens your month as a calendar"
 
     /// Everything the sheet and the cover's five bubbles say, on screen or
     /// to VoiceOver, but a day's date and a bubble's place ("3 of 5",
@@ -152,5 +152,124 @@ enum MarkSheet {
     static let words: [String] = [
         footLine, question, sheetName, notMarked, goToDay, todayHint, previousMonth, nextMonth,
         daysName, daysLine, daysHint, lastFewName, lastFewHint,
+        MonthGrid.photograph, MonthGrid.today, MonthGrid.toCome, MonthGrid.beforeJoined,
+        MonthGrid.nothingHere, MonthGrid.wrote, MonthGrid.opensDay, MonthGrid.opensRow,
+        MonthGrid.mineName, MonthGrid.oursName, MonthGrid.todaysPage, MonthGrid.showMonth,
+        MonthGrid.showMonthHint,
     ]
+}
+
+/// A book's month as a calendar (build 90, a product decision: the brief of
+/// 2026-11-30, "Merge the mood sheet and a month calendar into one
+/// screen"). Seven columns, a cell a day; in your own book a cell carries
+/// the day's photograph and its mark, in a circle's the day's photograph
+/// and the faces of who wrote. The five bubbles stay the act: today's cell
+/// opens today's row. Nothing here counts, totals or reads the month.
+enum MonthGrid {
+    /// What a cell holds, as far as the rules go.
+    struct Cell: Hashable {
+        let row: MarkSheet.Row
+        /// Before the reader's first day in this book: drawn faint, takes
+        /// no tap, and nothing in it.
+        let before: Bool
+        let photo: Bool
+        /// Whose faces are along its foot (a circle's book only).
+        let writers: [String]
+
+        /// A day gone by, or today, after the reader's first: one that
+        /// opens. Days to come, and days before, don't.
+        var opens: Bool { !before && row.when != .future }
+    }
+
+    /// The month laid out in weeks of seven, the locale's first weekday
+    /// first: nil for the blanks before the 1st and after the last day.
+    static func weeks<T>(_ days: [T], first date: Date, calendar: Calendar = .current) -> [[T?]] {
+        let weekday = calendar.component(.weekday, from: date)
+        let lead = (weekday - calendar.firstWeekday + 7) % 7
+        var slots: [T?] = Array(repeating: nil, count: lead) + days.map { Optional($0) }
+        while slots.count % 7 != 0 { slots.append(nil) }
+        return stride(from: 0, to: slots.count, by: 7).map { Array(slots[$0..<$0 + 7]) }
+    }
+
+    /// The weekday letters over the columns, in the same order as `weeks`.
+    static func letters(calendar: Calendar = .current) -> [String] {
+        let symbols = calendar.veryShortStandaloneWeekdaySymbols
+        let start = calendar.firstWeekday - 1
+        return (0..<7).map { symbols[(start + $0) % 7] }
+    }
+
+    /// The months a book turns to, oldest first: from the month of the
+    /// reader's first day in it to this one. `first` is a server day
+    /// ("2026-06-11"); missing, only this month.
+    static func months(first: String?, now: Date = .now, calendar: Calendar = .current) -> [Date] {
+        MarkSheet.months(joined: first.flatMap { LocalDay.date($0, calendar: calendar) }, now: now, calendar: calendar)
+    }
+
+    /// "2026-11", as the server names a month.
+    static func monthName(_ date: Date, calendar: Calendar = .current) -> String {
+        String(LocalDay.text(of: date, calendar: calendar).prefix(7))
+    }
+
+    /// The cells of a month: each day with its mark (your own book only),
+    /// whether it has a photograph, and who wrote.
+    static func cells(
+        month date: Date, marks: [String: Int], days: [MonthDay], first: String?,
+        now: Date = .now, calendar: Calendar = .current
+    ) -> [Cell] {
+        let byDay = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
+        return MarkSheet.rows(month: date, marks: marks, now: now, calendar: calendar).map { row in
+            let before = first.map { row.day < $0 } ?? false
+            let day = before || row.when == .future ? nil : byDay[row.day]
+            return Cell(
+                row: MarkSheet.Row(day: row.day, date: row.date, level: before ? nil : row.level, when: row.when),
+                before: before,
+                photo: day?.photoUrl != nil,
+                writers: (day?.writers ?? []).map(\.displayName)
+            )
+        }
+    }
+
+    /// What a cell is to VoiceOver: one element, its date and what it
+    /// holds. "Sunday 15, photograph, 3 of 5"; "Thursday 12, not marked";
+    /// in a circle's book "Sunday 15, photograph, Ruby and Sam wrote".
+    /// Faces are named, never counted; the mark is a place along the five.
+    static func spoken(_ cell: Cell, inCircle: Bool, calendar: Calendar = .current) -> String {
+        var parts = [MarkSheet.spokenDay(cell.row.date, calendar: calendar)]
+        if cell.row.when == .today { parts.append(today) }
+        if cell.before { return (parts + [beforeJoined]).joined(separator: ", ") }
+        if cell.row.when == .future { return (parts + [toCome]).joined(separator: ", ") }
+        if cell.photo { parts.append(photograph) }
+        if inCircle {
+            if !cell.writers.isEmpty { parts.append(LandingNews.everyone(cell.writers) + " " + wrote) }
+            if !cell.photo && cell.writers.isEmpty { parts.append(nothingHere) }
+        } else if let level = cell.row.level {
+            parts.append("\(level) of 5")
+        } else {
+            parts.append(MarkSheet.notMarked)
+        }
+        return parts.joined(separator: ", ")
+    }
+
+    /// What a tap on a cell does, read after it.
+    static func hint(_ cell: Cell, inCircle: Bool) -> String? {
+        guard cell.opens else { return nil }
+        return cell.row.when == .today && !inCircle ? opensRow : opensDay
+    }
+
+    static let photograph = "photograph"
+    static let today = "today"
+    static let toCome = "still to come"
+    static let beforeJoined = "before you joined"
+    static let nothingHere = "nothing here"
+    static let wrote = "wrote"
+    static let opensDay = "Opens this day in the book"
+    static let opensRow = "Opens today's row, to mark the day"
+    /// The calendar, as VoiceOver names it, in each kind of book.
+    static let mineName = "Your month. Only you see the marks."
+    static let oursName = "The circle's month"
+    /// Beside today's row: the way on to today's page.
+    static let todaysPage = "Today's page"
+    /// The date over the Journal tab's page, which opens the calendar.
+    static let showMonth = "Show the month"
+    static let showMonthHint = "Opens this book's month as a calendar"
 }

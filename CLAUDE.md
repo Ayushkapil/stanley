@@ -15,8 +15,9 @@ yours and then one for each circle, beneath it; the covers of build 54 are a tap
 unless they choose to share a page: since build 51 a page can be put in the circle's **shared journal**, read there as
 facing pages, two people's pages from the same day, and since build 52 shared with **one person** in the circle instead.
 Also since build 52 a person may fill one of **five unlabelled dots** for their day, kept for them alone; since
-build 65 each month is an **answer sheet**, a row a day, and only today's row takes a mark (since build 72 on a
-screen of its own in the Journal tab, in no journal: there are several books and one set of days). The product's identity lives as much in what it
+build 65 each month is an **answer sheet**, a row a day, and only today's row takes a mark (since build 90 the
+month is a **calendar of the book you are in**, each day carrying its photograph and, in your own book, its mark;
+tapping today opens the five-bubble row, which is still the only way to mark a day). The product's identity lives as much in what it
 refuses — counts, ranking, algorithmic ordering, open audiences, re-engagement
 notifications — as in what it does. The pilot target is one real circle (a dorm
 floor); the circle ceiling is a soft 100. Codename: Stanley.
@@ -344,9 +345,11 @@ guarded by tests; treat a change to any of them as a spec change.
   out "and others", a worded count; the faces carry the rest), **never a
   count**. What's
   "unread" is kept on the phone alone (`LandingSeen`); the server is
-  never told what anyone has read. The covers, an opened cover and the
-  mood sheet are demoted, not deleted: a tap on the book's name over the
-  page, or a long press on its card (`JournalLanding.swift`).
+  never told what anyone has read. The covers and an opened cover are
+  demoted, not deleted: a tap on the book's name over the page, or a long
+  press on its card (`JournalLanding.swift`). Since build 90 a tap on the
+  date over the page opens the book's month as a calendar
+  (`MonthCalendar.swift`; the next rule).
 - **The mark on your day is yours alone and never counts anything**
   (build 52, a product decision, the same brief, part 4; **reshaped in
   build 65**, the answer-sheet brief of 2026-11-15). Five bubbles, no
@@ -358,7 +361,9 @@ guarded by tests; treat a change to any of them as a spec change.
   today is the person's own** (the zone the phone sends; 400
   `not_today` for any other day): a missed day stays empty for good,
   nothing fills one in after, and a day to come can't be marked. It can
-  be set from the month's answer sheet or under that day's photo, and
+  be set from today's row in the month's calendar (build 90: in your
+  own book only; a circle's calendar carries no marks, and the server's
+  month payloads carry none) or under that day's photo, and
   changed or taken back while the day lasts. It's in no payload to
   anyone else, nor in any circle or shared response (tests walk the
   JSON), never notifies, never fades, **stays when a photo from that day
@@ -537,7 +542,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (848 passing as of build 89).
+`cd server && .venv/bin/python -m pytest -q` (861 passing as of build 90).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
@@ -650,8 +655,9 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   cover pager, the slab), `JournalChrome.swift` (build 54: the glass
   circles, the top bar, the "+", the band under the tab bar; build 52's
   `BookCovers.swift` is deleted), `Moods.swift` (build 52: the five
-  dots, `MarkSheetScreen` with the month's form and the deck's
-  `DaysCard`),
+  dots and the deck's `DaysCard`), `MonthCalendar.swift` (build 90:
+  the month as a calendar, its cells and today's row; its rules are
+  `MonthGrid` in `MarkSheet.swift`, the server's `routes/month.py`),
   and in `ios/Shared/` `JournalInk.swift` (`Ink`, `BookPaper`, `BookHand`)
   and `JournalWidget.swift` (the Journal widget's snapshot and views);
   its feed is in `WidgetFeed.swift`, its widget in `StanleyWidgets.swift`

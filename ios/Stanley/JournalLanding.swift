@@ -45,27 +45,38 @@ struct LandingRow: Identifiable, Hashable {
 
 /// The day over the page: the date in small tracked capitals, the weekday
 /// large in the hand; and at the right, the book's name, which opens the
-/// covers.
+/// covers. Since build 90 the date opens this book's month as a calendar.
 struct LandingHeader: View {
     let bookName: String
     let showCovers: () -> Void
+    var showMonth: () -> Void = {}
 
     var body: some View {
         HStack(alignment: .bottom, spacing: 12) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
-                    .font(.system(size: 11, weight: .semibold))
-                    .tracking(2.2)
+            Button(action: showMonth) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 5) {
+                        Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
+                            .font(.system(size: 11, weight: .semibold))
+                            .tracking(2.2)
+                        Image(systemName: "calendar")
+                            .font(.system(size: 10, weight: .semibold))
+                    }
                     .foregroundStyle(TextTone.label)
-                Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                    .font(.hand(32, relativeTo: .largeTitle))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
+                    Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                        .font(.hand(32, relativeTo: .largeTitle))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.6)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-            .accessibilityAddTraits(.isHeader)
+            .accessibilityValue(MonthGrid.showMonth)
+            .accessibilityHint(MonthGrid.showMonthHint)
+            .accessibilityAddTraits([.isHeader, .isButton])
             Spacer(minLength: 8)
             Button(action: showCovers) {
                 HStack(spacing: 5) {

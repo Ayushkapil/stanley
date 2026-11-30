@@ -1651,6 +1651,23 @@ final class AppState {
         }
     }
 
+    /// One month of a book, as the calendar shows it (build 90): your own
+    /// (`circleId` nil) or a circle's. Its photo links last fifteen
+    /// minutes, so the calendar asks again when `reloads` moves. Nil when
+    /// it can't be had (a server from before build 90, or offline).
+    func month(_ month: String, circleId: String?) async -> MonthBook? {
+        let path = circleId.map { "/circles/\($0)/month" } ?? "/me/month"
+        do {
+            let got: MonthBook = try await api.send("GET", path, query: ["month": month])
+            return got
+        } catch APIError.status(404) {
+            return nil
+        } catch {
+            missed(error)
+            return nil
+        }
+    }
+
     /// The journal's written pages, all of them, a stretch at a time.
     /// `unlessWithin`: a load that only might be needed (a view appearing,
     /// a renewal's ripple) joins one on its way, or does nothing if one

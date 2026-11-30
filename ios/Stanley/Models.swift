@@ -855,3 +855,27 @@ struct ReceivedLetters: Codable {
     let sealed: [Letter]
     let opened: [Letter]
 }
+
+// MARK: a book's month (build 90)
+
+/// A day of a book's month, as the calendar draws it: the day's
+/// photograph, if there's one the reader can still see, and in a circle's
+/// book the faces of who wrote there that day. Never how many of anything.
+struct MonthDay: Codable, Hashable {
+    /// "2026-11-15", on the writer's (or poster's) own calendar.
+    let day: String
+    let photoId: String?
+    let photoUrl: String?
+    /// Who wrote in the circle's book that day, as the reader can read it.
+    /// Nil in your own book.
+    let writers: [UserBrief]?
+}
+
+/// One month of one book (`GET /me/month`, `GET /circles/{id}/month`).
+/// `first` is the reader's first day in that book: the account made, or
+/// the day they joined the circle. Nothing turns back past its month.
+struct MonthBook: Codable, Hashable {
+    let month: String
+    let first: String
+    let days: [MonthDay]
+}

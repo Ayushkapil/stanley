@@ -587,6 +587,11 @@ struct BookView: View {
     /// The cover grown out of the deck (build 76), between it and the
     /// pages; a book shut comes back to it.
     @State private var coverOpen: String?
+    /// A book's month as a calendar (build 90), over the tab.
+    @State private var monthShown: MonthChoice?
+    /// The day the calendar asked for, opened once it's gone.
+    @State private var monthDay: String?
+    @State private var monthOf: String?
     /// Where the page being written will land: as it was, with you alone,
     /// or in the shared journal.
     @State private var landing = PageLanding.asIs
@@ -802,6 +807,20 @@ struct BookView: View {
         .fullScreenCover(isPresented: $viewing) {
             HeldViewer(current: $openedPhoto)
         }
+        .sheet(item: $monthShown, onDismiss: {
+            guard let day = monthDay else { return }
+            let circle = monthOf
+            monthDay = nil
+            monthOf = nil
+            deck = false
+            openDay(day, inCircle: circle)
+        }) { choice in
+            MonthCalendarScreen(choice: choice) { day in
+                monthDay = day
+                monthOf = choice.circleId
+                monthShown = nil
+            }
+        }
         .sheet(isPresented: $readingLetters, onDismiss: { askedLetter = nil }) {
             NavigationStack {
                 LettersPage(asked: askedLetter) { letter in
@@ -968,10 +987,7 @@ struct BookView: View {
                     deck = false
                     openBook(journal, layout: layout)
                 },
-                openDay: { day in
-                    deck = false
-                    openDay(day, layout: layout)
-                },
+                showMonth: { showMonth(ours: false, layout: layout) },
                 page: $coverPage,
                 opened: $coverOpen
             )
@@ -1170,8 +1186,19 @@ struct BookView: View {
             CoverBackdrop(journals: shelf, progress: CGFloat(at), size: CGSize(width: full.width, height: full.height + 160))
                 .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.45), value: at)
             VStack(alignment: .leading, spacing: 0) {
-                LandingHeader(bookName: name, showCovers: { showCovers(selected) })
+                LandingHeader(bookName: name, showCovers: { showCovers(selected) }, showMonth: { showMonth(layout: layout) })
                     .frame(height: land.head, alignment: .bottom)
+                    #if DEBUG
+                    // STANLEY_OPEN_MONTH=mine|ours: the calendar at once, for
+                    // a screenshot run (build 90).
+                    .task {
+                        guard let asked = ProcessInfo.processInfo.environment["STANLEY_OPEN_MONTH"],
+                              !Self.monthOpenedOnce else { return }
+                        Self.monthOpenedOnce = true
+                        try? await Task.sleep(for: .seconds(1.5))
+                        showMonth(ours: asked == "ours", layout: layout)
+                    }
+                    #endif
                     .padding(.bottom, 6)
                 landingPage(book, layout: layout, ids: ids, name: name)
                 Color.clear.frame(height: land.gap)
@@ -1359,19 +1386,49 @@ struct BookView: View {
         }
     }
 
-    /// Your own book at a day's page (build 73): a row of the answer sheet,
-    /// a day gone by with a page written.
-    private func openDay(_ day: String, layout given: BookLayout) {
-        // The page as it's laid out now: the sheet's dismissal can hand back
-        // a closure from before the page was first measured.
-        let layout = fullLayout ?? shown ?? given
-        ours = false
+    /// The calendar of the book chosen (build 90): your own, or the circle
+    /// on screen's. Which days lead anywhere is worked out once, here: a
+    /// day gone by opens only where the book has a page that day.
+    #if DEBUG
+    private static var monthOpenedOnce = false
+    #endif
+
+    private func showMonth(ours wanted: Bool? = nil, layout: BookLayout) {
+        let layout = fullLayout ?? shown ?? layout
+        let inCircle = (wanted ?? readingOurs) && state.circle != nil
+        if inCircle, let circle = state.circle {
+            let book = BookBuilder.shared(state, layout: layout)
+            monthShown = MonthChoice(circleId: circle.id, pages: book.days, first: nil)
+        } else {
+            let book = BookBuilder.book(state, layout: layout)
+            let made = state.profile?.createdAt.map { LocalDay.text(of: $0) }
+            let marked = state.moods.keys.min()
+            let first = [made, marked].compactMap { $0 }.min()
+            monthShown = MonthChoice(circleId: nil, pages: book.days, first: first)
+        }
+    }
+
+    /// A book at a day's page: from the calendar (build 90; the answer
+    /// sheet's rows from build 73). Your own book, or, with a circle, its
+    /// shared one (the circle on screen's), at your own page there today.
+    private func openDay(_ day: String, inCircle circleId: String? = nil) {
+        // The page as it's laid out now.
+        guard let layout = fullLayout ?? shown else { return }
+        let wanted = circleId != nil && circleId == state.circle?.id
+        ours = wanted
         grid = false
         touched = false
-        start = .day(day)
-        coverPage = "mine"
-        let book = BookBuilder.book(state, layout: layout)
-        go(to: book.index(day: day) ?? book.todayIndex, in: book)
+        let today = LocalDay.text(of: .now)
+        start = wanted && day == today ? .own : .day(day)
+        coverPage = wanted ? (circleId ?? "mine") : "mine"
+        let book = wanted ? BookBuilder.shared(state, layout: layout) : BookBuilder.book(state, layout: layout)
+        let at: Int
+        if wanted && day == today {
+            at = book.ownIndex ?? book.todayIndex
+        } else {
+            at = book.index(day: day) ?? book.index(onDay: day) ?? book.todayIndex
+        }
+        go(to: at, in: book)
         withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.42, dampingFraction: 0.86)) {
             opened = true
         }
@@ -1721,7 +1778,7 @@ struct BookView: View {
         let at: Int
         switch start {
         case .today: at = book.todayIndex
-        case .day(let day): at = book.index(day: day) ?? book.todayIndex
+        case .day(let day): at = book.index(day: day) ?? book.index(onDay: day) ?? book.todayIndex
         case .own: at = book.ownIndex ?? book.todayIndex
         case .shared(let id): at = book.index(sharedPage: id) ?? max(book.pages.count - 1, 0)
         }

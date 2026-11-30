@@ -294,6 +294,36 @@ struct Book {
 
     func index(id: String) -> Int? { pages.firstIndex { $0.id == id } }
 
+    /// The first page from a day, whatever is on it (build 90: a day
+    /// tapped in the month's calendar): a day's page, a spread, a keep, a
+    /// letter, a question. Never a month's opening page. Today, in your own
+    /// book, is today's page, written or blank.
+    func index(onDay day: String) -> Int? {
+        if let written = index(day: day), pages.indices.contains(written) {
+            switch pages[written].kind {
+            case .written, .today: return written
+            default: break
+            }
+        }
+        return pages.firstIndex { page in
+            switch page.kind {
+            case .chapter, .oursEmpty: return false
+            default: return page.part == 0 && LocalDay.text(of: page.date) == day
+            }
+        }
+    }
+
+    /// Every day this book has a page on (build 90): the days of the
+    /// calendar that open somewhere.
+    var days: Set<String> {
+        Set(pages.compactMap { page in
+            switch page.kind {
+            case .chapter, .oursEmpty: return nil
+            default: return LocalDay.text(of: page.date)
+            }
+        })
+    }
+
     /// A page of the shared journal by the id of what's written on it: the
     /// spread it faces on, or the page of its own for one person.
     func index(sharedPage id: String) -> Int? {
@@ -704,9 +734,9 @@ enum BookBuilder {
         // they're in the circle's book now, `shared`.)
 
         // (The month's answer sheet was here, at the end of each month's
-        // chapter, until build 72: it's the Journal tab's own screen now,
-        // `MarkSheetScreen`, since there are several books and one set of
-        // days.)
+        // chapter, until build 72, then the Journal tab's own screen; since
+        // build 90 each book's month is a calendar, `MonthCalendarScreen`,
+        // and the five bubbles are today's row there.)
         let todayStart = calendar.startOfDay(for: now)
         leaves.sort { ($0.day, $0.order, $0.moment) < ($1.day, $1.order, $1.moment) }
 

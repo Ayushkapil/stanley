@@ -424,6 +424,53 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     back and a flick turns, never past the book's ends, the throw handed
     to the spring within reason, the design system's spring.
 
+- **A book's month as a calendar** (build 90, November 30, 2026, from
+  Ayush's brief "Merge the mood sheet and a month calendar into one
+  screen"). One screen, `MonthCalendarScreen` (`MonthCalendar.swift`),
+  replaces build 72's standalone answer sheet (`MarkSheetScreen`,
+  `MarkSheetMonth` and `Swatches` are deleted from `Moods.swift`). It
+  opens from the date over the Journal's landing (a small calendar glyph
+  beside it; VoiceOver "Show the month") or from the deck's days card,
+  and it is **the month of the book you are in**. Seven columns, the
+  locale's weekday letters, the month and year between chevrons, a page
+  swipe between months. **Your own book:** a day with your photograph
+  shows it (the entry's first photo, from any circle, while it's in its
+  public life or you hold it), slightly inset; a day with a mark alone
+  shows the mark's shade (the answer sheet's five neutral steps); both, the
+  photo with the mark as a small ringed dot in its corner; neither, empty
+  with a faint number. Today is outlined; days to come and days before your
+  account was made are faint and take no tap; months before are
+  unreachable. **The bubbles stay the input**: tapping today opens
+  today's row under the grid (the question in the hand, five unlabelled
+  bubbles, a link to today's page), and only today takes a mark, on
+  `LocalDay` as before; a missed day stays empty. Tapping a day gone by
+  opens that day's page in the book, if it has one (the build 73
+  precedent: a day with no page takes no tap). **A circle's book:** the
+  circle's month from the day you joined, each day with that day's
+  photograph from whoever posted (the newest), and along its foot small
+  faces for who wrote in the circle's book that day as you can read it,
+  as many as fit, never "+n"; no marks at all (they're yours alone);
+  today opens your page in the circle's book. **Nothing interprets**:
+  no streak, average or sentence about the month. **VoiceOver**: each
+  cell is one element, "Sunday 15, photograph, 3 of 5", "Thursday 12, not
+  marked", "Sunday 15, photograph, Ruby and Sam wrote", "still to come",
+  "before you joined", with a hint saying what a tap opens; the weekday
+  letters are hidden and the grid is a named container. Server
+  (`routes/month.py`): `GET /me/month?month=2026-11` and `GET
+  /circles/{id}/month?month=`, each `{month, first, days}`; a day is its
+  `photo_id` and signed `photo_url`, and in a circle `writers` as faces;
+  nothing deleted, nothing across a block either way, no mark and no
+  count in either payload, 400 `bad_month`. `test_month_build90.py`
+  (thirteen), `MonthGridTests` (ten). **Known limits:** a photo that faded
+  and nobody kept doesn't come back in the calendar (it's gone everywhere
+  else too), so a past month is mostly marks and kept photos; and the
+  design system's "never gridded" photos are gridded here, because the
+  brief asked for a calendar. A day that doesn't open is drawn as a plain
+  cell, not a disabled button: a disabled button dims its label, and on
+  the simulator a marked day gone by read fainter than one with a page.
+  Checked in light and dark on the iPhone 17 Pro (Mine and Ours) and on
+  the Duo's cover; the inner panel can't be shown on the simulator.
+
 - **Quiet This Circle** (build 89, November 30, 2026, from Ayush's brief
   "Three changes": "One setting, one meaning"). Build 57's "Mute Pages
   Written to You" is now **Quiet This Circle**, in Settings → Circle and

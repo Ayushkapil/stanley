@@ -17,7 +17,7 @@ enum OpenedCoverWords {
     /// this puts back the automatic cover, which reads none but your own.
     static let automaticPhoto = "Use Automatic Photo"
     static let openHint = "Opens the journal"
-    static let weekHint = "Opens the month's sheet"
+    static let weekHint = "Opens your month as a calendar"
     static let closedAnnouncement = "Journals"
 
     /// "Today", "Yesterday", "Thursday 12 November", or with its year once

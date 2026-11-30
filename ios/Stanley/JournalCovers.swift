@@ -76,7 +76,9 @@ struct JournalCovers: View {
     let insets: EdgeInsets
     let open: (CoverJournal) -> Void
     /// Your own book at a day's page (build 73): a row of the answer sheet.
-    let openDay: (String) -> Void
+    /// Your days: your own book's month as a calendar (build 90), which
+    /// the tab presents.
+    let showMonth: () -> Void
     @Binding var page: String
     /// The opened cover (build 76): the journal whose cover is grown, with
     /// what's under it; nil is the deck.
@@ -93,10 +95,6 @@ struct JournalCovers: View {
     /// kept on the phone, the reader's own.
     @AppStorage("stanley.coverColours") private var coloursRaw = ""
     @State private var renamingCircle: CoverJournal?
-    /// The month's answer sheet, over the covers (build 72).
-    @State private var readingDays = false
-    /// The day a row of the sheet asked for, opened once the sheet's gone.
-    @State private var dayAsked: String?
     #if DEBUG
     private static var daysOpenedOnce = false
     #endif
@@ -128,16 +126,9 @@ struct JournalCovers: View {
         return all
     }
 
-    /// The day you joined, as far back as the sheet turns: when the account
-    /// was made, or, before the profile has come, the first day marked.
-    private var joined: Date? {
-        let first = state.moods.keys.compactMap(WeekRange.day).min()
-        return [state.profile?.createdAt, first].compactMap { $0 }.min()
-    }
-
     /// A journal opens its book; your days open the sheet.
     private func go(_ journal: CoverJournal) {
-        if journal.days { readingDays = true } else { open(journal) }
+        if journal.days { showMonth() } else { open(journal) }
     }
 
     // MARK: cover colours (build 76)
@@ -228,7 +219,7 @@ struct JournalCovers: View {
                         close: closeCover,
                         rename: { beginRename(journal) },
                         setSwatch: { setSwatch($0, for: journal.id) },
-                        openDays: { readingDays = true }
+                        openDays: { showMonth() }
                     )
                     // One card moving, never a cross-fade: the card is
                     // matched to its place in the deck; only under Reduce
@@ -247,7 +238,7 @@ struct JournalCovers: View {
             // simulator with nothing to tap (the accessibility walk).
             if ProcessInfo.processInfo.environment["STANLEY_OPEN_DAYS"] == "1", state.moodsAvailable, !Self.daysOpenedOnce {
                 Self.daysOpenedOnce = true
-                readingDays = true
+                showMonth()
             }
             #endif
         }
@@ -259,19 +250,6 @@ struct JournalCovers: View {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
                 deckFocus = was
                 UIAccessibility.post(notification: .screenChanged, argument: OpenedCoverWords.closedAnnouncement)
-            }
-        }
-        // Whichever way the phone is held: the sheet's rows scroll where
-        // the room can't hold them (build 73; build 72 turned the screen
-        // upright, which nobody asked for).
-        .sheet(isPresented: $readingDays, onDismiss: {
-            guard let day = dayAsked else { return }
-            dayAsked = nil
-            openDay(day)
-        }) {
-            MarkSheetScreen(joined: joined) { day in
-                dayAsked = day
-                readingDays = false
             }
         }
         // A name is trimmed, kept short enough for the cover, and never
