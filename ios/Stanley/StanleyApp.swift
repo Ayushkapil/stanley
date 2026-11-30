@@ -279,7 +279,8 @@ extension RootView {
 }
 
 struct HomeView: View {
-    private enum Tab { case today, held, you, world, settings }
+    /// In the tab bar's order, left to right.
+    private enum Tab { case held, today, you, world, settings }
 
     @Environment(AppState.self) private var state
     @State private var tab = Tab.held
@@ -326,12 +327,9 @@ struct HomeView: View {
     }
 
     var body: some View {
+        // Journal first (build 88): it's the tab the app opens to (build
+        // 81), so it's leftmost as well as chosen.
         TabView(selection: selection) {
-            TodayFeedView(capturing: $capturing, sideDock: $sideDock)
-                .darkRoomInk()
-                .solidTabBar(sideDock)
-                .tabItem { Label("Today", systemImage: "sun.haze") }
-                .tag(Tab.today)
             MemoriesView()
                 .darkRoomInk()
                 // The journal is paper to the foot of the screen: the bar
@@ -339,6 +337,11 @@ struct HomeView: View {
                 .solidTabBar(sideDock, floor: BookPaper.page, fades: false)
                 .tabItem { Label("Journal", systemImage: "book.closed") }
                 .tag(Tab.held)
+            TodayFeedView(capturing: $capturing, sideDock: $sideDock)
+                .darkRoomInk()
+                .solidTabBar(sideDock)
+                .tabItem { Label("Today", systemImage: "sun.haze") }
+                .tag(Tab.today)
             ProfileView()
                 .darkRoomInk()
                 .solidTabBar(sideDock)

@@ -60,7 +60,8 @@ struct PlusGlass: View {
 /// evening are real toolbar items, each a title and a symbol, grouped and
 /// spaced by the system: a bar along the top on an iPhone and the inner
 /// display upright, a rail down the side on the outer display and the
-/// inner one turned. In a book, back to the covers at the leading end and
+/// inner one turned. In a book, back to today's page (build 88; it was the
+/// covers) at the leading end and
 /// "Mine" and "Ours" in the middle. Letters keeps its mark while a letter
 /// is sealed, at a high visibility priority so it outlasts the others when
 /// the bar is short of room. A mark, never a number.
@@ -76,6 +77,10 @@ struct JournalToolbar: ViewModifier {
     /// puts it into the deck.
     var coverOpen = false
     var closeCover: () -> Void = {}
+    /// The covers are out, over the landing (build 88): back puts them away
+    /// and today's page is there again.
+    var deck = false
+    var closeDeck: () -> Void = {}
     let ours: Bool
     let hasOurs: Bool
     let sealed: Bool
@@ -130,6 +135,16 @@ struct JournalToolbar: ViewModifier {
 
     @ToolbarContentBuilder
     private var bookItems: some ToolbarContent {
+        if !opened && deck && !coverOpen {
+            ToolbarItem(placement: .topBarLeading) {
+                Button(action: closeDeck) {
+                    Label("Journal", systemImage: "chevron.left")
+                        .foregroundStyle(ink)
+                }
+                .tint(ink)
+                .accessibilityHint("Back to today's page")
+            }
+        }
         if !opened && coverOpen {
             ToolbarItem(placement: .topBarLeading) {
                 Button(action: closeCover) {
@@ -143,11 +158,11 @@ struct JournalToolbar: ViewModifier {
         if opened {
             ToolbarItem(placement: .topBarLeading) {
                 Button(action: back) {
-                    Label("Covers", systemImage: "chevron.left")
+                    Label("Journal", systemImage: "chevron.left")
                         .foregroundStyle(ink)
                 }
                 .tint(ink)
-                .accessibilityHint("Back to the covers")
+                .accessibilityHint("Back to today's page")
             }
             if hasOurs {
                 ToolbarItem(placement: .principal) {

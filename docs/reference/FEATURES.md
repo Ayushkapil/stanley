@@ -424,6 +424,57 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     back and a flick turns, never past the book's ends, the throw handed
     to the spring within reason, the design system's spring.
 
+- **The Journal opens on today's page** (build 88, November 30, 2026,
+  from the brief of 2026-11-29, "Make the Journal tab open on today's
+  page, not the cover deck"; board L2 on the design canvas). From the top:
+  the date in small tracked capitals and the weekday large in the hand
+  (`LandingHeader`), with the book's name at the right; today's page in
+  the chosen book, a real page (the book's paper, the gutter's shadow, the
+  page number in the corner, the ink dots at the foot of a blank page, a
+  faint prompt in the hand until something's written); a row of book cards
+  (`LandingBooks`), Mine and then one per circle, each its name in the hand
+  over its cover's colours, the chosen one marked by a stroke, not size,
+  with the design system's 7pt dot when a circle's book has a page you
+  haven't seen; and the "while you were away" strip (`LandingStrip`): who
+  wrote in which circle's book, as faces and names ("Ruby and Sam wrote in
+  Third Floor", "Ruby, Sam and others"), a letter to you whose day has
+  come, and whether today's question is open in the circle on screen.
+  With nothing to say, one quiet line: "Nothing new since you last
+  looked." A row's tap goes to that thing (the circle's book at the first
+  new page, the letter, the question). A tap on the page writes today's;
+  swiped sideways it turns with build 87's weight. Choosing a book
+  cross-fades the backdrop to its cover's colour and VoiceOver says
+  "Showing {name}"; the page, each card and each row are their own
+  elements with spoken labels. **What's unread is kept on the phone**
+  (`LandingSeen`, under `stanley.landingSeen`): the pages of each circle's
+  book you've seen there, by person and circle, over the last eight days.
+  A book never looked at has nothing new in it (the first look sees all
+  that's there), so nobody's first launch is a wall of dots. The strip
+  asks again for the circles' recent pages and the question when the tab
+  is come back to or the app comes to the front. **The covers are
+  demoted, not deleted**: the book's name over the page, or a long press
+  on its card, puts the deck over the landing (back is "Journal"), and
+  from there an opened cover and the mood sheet are as they were. Under
+  the hood: `JournalLanding.swift` and `LandingNews.swift` (new; the second the pure part, which the tests read), `BookView.swift` (the landing,
+  the deck as an overlay, `refreshAway`), `JournalChrome.swift` (the
+  deck's back), `JournalCovers.swift`. Tests: `LandingNewsTests`.
+  Screenshots of the Duo's two displays in `docs/journal-landing-build88/`.
+  Two things differ from the design system or the brief: the weekday is
+  in the hand, as the brief says, where the system keeps the hand for
+  what people write; and the ink dots show only on a blank page, as in
+  the book, not under written words. The band under the Duo's rail is
+  build 87's covers' (`TabBarGlass`), carried over unchanged.
+
+- **Journal is the first tab** (build 88, November 29, 2026, from Ayush:
+  "It is both the default tab and the landing screen, so it should be
+  leftmost as well as pre-selected"). The tab bar reads Journal, Today,
+  You, World, Settings; it was Today, Journal, You, World, Settings, with
+  Journal chosen at launch since build 81 (`tab = .held`, unchanged).
+  Only the order of the `TabView`'s children in `HomeView`
+  (`StanleyApp.swift`) moved, and `Tab`'s cases with it; nothing reads a
+  tab's position, so taps, the side dock and the tab-tap-to-top behave as
+  before.
+
 - **Photos kept on the phone between launches** (build 79, November 17,
   2026; the first of Ayush's order for the trip to India on the 23rd:
   the cache, then expired links and faces, then the mosaic and small

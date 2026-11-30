@@ -556,11 +556,18 @@ enum BookBuilder {
     static func shared(_ state: AppState, layout: BookLayout) -> Book {
         let circleId = state.circle?.id
         let questions = Shelf.questions(state.questionDays, in: circleId)
+        // Today's page in this book, still blank (build 88): the landing
+        // opens every book at today, the circle's as well as your own.
+        let today = WidgetSnapshot.day(.now)
+        let blankToday = circleId != nil && state.journalWritable
+            && Shelf.page(on: today, in: circleId, of: state.journalPages) == nil
         var hasher = Hasher()
         hasher.combine(layout)
         hasher.combine(circleId)
         hasher.combine(state.sharedDays)
         hasher.combine(questions)
+        hasher.combine(today)
+        hasher.combine(blankToday)
         let key = hasher.finalize()
         if let lastShared, lastShared.key == key { return lastShared.book }
         var asked: [Date: [QuestionDay]] = [:]
@@ -600,6 +607,9 @@ enum BookBuilder {
             }
         }
         var pages = days.keys.sorted().flatMap { days[$0] ?? [] }
+        if blankToday {
+            pages.append(BookPage(id: "today", date: Calendar.current.startOfDay(for: .now), kind: .today))
+        }
         if pages.isEmpty {
             pages = [BookPage(id: "ours-empty", date: Calendar.current.startOfDay(for: .now), kind: .oursEmpty)]
         }

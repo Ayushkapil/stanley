@@ -230,6 +230,10 @@ struct BookPageView: View {
     var actions = BookActions()
     /// Off for a thumbnail in the page grid: nothing on it is pressed.
     var live = true
+    /// On the Journal's landing (build 88): the book's name, said in the
+    /// running head with the page's number (today's) or its day (any
+    /// other); the inks at the foot's left and the number in its corner.
+    var landing: String? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -237,7 +241,7 @@ struct BookPageView: View {
             // Read in the page's order (build 67): its date, where it's
             // shared, what's on it, its number. Left to the stack, the
             // date came after the words.
-            if let heading = page.heading {
+            if let heading = runningHead {
                 PageHeading(text: heading, layout: layout)
                     .accessibilitySortPriority(3)
             }
@@ -263,6 +267,14 @@ struct BookPageView: View {
         .accessibilityLabel(page.name)
     }
 
+    /// What the head of the page says: its day; on the landing, whose book
+    /// and where in it (the day is over the page already, for today's).
+    private var runningHead: String? {
+        guard let landing else { return page.heading }
+        let place = page.isToday ? "Page \(number)" : page.heading
+        return [landing, place].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// The middle of the foot: the page's number when it's read. Today's
     /// blank page has the three inks there instead, since it's being
     /// written; a month's opening page has nothing, as in a printed book.
@@ -271,6 +283,20 @@ struct BookPageView: View {
         switch page.kind {
         case .chapter, .oursEmpty:
             EmptyView()
+        case _ where landing != nil:
+            // The landing (build 88): the inks at the left on today's
+            // blank page, the number in the corner on every page.
+            ZStack(alignment: .topLeading) {
+                if case .today = page.kind, live {
+                    InkPicker(ink: Binding(get: { Ink.named(inkRaw) }, set: { inkRaw = $0.rawValue }))
+                        .position(x: layout.left + 54, y: layout.numberY)
+                }
+                Text("\(number)")
+                    .font(.footnote.monospacedDigit())
+                    .foregroundStyle(BookPaper.quiet)
+                    .position(x: layout.right - 6, y: layout.numberY)
+                    .accessibilityLabel("Page \(number)")
+            }
         case .today where live:
             InkPicker(ink: Binding(get: { Ink.named(inkRaw) }, set: { inkRaw = $0.rawValue }))
                 .position(x: layout.middle, y: layout.numberY)
@@ -381,6 +407,16 @@ struct BookPageView: View {
         ZStack(alignment: .topLeading) {
             WaitingCaret(color: Ink.named(inkRaw).color, height: layout.pitch - 7, blinks: live)
                 .offset(x: layout.left, y: layout.contentTop + 4)
+            // A faint line in the hand, where the first words will go
+            // (build 88): the page says what it's for until it's written.
+            Text("What happened today?")
+                .font(Font(layout.font))
+                .foregroundStyle(BookPaper.quiet.opacity(0.55))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(width: max(layout.textWidth - 10, 0), height: layout.pitch, alignment: .leading)
+                .offset(x: layout.left + 10, y: layout.contentTop)
+                .accessibilityHidden(true)
             Button(action: actions.write) {
                 Color.clear
                     .frame(width: layout.textWidth, height: layout.textHeight)
@@ -537,8 +573,27 @@ private struct TodayTap: ViewModifier {
             default:
                 content.onTapGesture { actions.write() }
             }
+        } else if live, let mine = ownToday {
+            // Your own page today in a circle's book (build 88): a tap
+            // writes more, as on today's page in your own.
+            content
+                .onTapGesture { actions.editShared(mine) }
+                .accessibilityAction(named: "Write More") { actions.editShared(mine) }
         } else {
             content
+        }
+    }
+
+    /// Today's page of yours on a spread or a page for one person.
+    private var ownToday: SharedPage? {
+        let today = WidgetSnapshot.day(.now)
+        switch page.kind {
+        case .spread(let spread, _):
+            return [spread.left, spread.right].compactMap { $0 }.first { $0.mine && $0.day == today }
+        case .single(let single):
+            return single.mine && single.day == today ? single : nil
+        default:
+            return nil
         }
     }
 }

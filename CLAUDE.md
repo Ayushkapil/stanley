@@ -10,8 +10,8 @@ gestures are *holding* (a private act of keeping, never counted),
 (answered privately, read together; daily since build 85, it was weekly) and, since build 42, a
 monthly *letter to the circle* (unsigned, opened together). Beside the circle, since build 45,
 each person has a private **journal kept as a book** (their own pages, what they've held, letters opened,
-weekly reflections; since build 54 the Journal tab opens to its covers, one journal to a page, yours and then one
-for each circle, each over a photo you kept), which nobody else ever sees
+weekly reflections; since build 88 the Journal tab opens on today's page in the book chosen, with a row of the books,
+yours and then one for each circle, beneath it; the covers of build 54 are a tap away), which nobody else ever sees
 unless they choose to share a page: since build 51 a page can be put in the circle's **shared journal**, read there as
 facing pages, two people's pages from the same day, and since build 52 shared with **one person** in the circle instead.
 Also since build 52 a person may fill one of **five unlabelled dots** for their day, kept for them alone; since
@@ -326,8 +326,18 @@ guarded by tests; treat a change to any of them as a spec change.
   overlapping edges. `PagePhoto` in `models.py`, routes in
   `routes/journal.py`, `test_page_photos.py`.
 - **The Journal tab is the one the app opens to** (build 81, a product
-  decision in the same brief; it had been Today). Today is still one tap
-  away and still the circle's day, reverse-chronological.
+  decision in the same brief; it had been Today), and since build 88 the
+  leftmost one: Journal, Today, You, World, Settings. Today is still one
+  tap away and still the circle's day, reverse-chronological. **Since
+  build 88 it opens on today's page, not the covers** (the brief of
+  2026-11-29, "Make the Journal tab open on today's page"; board L2): the
+  page shown is always today's, in the book chosen from the row beneath
+  it, and under that a "while you were away" strip (who wrote, a letter,
+  the day's question), as faces and names, **never a count**. What's
+  "unread" is kept on the phone alone (`LandingSeen`); the server is
+  never told what anyone has read. The covers, an opened cover and the
+  mood sheet are demoted, not deleted: a tap on the book's name over the
+  page, or a long press on its card (`JournalLanding.swift`).
 - **The mark on your day is yours alone and never counts anything**
   (build 52, a product decision, the same brief, part 4; **reshaped in
   build 65**, the answer-sheet brief of 2026-11-15). Five bubbles, no

@@ -114,26 +114,7 @@ struct JournalCovers: View {
     private var palette: Atmosphere.Palette { Atmosphere.resolve(raw).palette }
 
     private var journals: [CoverJournal] {
-        var all = [mine]
-        if state.sharedAvailable {
-            for circle in state.circles {
-                all.append(CoverJournal(
-                    id: circle.id, circleId: circle.id,
-                    // The circle's name is the title (build 76; it was
-                    // "Ours", which now says whose it is, as your own name
-                    // does on yours).
-                    place: "Ours", title: circle.name,
-                    name: circle.name,
-                    subtitle: circle.journalMuted == true ? "Shared with your circle · muted" : "Shared with your circle",
-                    cover: circle.coverUrl.flatMap { state.api.absoluteURL($0) } ?? state.coverURL(circle.coverPhotoId),
-                    since: circle.firstDay.flatMap(WeekRange.day),
-                    muted: circle.journalMuted,
-                    swatch: swatch(for: circle.id),
-                    canRename: circle.isCreator,
-                    lastDay: circle.lastDay.flatMap(WeekRange.day)
-                ))
-            }
-        }
+        var all = JournalShelf.books(state, coloursRaw: coloursRaw)
         // Last, your days: in no journal, since there are several books and
         // one set of days (build 72).
         if state.moodsAvailable {
@@ -157,27 +138,6 @@ struct JournalCovers: View {
     /// A journal opens its book; your days open the sheet.
     private func go(_ journal: CoverJournal) {
         if journal.days { readingDays = true } else { open(journal) }
-    }
-
-    private var mine: CoverJournal {
-        // The volume begins with the first real thing in the book.
-        let calendar = Calendar.current
-        let pages = Shelf.mine(state.journalPages)
-        var firsts: [Date] = pages.compactMap { WeekRange.day($0.day) }
-        firsts += state.reflections.map { calendar.startOfDay(for: $0.createdAt) }
-        firsts += state.threads.flatMap(\.memories).compactMap { $0.anchoredAt }
-        return CoverJournal(
-            id: "mine", circleId: nil,
-            place: state.profile?.displayName ?? "Yours",
-            title: JournalName.shown(state.journalTitle),
-            name: "Mine", subtitle: "Only you read it",
-            cover: state.journalCoverLink.flatMap { state.api.absoluteURL($0) } ?? state.coverURL(state.journalCover),
-            since: firsts.min(),
-            swatch: swatch(for: "mine"),
-            canRename: true,
-            lastDay: pages.compactMap { WeekRange.day($0.day) }.max(),
-            chosen: state.journalCoverChosen
-        )
     }
 
     // MARK: cover colours (build 76)
@@ -1045,4 +1005,61 @@ enum Turning {
 /// the opened cover are measured, so one can grow from the other.
 enum CoverSpace {
     static let name = "covers"
+}
+
+/// The journals on the table, yours and then one for each circle (build 88:
+/// shared by the covers and the landing's row of books). Your days aren't a
+/// journal and aren't here.
+enum JournalShelf {
+    @MainActor
+    static func books(_ state: AppState, coloursRaw: String) -> [CoverJournal] {
+        let colours = (try? JSONDecoder().decode([String: [String: String]].self, from: Data(coloursRaw.utf8))) ?? [:]
+        let mineColours = colours[state.myId ?? "signed-out"] ?? [:]
+        func swatch(for journal: String) -> CoverField.Swatch? {
+            mineColours[journal].flatMap(CoverField.Swatch.init(rawValue:))
+        }
+        var all = [mine(state, swatch: swatch(for: "mine"))]
+        if state.sharedAvailable {
+            for circle in state.circles {
+                all.append(CoverJournal(
+                    id: circle.id, circleId: circle.id,
+                    // The circle's name is the title (build 76; it was
+                    // "Ours", which now says whose it is, as your own name
+                    // does on yours).
+                    place: "Ours", title: circle.name,
+                    name: circle.name,
+                    subtitle: circle.journalMuted == true ? "Shared with your circle · muted" : "Shared with your circle",
+                    cover: circle.coverUrl.flatMap { state.api.absoluteURL($0) } ?? state.coverURL(circle.coverPhotoId),
+                    since: circle.firstDay.flatMap(WeekRange.day),
+                    muted: circle.journalMuted,
+                    swatch: swatch(for: circle.id),
+                    canRename: circle.isCreator,
+                    lastDay: circle.lastDay.flatMap(WeekRange.day)
+                ))
+            }
+        }
+        return all
+    }
+
+    @MainActor
+    private static func mine(_ state: AppState, swatch: CoverField.Swatch?) -> CoverJournal {
+        // The volume begins with the first real thing in the book.
+        let calendar = Calendar.current
+        let pages = Shelf.mine(state.journalPages)
+        var firsts: [Date] = pages.compactMap { WeekRange.day($0.day) }
+        firsts += state.reflections.map { calendar.startOfDay(for: $0.createdAt) }
+        firsts += state.threads.flatMap(\.memories).compactMap { $0.anchoredAt }
+        return CoverJournal(
+            id: "mine", circleId: nil,
+            place: state.profile?.displayName ?? "Yours",
+            title: JournalName.shown(state.journalTitle),
+            name: "Mine", subtitle: "Only you read it",
+            cover: state.journalCoverLink.flatMap { state.api.absoluteURL($0) } ?? state.coverURL(state.journalCover),
+            since: firsts.min(),
+            swatch: swatch,
+            canRename: true,
+            lastDay: pages.compactMap { WeekRange.day($0.day) }.max(),
+            chosen: state.journalCoverChosen
+        )
+    }
 }

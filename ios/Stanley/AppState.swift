@@ -99,6 +99,10 @@ final class AppState {
     /// The server keeps a shared journal. False against one from before
     /// build 51: there's "Mine" and nothing else.
     var sharedAvailable = false
+    /// The last week of every circle's shared journal, by circle id (build
+    /// 88): what the Journal's landing says has been written since you
+    /// last looked. Only who wrote, never how many.
+    var recentShared: [String: [SharedDay]] = [:]
     var news: [NewsArticle] = []
     /// Headlines from the town the phone is in, and that town's name. Empty
     /// without location permission.
@@ -490,6 +494,10 @@ final class AppState {
         journalDay = nil
         sharedDays = []
         sharedAvailable = false
+        // The landing's "while you were away" (build 88): another person
+        // signing in here mustn't be told of the last one's pages.
+        recentShared = [:]
+        loadedAt["recentShared"] = nil
         news = []
         nearby = []
         nearbyTown = nil
@@ -1849,6 +1857,34 @@ final class AppState {
         } catch {
             missed(error)
         }
+    }
+
+    /// Each circle's shared journal over the last week (build 88), for the
+    /// landing's dots and its "while you were away". The circle is in the
+    /// path, so this reads circles other than the one on screen.
+    func loadRecentShared(unlessWithin fresh: TimeInterval? = nil) async {
+        // Before the circles are in there's nothing to ask, and an empty
+        // answer mustn't count as asked: on a cold launch the strip would
+        // stay empty for the next twenty seconds of looks.
+        guard !circles.isEmpty else { return }
+        await once("recentShared", unlessWithin: fresh) { await self.fetchRecentShared() }
+    }
+
+    private func fetchRecentShared() async {
+        let since = WidgetSnapshot.day(Calendar.current.date(byAdding: .day, value: -8, to: .now) ?? .now)
+        var gathered: [String: [SharedDay]] = [:]
+        for circle in circles {
+            do {
+                let stretch: SharedStretch = try await api.send(
+                    "GET", "/circles/\(circle.id)/journal", query: ["after": since]
+                )
+                gathered[circle.id] = stretch.days
+            } catch {
+                // A circle that couldn't be read just says nothing new.
+                gathered[circle.id] = recentShared[circle.id]
+            }
+        }
+        recentShared = gathered
     }
 
     /// Put a page in the shared journal of the circle on screen, or take
