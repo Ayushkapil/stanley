@@ -384,7 +384,22 @@ enum Paginator {
             guard glyphs.length > 0 else { break }
             let range = manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
             let used = manager.usedRect(for: container).height
-            pieces.append(Piece(text: trimmed(text.attributedSubstring(from: range), leading: !pieces.isEmpty), height: ceil(used)))
+            // A photo too tall for what's left of the page would go over
+            // whole and leave a gap; it's made smaller to fit, if it can
+            // be (build 91), and the page laid again.
+            let next = NSMaxRange(range)
+            if next < storage.length, (storage.string as NSString).character(at: next) == 0xFFFC,
+               let print = storage.attribute(.attachment, at: next, effectiveRange: nil) as? PagePrint,
+               let smaller = print.fitting(tall - used) {
+                let one = NSRange(location: next, length: 1)
+                storage.beginEditing()
+                storage.addAttribute(.attachment, value: smaller, range: one)
+                storage.addAttribute(.paragraphStyle, value: PageMarks.lineStyle(smaller.line.height), range: one)
+                storage.endEditing()
+                manager.removeTextContainer(at: manager.textContainers.count - 1)
+                continue
+            }
+            pieces.append(Piece(text: trimmed(storage.attributedSubstring(from: range), leading: !pieces.isEmpty), height: ceil(used)))
             laid = NSMaxRange(glyphs)
         }
         return pieces.filter { $0.text.length > 0 }
@@ -469,25 +484,31 @@ enum BookType {
     }
 
     /// A day's page: the day, each stretch in the ink it was written in
-    /// (build 50; a page was one ink before). Its date is at the head of
+    /// (build 50; a page was one ink before), with its marks and its
+    /// photos where they were put (build 91). Its date is at the head of
     /// the page, small, not in the writing (build 46).
-    static func written(_ page: DayPage, layout: BookLayout) -> NSAttributedString {
-        let text = NSMutableAttributedString()
-        for run in page.stretches {
-            text.append(NSAttributedString(string: run.text, attributes: writing(layout, ink: Ink.named(run.ink).ui)))
-        }
-        return text
+    static func written(_ page: DayPage, layout: BookLayout, url: (PagePhoto) -> URL?) -> NSAttributedString {
+        PageText.build(
+            page.laid, photos: placed(page.photos), fontSize: layout.fontSize, pitch: layout.pitch,
+            width: layout.textWidth, most: layout.textHeight, url: url, includeUnplaced: false, seed: page.day
+        )
     }
 
     /// Someone's page in the shared journal, each stretch in the ink they
     /// wrote it in: you see their blue, they see your red.
-    static func shared(_ page: SharedPage, layout: BookLayout) -> NSAttributedString {
-        let text = NSMutableAttributedString()
-        for run in page.stretches {
-            text.append(NSAttributedString(string: run.text, attributes: writing(layout, ink: Ink.named(run.ink).ui)))
-        }
-        return text
+    static func shared(
+        _ page: SharedPage, layout: BookLayout, width: CGFloat, most: CGFloat, url: (PagePhoto) -> URL?
+    ) -> NSAttributedString {
+        PageText.build(
+            page.laid, photos: placed(page.photos), fontSize: layout.fontSize, pitch: layout.pitch,
+            width: width, most: most, url: url, includeUnplaced: false, seed: page.day
+        )
     }
+
+    /// The photos that sit in a page's words. One from before build 91
+    /// has no place there and is drawn over the words, in the band.
+    static func placed(_ photos: [PagePhoto]?) -> [PagePhoto] { (photos ?? []).filter { $0.at != nil } }
+    static func loose(_ photos: [PagePhoto]?) -> [PagePhoto] { (photos ?? []).filter { $0.at == nil } }
 
     /// A week's reflection: the words. Its week is at the head of the page.
     static func reflection(_ reflection: Reflection, layout: BookLayout) -> NSAttributedString {
@@ -668,13 +689,16 @@ enum BookBuilder {
         // the circle's book, not this one.
         for page in Shelf.mine(state.journalPages) {
             guard let date = WeekRange.day(page.day) else { continue }
-            // Its photos (build 87) sit at the head of its first page, and
-            // the words begin below them.
-            let band = (page.photos ?? []).isEmpty ? 0 : PagePlacement.band(
+            // Photos from before build 91 sit at the head of its first page,
+            // and the words begin below them; since 91 a photo sits in the
+            // words where it was put.
+            let band = BookType.loose(page.photos).isEmpty ? 0 : PagePlacement.band(
                 width: layout.textWidth, area: layout.textHeight, pitch: layout.pitch
             )
+            let api = state.api
             let pieces = Paginator.split(
-                BookType.written(page, layout: layout), width: layout.textWidth, height: layout.textHeight,
+                BookType.written(page, layout: layout, url: { api.absoluteURL($0.url) }),
+                width: layout.textWidth, height: layout.textHeight,
                 first: band > 0 ? layout.textHeight - band : nil
             )
             let pages = pieces.enumerated().map { part, piece in

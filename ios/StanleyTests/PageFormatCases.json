@@ -1,0 +1,351 @@
+{
+ "about": "Build 91: pages as the phone writes them (`written`), as the phone sends them once canonical (`pieces`), and as the server keeps them: `body`, each mark as [kind, start, end, the characters it covers] and each photo as [offset, the characters just before it], offsets counted in Unicode scalars (the server's code points). Read by StanleyTests/PageFormatTests.swift and server/tests/test_page_format.py, so the two sides are held to the same pages.",
+ "cases": [
+  {
+   "name": "an emoji (a scalar and its variation selector)",
+   "written": [
+    {
+     "ink": "black",
+     "text": "Rain \ud83c\udf27\ufe0f",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": " all day",
+     "b": true
+    },
+    {
+     "ink": "blue",
+     "text": "\nAgain \ud83c\udf27\ufe0f"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "blue",
+     "text": "\nsoaked"
+    }
+   ],
+   "marks": [
+    [
+     "hl",
+     0,
+     7,
+     "Rain \ud83c\udf27\ufe0f"
+    ],
+    [
+     "b",
+     7,
+     15,
+     " all day"
+    ]
+   ],
+   "photos": {
+    "P1": [
+     24,
+     "Again \ud83c\udf27\ufe0f"
+    ]
+   },
+   "pieces": [
+    {
+     "ink": "black",
+     "text": "Rain \ud83c\udf27\ufe0f",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": " all day",
+     "b": true
+    },
+    {
+     "ink": "blue",
+     "text": "\nAgain \ud83c\udf27\ufe0f"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "blue",
+     "text": "\nsoaked"
+    }
+   ],
+   "body": "Rain \ud83c\udf27\ufe0f all day\nAgain \ud83c\udf27\ufe0f\nsoaked"
+  },
+  {
+   "name": "a combining accent, written decomposed",
+   "written": [
+    {
+     "ink": "black",
+     "text": "Cafe\u0301",
+     "h": true
+    },
+    {
+     "ink": "black",
+     "text": "\nNoe\u0301l"
+    },
+    {
+     "ink": "black",
+     "text": " by the window",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "black",
+     "text": "q\u0307",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": " and re\u0301sume\u0301"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\nok"
+    }
+   ],
+   "marks": [
+    [
+     "h",
+     0,
+     4,
+     "Caf\u00e9"
+    ],
+    [
+     "b",
+     9,
+     23,
+     " by the window"
+    ],
+    [
+     "hl",
+     24,
+     26,
+     "q\u0307"
+    ]
+   ],
+   "photos": {
+    "P1": [
+     37,
+     " and r\u00e9sum\u00e9"
+    ]
+   },
+   "pieces": [
+    {
+     "ink": "black",
+     "text": "Caf\u00e9",
+     "h": true
+    },
+    {
+     "ink": "black",
+     "text": "\nNo\u00e9l"
+    },
+    {
+     "ink": "black",
+     "text": " by the window",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "black",
+     "text": "q\u0307",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": " and r\u00e9sum\u00e9"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\nok"
+    }
+   ],
+   "body": "Caf\u00e9\nNo\u00e9l by the window\nq\u0307 and r\u00e9sum\u00e9\nok"
+  },
+  {
+   "name": "a family: five scalars joined",
+   "written": [
+    {
+     "ink": "black",
+     "text": "Dinner with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": " at home",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": "\nPhoto of \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "black",
+     "text": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 again \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "h": true
+    },
+    {
+     "photo": "P2"
+    }
+   ],
+   "marks": [
+    [
+     "b",
+     0,
+     17,
+     "Dinner with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ],
+    [
+     "hl",
+     17,
+     25,
+     " at home"
+    ],
+    [
+     "h",
+     41,
+     58,
+     "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 again \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ]
+   ],
+   "photos": {
+    "P1": [
+     40,
+     "Photo of \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ],
+    "P2": [
+     58,
+     " again \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ]
+   },
+   "pieces": [
+    {
+     "ink": "black",
+     "text": "Dinner with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": " at home",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": "\nPhoto of \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "black",
+     "text": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 again \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "h": true
+    },
+    {
+     "photo": "P2"
+    }
+   ],
+   "body": "Dinner with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 at home\nPhoto of \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\n\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67 again \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+  },
+  {
+   "name": "all three, each mark starting where the last ended",
+   "written": [
+    {
+     "ink": "black",
+     "text": "\ud83c\udf27\ufe0f",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": "e\u0301",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "b": true
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\nend"
+    }
+   ],
+   "marks": [
+    [
+     "b",
+     0,
+     2,
+     "\ud83c\udf27\ufe0f"
+    ],
+    [
+     "hl",
+     2,
+     3,
+     "\u00e9"
+    ],
+    [
+     "b",
+     3,
+     8,
+     "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ]
+   ],
+   "photos": {
+    "P1": [
+     8,
+     "\ud83c\udf27\ufe0f\u00e9\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ]
+   },
+   "pieces": [
+    {
+     "ink": "black",
+     "text": "\ud83c\udf27\ufe0f",
+     "b": true
+    },
+    {
+     "ink": "black",
+     "text": "\u00e9",
+     "hl": true
+    },
+    {
+     "ink": "black",
+     "text": "\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "b": true
+    },
+    {
+     "photo": "P1"
+    },
+    {
+     "ink": "black",
+     "text": "\nend"
+    }
+   ],
+   "body": "\ud83c\udf27\ufe0f\u00e9\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\nend"
+  }
+ ]
+}

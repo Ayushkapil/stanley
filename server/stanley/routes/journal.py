@@ -12,7 +12,7 @@ import json
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from sqlalchemy import and_, delete, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -60,12 +60,34 @@ class InkRun(BaseModel):
     text: str = Field(max_length=journal.PAGE_MAX)
 
 
+class PagePiece(BaseModel):
+    """Build 91: one piece of a page as the phone sends it. Either a stretch
+    of words in one ink (with the marks on it) or a marker for one of the
+    page's photos, standing where it sits in the words."""
+
+    ink: str | None = Field(default=None, max_length=8)
+    text: str | None = Field(default=None, max_length=journal.PAGE_MAX)
+    b: bool | None = None
+    hl: bool | None = None
+    h: bool | None = None
+    photo: str | None = Field(default=None, max_length=64)
+
+    @model_validator(mode="after")
+    def _one_or_the_other(self):
+        if self.photo is None and (self.ink is None or self.text is None):
+            raise ValueError("a piece is words in an ink, or a photo")
+        return self
+
+
 class TodaysPageBody(BaseModel):
-    body: str = Field(min_length=1, max_length=journal.PAGE_MAX)
+    body: str | None = Field(default=None, min_length=1, max_length=journal.PAGE_MAX)
     ink: str = Field(default="black", max_length=8)
     # The page ink by ink, when it's in more than one. When it's sent, it
     # is the page: `body` and `ink` are for a server that doesn't know it.
     runs: list[InkRun] | None = Field(default=None, max_length=journal.RUNS_MAX)
+    # Build 91: the page piece by piece, with its marks and photos. When
+    # it's sent it is the page (over `runs`, `body` and `ink`).
+    pieces: list[PagePiece] | None = Field(default=None, max_length=journal.RUNS_MAX)
     # Where the page lands (build 51): true puts it in the shared journal of
     # the circle on screen, false keeps it (or takes it back to being) the
     # writer's alone. Left out, a page already written stays where it is and
@@ -77,11 +99,18 @@ class TodaysPageBody(BaseModel):
     # The phone's zone, so the day is the writer's own.
     tz: str | None = Field(default=None, max_length=64)
 
+    @model_validator(mode="after")
+    def _has_words(self):
+        if self.pieces is None and self.body is None:
+            raise ValueError("body is required without pieces")
+        return self
+
 
 class PagePatch(BaseModel):
     body: str | None = Field(default=None, min_length=1, max_length=journal.PAGE_MAX)
     ink: str | None = Field(default=None, max_length=8)
     runs: list[InkRun] | None = Field(default=None, max_length=journal.RUNS_MAX)
+    pieces: list[PagePiece] | None = Field(default=None, max_length=journal.RUNS_MAX)
 
 
 class ShareBody(BaseModel):
@@ -399,6 +428,9 @@ BOOK_PAGE = 100
 BOOK_PAGE_MAX = 200
 
 
+MARK_KINDS = ("h", "b", "hl")
+
+
 def page_runs(row: JournalPage) -> list[dict] | None:
     """A page that's in more than one ink, as its stretches: each ink and
     the words in it, in order, adding up to `body`. None for a page that's
@@ -418,6 +450,54 @@ def page_runs(row: JournalPage) -> list[dict] | None:
     return runs
 
 
+def _page_marks(row: JournalPage) -> list[tuple[str, int, int]]:
+    """A page's stored marks, or none when they're absent or don't parse."""
+    if not row.marks:
+        return []
+    try:
+        out = []
+        for kind, start, end in json.loads(row.marks):
+            if kind in MARK_KINDS and isinstance(start, int) and isinstance(end, int) and 0 <= start < end <= len(row.body):
+                out.append((kind, start, end))
+        return out
+    except (ValueError, TypeError):
+        return []
+
+
+def page_pieces(db: Session, row: JournalPage) -> list[dict]:
+    """A page as pieces (build 91): its words split wherever the ink, a
+    mark or a photo changes, each photo a marker where it sits (the
+    unplaced ones first). The text pieces join to `body` exactly."""
+    n = len(row.body)
+    runs = page_runs(row) or [{"ink": row.ink, "text": row.body}]
+    ink_at, at = [], 0
+    for run in runs:
+        ink_at.append((at, run["ink"]))
+        at += len(run["text"])
+    marks = _page_marks(row)
+    photos = db.scalars(select(PagePhoto).where(PagePhoto.page_id == row.id).order_by(PagePhoto.place)).all()
+    where = {p.id: (None if p.at is None else min(max(p.at, 0), n)) for p in photos}
+    cuts = {0, n} | {a for a, _ in ink_at}
+    for _, a, b in marks:
+        cuts |= {a, b}
+    cuts |= {w for w in where.values() if w is not None}
+    cuts = sorted(c for c in cuts if 0 <= c <= n)
+    out: list[dict] = [{"photo": p.id} for p in photos if where[p.id] is None]
+    for i, p0 in enumerate(cuts):
+        out += [{"photo": p.id} for p in photos if where[p.id] == p0 and p0 < n]
+        if p0 >= n:
+            break
+        p1 = cuts[i + 1]
+        ink = [k for a, k in ink_at if a <= p0][-1]
+        piece = {"ink": ink, "text": row.body[p0:p1]}
+        for kind, key in (("b", "b"), ("hl", "hl"), ("h", "h")):
+            if any(k == kind and a <= p0 < b for k, a, b in marks):
+                piece[key] = True
+        out.append(piece)
+    out += [{"photo": p.id} for p in photos if where[p.id] == n]
+    return out
+
+
 def page_photos(db: Session, row: JournalPage, settings, now: datetime | None) -> list[dict]:
     """The photos its writer put on a page (build 87), in their places,
     each behind a signed link. Only ever in a payload about the page, to
@@ -431,6 +511,7 @@ def page_photos(db: Session, row: JournalPage, settings, now: datetime | None) -
             "width": p.width,
             "height": p.height,
             "turn": p.turn / 10,
+            "at": p.at,
         }
         for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == row.id).order_by(PagePhoto.place)).all()
     ]
@@ -456,6 +537,7 @@ def _page_payload(db: Session, row: JournalPage, settings=None, now: datetime | 
         "body": row.body,
         "ink": row.ink,
         "runs": page_runs(row),
+        "pieces": page_pieces(db, row),
         "shared": bool(row.shared),
         "circle_id": row.circle_id if row.shared else None,
         "circle_name": circle_name(db, row.circle_id) if row.shared else None,
@@ -532,6 +614,114 @@ def _inked(runs: list[InkRun]) -> tuple[str, str, str | None]:
     return body, parts[0][0], inks
 
 
+def _canonical_marks(ranges: list[tuple[str, int, int]], body: str) -> str | None:
+    """Marks in their one form: clamped to the words, a heading taken out
+    to whole lines, empty ranges gone, same-kind ranges that overlap or
+    touch made one, sorted by start then kind. JSON, or None for none."""
+    n = len(body)
+    by_kind: dict[str, list[list[int]]] = {}
+    for kind, start, end in ranges:
+        start, end = min(max(start, 0), n), min(max(end, 0), n)
+        if end <= start:
+            continue
+        if kind == "h":
+            start = body.rfind("\n", 0, start) + 1
+            nl = body.find("\n", end - 1)
+            end = n if nl == -1 else nl
+            if end <= start:
+                continue
+        by_kind.setdefault(kind, []).append([start, end])
+    out: list[list] = []
+    for kind, spans in by_kind.items():
+        spans.sort()
+        merged = [spans[0]]
+        for a, b in spans[1:]:
+            if a <= merged[-1][1]:
+                merged[-1][1] = max(merged[-1][1], b)
+            else:
+                merged.append([a, b])
+        out += [[kind, a, b] for a, b in merged]
+    out.sort(key=lambda m: (m[1], m[0]))
+    return json.dumps(out) if out else None
+
+
+def _pieced(pieces: list[PagePiece]):
+    """A page sent as pieces (build 91): its words, the ink it begins in,
+    its inks, its marks (canonical JSON or None) and where each photo marker
+    stood (id -> code point offset in the words). Each text piece is cleaned
+    as `_inked` cleans a run; the page's ends are trimmed the same way and
+    every offset shifts with them."""
+    # Neighbouring words alike are one stretch before they're cleaned, as
+    # the phone joins them (`PagePiece.canonical`), so NFC composes across
+    # a cut that marks nothing, the same on both sides.
+    runs: list[list] = []  # photo id, or [ink, b, hl, h, text]
+    for piece in pieces:
+        if piece.photo is not None:
+            runs.append(piece.photo)
+            continue
+        key = [_ink(piece.ink), bool(piece.b), bool(piece.hl), bool(piece.h)]
+        if runs and isinstance(runs[-1], list) and runs[-1][:4] == key:
+            runs[-1][4] += piece.text
+        else:
+            runs.append(key + [piece.text])
+    text_parts: list[tuple[str, str, int, bool, bool, bool]] = []  # ink, words, start, b, hl, h
+    markers: list[tuple[str, int]] = []
+    full, at = [], 0
+    for run in runs:
+        if isinstance(run, str):
+            markers.append((run, at))
+            continue
+        ink, b, hl, h, raw = run
+        words = clean(raw, multiline=True, trim=False)
+        if not words:
+            continue
+        text_parts.append((ink, words, at, b, hl, h))
+        full.append(words)
+        at += len(words)
+    joined = "".join(full)
+    lead = len(joined) - len(joined.lstrip())
+    body = joined.strip()
+    if not body:
+        raise HTTPException(400, {"code": "empty_page"})
+    if len(body) > journal.PAGE_MAX:
+        raise HTTPException(422, "page too long")
+    n = len(body)
+
+    def shift(x: int) -> int:
+        return min(max(x - lead, 0), n)
+
+    ink_runs: list[list] = []
+    ranges: list[tuple[str, int, int]] = []
+    for ink, words, start, b, hl, h in text_parts:
+        a, z = shift(start), shift(start + len(words))
+        if z <= a:
+            continue
+        if ink_runs and ink_runs[-1][0] == ink:
+            ink_runs[-1][1] += z - a
+        else:
+            ink_runs.append([ink, z - a])
+        for flag, kind in ((b, "b"), (hl, "hl"), (h, "h")):
+            if flag:
+                ranges.append((kind, a, z))
+    inks = json.dumps(ink_runs) if len(ink_runs) > 1 else None
+    offsets: dict[str, int] = {}
+    for pid, off in markers:
+        offsets.setdefault(pid, shift(off))
+    return body, ink_runs[0][0], inks, _canonical_marks(ranges, body), offsets
+
+
+def _place_photos(db: Session, row: JournalPage, offsets: dict[str, int]) -> None:
+    """Where the page's photos now sit: those the pieces name at their
+    offsets, the rest unplaced. Ids that aren't this page's are ignored."""
+    for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == row.id)).all():
+        p.at = offsets.get(p.id)
+
+
+def _unplace_photos(db: Session, row: JournalPage) -> None:
+    for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == row.id)).all():
+        p.at = None
+
+
 def _own_page(db: Session, user: User, page_id: str) -> JournalPage:
     row = db.get(JournalPage, page_id)
     if row is None or row.owner_id != user.id:
@@ -594,7 +784,10 @@ def write_today(
     somewhere it wasn't tells the people who read it there, if they asked
     (§10 N7, build 57); a rewrite in place tells nobody."""
     tz = _zone(user, body.tz)
-    if body.runs:
+    marks = offsets = None
+    if body.pieces is not None:
+        words, ink, inks, marks, offsets = _pieced(body.pieces)
+    elif body.runs:
         words, ink, inks = _inked(body.runs)
     else:
         words, ink, inks = _words(body.body), _ink(body.ink), None
@@ -628,7 +821,7 @@ def write_today(
         sharing.drop_hearts(db, was.id)
     if was is None:
         row = JournalPage(
-            id=new_id(), owner_id=user.id, day=day, body=words, ink=ink, inks=inks, shared=shared,
+            id=new_id(), owner_id=user.id, day=day, body=words, ink=ink, inks=inks, marks=marks, shared=shared,
             circle_id=circle_id, recipient_id=recipient_id, slot=slot, created_at=now, updated_at=now,
         )
         db.add(row)
@@ -639,7 +832,15 @@ def write_today(
             raise HTTPException(409, {"code": "page_there"})
     else:
         row = was
+        same = row.body == words
         row.body, row.ink, row.inks = words, ink, inks
+        if offsets is not None:
+            row.marks = marks
+            _place_photos(db, row, offsets)
+        elif not same:
+            # Old clients don't know marks: new words leave them nowhere to stand.
+            row.marks = None
+            _unplace_photos(db, row)
         row.shared, row.circle_id, row.recipient_id = shared, circle_id, recipient_id
         row.updated_at = now
     if landed:
@@ -662,15 +863,23 @@ def edit_page(
     the page is all one ink again: new words have nowhere to keep the old
     stretches, and a change of ink is the whole page's."""
     row = _own_page(db, user, page_id)
-    if body.runs:
-        row.body, row.ink, row.inks = _inked(body.runs)
+    was_body = row.body
+    if body.pieces is not None:
+        row.body, row.ink, row.inks, row.marks, offsets = _pieced(body.pieces)
+        _place_photos(db, row, offsets)
     else:
-        if body.body is not None:
-            row.body = _words(body.body)
-            row.inks = None
-        if body.ink is not None:
-            row.ink = _ink(body.ink)
-            row.inks = None
+        if body.runs:
+            row.body, row.ink, row.inks = _inked(body.runs)
+        else:
+            if body.body is not None:
+                row.body = _words(body.body)
+                row.inks = None
+            if body.ink is not None:
+                row.ink = _ink(body.ink)
+                row.inks = None
+        if row.body != was_body:
+            row.marks = None
+            _unplace_photos(db, row)
     if row.shared:
         # A page in a circle's book (or shared with one person in it) is
         # still read once it's rewritten.
@@ -738,6 +947,10 @@ def add_page_photo(
         id=photo_id, page_id=row.id, owner_id=user.id, place=free[0],
         turn=_TURNS[int(photo_id[:8], 16) % len(_TURNS)],
         blob_key=key, width=width, height=height, created_at=now,
+        # Put on from the page's menu, with no cursor to say where (build
+        # 91): after the last word, where the next thing on paper would go.
+        # The editor sends its own place for it once it's on.
+        at=len(row.body),
     )
     db.add(photo)
     try:
@@ -817,10 +1030,12 @@ def _shared_payload(
         "body": row.body,
         "ink": row.ink,
         "runs": page_runs(row),
+        "pieces": page_pieces(db, row),
         "writer": user_brief(db, row.owner_id, settings, now),
         # Build 52: the one person it's shared with, or None for a page in
         # the circle's book.
         "to": user_brief(db, row.recipient_id, settings, now) if row.recipient_id else None,
+        "pieces": page_pieces(db, row),
         "photos": page_photos(db, row, settings, now),
         "mine": mine,
         "hearted": (not mine) and db.get(PageHeart, (row.id, viewer.id)) is not None,

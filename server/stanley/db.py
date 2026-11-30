@@ -128,7 +128,12 @@ _LATER_COLUMNS = {
         # Build 87: the book a page is that day's page of ('' your own);
         # filled in from circle_id by `_rebuild_journal_pages`.
         "slot": "VARCHAR(32) NOT NULL DEFAULT ''",
+        # Build 91: marks on the words (heading, bold, highlight); null for
+        # every page there is.
+        "marks": "TEXT",
     },
+    # Build 91: where in a page's words a photo sits; null (the top) for every one there is.
+    "page_photos": {"at": "INTEGER"},
     # Build 35: one circle's countdown, null everywhere else.
     "circles": {"countdown": "JSON"},
     # Build 52: the mark its owner left on their day; null everywhere else.

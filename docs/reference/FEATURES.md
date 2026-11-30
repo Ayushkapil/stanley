@@ -424,6 +424,74 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     back and a flick turns, never past the book's ends, the throw handed
     to the spring within reason, the design system's spring.
 
+- **The page editor: paste, photos where you put them, three marks**
+  (build 91, November 30, 2026, from Ayush's brief "Three changes to the
+  page editor"). **Storage, chosen before any UI:** a page's `body` stays
+  its plain text, word for word, so search, the export and the printed
+  book read it as they always did. The marks sit beside it as ranges,
+  `journal_pages.marks`, nullable JSON `[[kind, start, end], …]`: kind
+  `"h"` (the heading), `"b"` (bold) or `"hl"` (the highlight); offsets in
+  Unicode code points (Python's `str` indices, `unicodeScalars` on the
+  phone), half-open. Stored canonical: sorted, touching ranges of a kind
+  merged, a heading widened to whole lines, empty ranges dropped, trimming
+  the page's ends shifts every offset, and null when there are none.
+  Where each photo sits is `page_photos.at`, a nullable code-point offset
+  into the body; null is a photo from before 91, drawn in the old band at
+  the top. **Migration is nothing at all:** both columns are new and
+  nullable, so every existing page reads exactly as it did (its `body`,
+  `runs`, `ink` and photos untouched; `ensure_schema` adds the columns).
+  On the wire the phone sends `pieces` on `PUT /me/journal/today` and
+  `PATCH /me/journal/pages/{id}`: a list of `{ink, text, b?, hl?, h?}`
+  word pieces and `{photo: id}` markers where a photo stands (a new photo
+  goes up as before and is placed by the PATCH that follows). Pieces win
+  over `body`, `runs` and `ink`; a build before 91 sends those and, when
+  its words stand, leaves the marks and placements alone (a rewrite by an
+  old build that changes the words clears the marks, since their offsets
+  would point at other words). Out, every page carries `pieces` beside
+  `body`, `runs` and `ink`, which older builds keep reading. A photo put
+  on from the menu (`POST …/photos`) lands after the last word (`at =
+  len(body)`). The export has `marks` and `photo_at` beside the page and a
+  `journal_note` saying the offsets are code points. The word filter
+  reads `body`, as before. **Pasting** (`RuledTextView` in
+  `BookWriting.swift`) had never been wired: the text view didn't answer
+  `paste(_:)` or `canPerformAction`, so Paste either wasn't offered or did
+  nothing. Now text pastes as plain words in the page's hand and the ink
+  in use (no foreign fonts or colours), and an image pastes as a photo at
+  the caret; a third is refused with "This page has its two photos / A
+  page holds two photos. Take one off to put another on." (the server's
+  409 `page_full` still stands behind it). **Photos sit where they're
+  put** (`PageMarks.swift`, `PagePrint`): each is an attachment on a line
+  of its own at the caret, text continuing beneath, with the slight lean,
+  `radius-sm` and `shadow-photo`; which side of the page it leans to comes
+  from the page's day and the photo's order, so two pages differ and the
+  editor and the reader agree. Line breaks added only to keep a photo on
+  its own line are marked (`.pageSeam`) and never saved as words; a photo
+  that would leave its words glued to the next line gets a break in the
+  body ("place.\nHome", not "place.Home"). Delete beside a photo takes it
+  off, as the menu's Remove does. In the reader, `Paginator.split` shrinks
+  a photo that won't fit the room left on a page (down to four rows)
+  rather than pushing it whole to the next and leaving a gap. **Three
+  marks** (`MarkBar`): a small bar over the keyboard, there only while
+  writing: Heading (the line set larger and heavier in the hand), Bold
+  (the hand pressed harder) and Highlight (a soft wash behind the words).
+  Each toggles on the selection, or on what's typed next; Heading takes
+  the whole line. No lists, quotes, code, blocks or colour pickers, and
+  no haptics (kept for the social gestures). Old pages, with no marks and
+  photos unplaced, look as they did. **The phone and the server count
+  differently** (the editor's attributed string counts UTF-16; the server
+  counts code points), which is why the phone sends pieces and never
+  offsets. Both sides also write a piece the same way: neighbouring pieces
+  that are alike (the same ink and marks, no photo between) are joined
+  first, then composed to NFC, on the phone in `PagePiece.canonical` and
+  on the server in `_pieced` (`routes/journal.py`). Composing piece by
+  piece before joining could split an accent from its letter differently
+  on the two sides. One fixture, `ios/StanleyTests/PageFormatCases.json`
+  (an emoji with its variation selector, a combining accent written
+  decomposed, a family of joined scalars, marks and photos abutting each),
+  is read by both the server's `tests/test_page_format.py` and the phone's
+  `PageFormatTests`, so the two are held to the same characters. Server
+  tests in `tests/test_page_marks.py` and `tests/test_page_format.py`.
+
 - **A book's month as a calendar** (build 90, November 30, 2026, from
   Ayush's brief "Merge the mood sheet and a month calendar into one
   screen"). One screen, `MonthCalendarScreen` (`MonthCalendar.swift`),
