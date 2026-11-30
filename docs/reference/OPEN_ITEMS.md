@@ -135,6 +135,23 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+  **The volume copies were deleted on November 30, 2026**, after Ayush
+  confirmed photos load on a real phone (Today and a journal page).
+  `reconcile --confirm` found nothing in R2 that the database doesn't name
+  (102 objects, 102 named keys). `verify` checked 88 files: 21 were "missing
+  in R2" and none had a size or checksum mismatch, with "named keys missing
+  in R2: 0". The 21 are seven entries' `orig`/`deriv`/`thumb` that no row
+  names any more, whose R2 copies an earlier reconcile deleted. `delete-local
+  --confirm`
+  checked each file again and deleted 67 (58.6 MB). It kept those 21
+  (23.8 MB): photos their posters deleted (or that were purged). On
+  Ayush's word they were deleted the same day by a one-off script on the
+  machine. Before deleting, it worked out the strays again from the
+  database, stopped unless they were exactly those seven folders and 21
+  files, and did a dry run. It then removed the emptied folders. **The
+  volume now holds no photos** (`plan`: 0 files), and R2 has all 102
+  named keys. Fly's volume snapshots hold the old copies until about
+  December 5.
 - **Build 90** (0.2.0): a book's month as a calendar, no day with
   something in it inert (a past photo day with no page opens its entry,
   `GET /photos/{id}`), FEATURES.md. Server to Fly as v47, then v48 with
