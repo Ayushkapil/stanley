@@ -82,6 +82,7 @@ struct MonthCalendarScreen: View {
                             cells: cells(for: date),
                             days: days(for: date),
                             inCircle: inCircle,
+                            pages: choice.pages,
                             opens: opens,
                             tap: tap
                         )
@@ -267,6 +268,8 @@ struct MonthGridView: View {
     let cells: [MonthGrid.Cell]
     let days: [MonthDay]
     let inCircle: Bool
+    /// The days that have a page in this book.
+    let pages: Set<String>
     let opens: (MonthGrid.Cell) -> Bool
     let tap: (MonthGrid.Cell) -> Void
 
@@ -286,7 +289,7 @@ struct MonthGridView: View {
                             if let cell = weeks[week][slot] {
                                 MonthCellView(
                                     cell: cell, day: byDay[cell.row.day], inCircle: inCircle,
-                                    opens: opens(cell), hasPage: choice.pages.contains(cell.row.day),
+                                    opens: opens(cell), hasPage: pages.contains(cell.row.day),
                                     width: width, height: height
                                 ) { tap(cell) }
                             } else {
