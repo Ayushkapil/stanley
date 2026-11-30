@@ -349,7 +349,10 @@ guarded by tests; treat a change to any of them as a spec change.
   demoted, not deleted: a tap on the book's name over the page, or a long
   press on its card (`JournalLanding.swift`). Since build 90 a tap on the
   date over the page opens the book's month as a calendar
-  (`MonthCalendar.swift`; the next rule).
+  (`MonthCalendar.swift`; the next rule). **Your own book's calendar
+  shows your own days, including the photos you posted to circles, while
+  each book shows only its own pages**: the two are deliberately
+  different, not the merge bug (Ayush, 2026-11-30).
 - **The mark on your day is yours alone and never counts anything**
   (build 52, a product decision, the same brief, part 4; **reshaped in
   build 65**, the answer-sheet brief of 2026-11-15). Five bubbles, no
@@ -542,7 +545,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (861 passing as of build 90).
+`cd server && .venv/bin/python -m pytest -q` (864 passing as of build 90).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with

@@ -1668,6 +1668,21 @@ final class AppState {
         }
     }
 
+    /// One entry, for a day in the calendar with its photograph and no page
+    /// (build 90). Nil when it can't be seen any more (404): faded and not
+    /// held, deleted, or across a block.
+    func entry(_ photoId: String) async -> Photo? {
+        do {
+            let got: Photo = try await api.send("GET", "/photos/\(photoId)")
+            return got
+        } catch APIError.status(404) {
+            return nil
+        } catch {
+            missed(error)
+            return nil
+        }
+    }
+
     /// The journal's written pages, all of them, a stretch at a time.
     /// `unlessWithin`: a load that only might be needed (a view appearing,
     /// a renewal's ripple) joins one on its way, or does nothing if one

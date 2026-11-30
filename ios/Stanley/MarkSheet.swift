@@ -251,9 +251,30 @@ enum MonthGrid {
     }
 
     /// What a tap on a cell does, read after it.
-    static func hint(_ cell: Cell, inCircle: Bool) -> String? {
+    /// Where a tap on a cell goes. No day with something in it is inert
+    /// (build 90's follow-up): today, the row in your own book and the page
+    /// in a circle's; a day gone by, its page where there is one, else its
+    /// entry where there's a photograph, else (your own book) its row, to be
+    /// read. A day with nothing in it, to come, or before, goes nowhere.
+    enum Tap: Equatable { case todaysRow, page, entry, daysRow }
+
+    static func tap(_ cell: Cell, inCircle: Bool, hasPage: Bool) -> Tap? {
         guard cell.opens else { return nil }
-        return cell.row.when == .today && !inCircle ? opensRow : opensDay
+        if cell.row.when == .today { return inCircle ? .page : .todaysRow }
+        if hasPage || (!cell.photo && !cell.writers.isEmpty) { return .page }
+        if cell.photo { return .entry }
+        if !inCircle, cell.row.level != nil { return .daysRow }
+        return nil
+    }
+
+    static func hint(_ cell: Cell, inCircle: Bool, hasPage: Bool) -> String? {
+        switch tap(cell, inCircle: inCircle, hasPage: hasPage) {
+        case .todaysRow: return opensRow
+        case .page: return opensDay
+        case .entry: return opensEntry
+        case .daysRow: return opensMark
+        case nil: return nil
+        }
     }
 
     static let photograph = "photograph"
@@ -264,6 +285,8 @@ enum MonthGrid {
     static let wrote = "wrote"
     static let opensDay = "Opens this day in the book"
     static let opensRow = "Opens today's row, to mark the day"
+    static let opensEntry = "Opens the day's photograph"
+    static let opensMark = "Shows the day's mark"
     /// The calendar, as VoiceOver names it, in each kind of book.
     static let mineName = "Your month. Only you see the marks."
     static let oursName = "The circle's month"

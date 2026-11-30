@@ -27,9 +27,9 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import journal, physics, sharing
-from ..deps import get_clock, get_current_user, get_db, get_settings, membership_in
+from ..deps import get_circle_photo, get_clock, get_current_user, get_db, get_settings, membership_in
 from ..models import Anchor, JournalPage, Photo, User
-from ..serialize import blocked_ids, user_brief
+from ..serialize import blocked_ids, photo_payload, user_brief
 from ..storage import read_url
 
 router = APIRouter(tags=["month"])
@@ -162,3 +162,30 @@ def circle_month(
             for day, entry in sorted(days.items())
         ],
     }
+
+
+@router.get("/photos/{photo_id}")
+def one_entry(
+    photo_id: str,
+    db: Session = Depends(get_db, scope="function"),
+    user: User = Depends(get_current_user),
+    settings=Depends(get_settings),
+    clock=Depends(get_clock),
+):
+    """One entry, opened from a day in the calendar that has its photograph
+    and no page (build 90: no day with something in it is inert). The same
+    entry the calendar showed, by the same rule: in a circle the reader is
+    in, nothing across a block, its poster hasn't deleted it, and it's in
+    its public life or the reader holds it. Anything else is a 404, so
+    nothing says a photo exists. The payload is the feed's own
+    (`photo_payload`): no count, no one else's hold or heart."""
+    photo = get_circle_photo(db, user, photo_id)
+    held = db.get(Anchor, (photo.id, user.id)) is not None
+    if (
+        photo.deleted_at is not None
+        or photo.owner_id is None
+        or photo.blob_key is None
+        or not (photo.state in physics.PUBLIC_STATES or held)
+    ):
+        raise HTTPException(404, "not found")
+    return photo_payload(db, settings, clock.now(), photo, user)

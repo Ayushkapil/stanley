@@ -119,9 +119,10 @@ final class MonthGridTests: XCTestCase {
         XCTAssertEqual(MonthGrid.spoken(cells[11], inCircle: false, calendar: us), "Thursday 12, not marked")
         XCTAssertEqual(MonthGrid.spoken(cells[19], inCircle: false, calendar: us), "Friday 20, today, not marked")
         XCTAssertEqual(MonthGrid.spoken(cells[21], inCircle: false, calendar: us), "Sunday 22, still to come")
-        XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: false), MonthGrid.opensRow)
-        XCTAssertEqual(MonthGrid.hint(cells[14], inCircle: false), MonthGrid.opensDay)
-        XCTAssertNil(MonthGrid.hint(cells[21], inCircle: false))
+        XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: false, hasPage: false), MonthGrid.opensRow)
+        XCTAssertEqual(MonthGrid.hint(cells[14], inCircle: false, hasPage: true), MonthGrid.opensDay)
+        XCTAssertEqual(MonthGrid.hint(cells[14], inCircle: false, hasPage: false), MonthGrid.opensEntry)
+        XCTAssertNil(MonthGrid.hint(cells[21], inCircle: false, hasPage: false))
     }
 
     func testACirclesCellNamesWhoWroteAndNeverHowMany() {
@@ -138,7 +139,41 @@ final class MonthGridTests: XCTestCase {
         XCTAssertEqual(MonthGrid.spoken(cells[16], inCircle: true, calendar: us), "Tuesday 17, nothing here")
         // A circle's month carries no mark, even one of your own.
         XCTAssertFalse(MonthGrid.spoken(cells[14], inCircle: true, calendar: us).contains("of 5"))
-        XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: true), MonthGrid.opensDay)
+        XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: true, hasPage: false), MonthGrid.opensDay)
+    }
+
+    // MARK: no day with something in it is inert
+
+    func testEveryDayWithSomethingInItOpensSomething() {
+        let us = english("America/New_York")
+        let now = at(11, 20, 20, in: us)
+        let mine = MonthGrid.cells(
+            month: now, marks: ["2026-11-10": 2, "2026-11-15": 3], days: [photo("2026-11-15"), photo("2026-11-12")],
+            first: "2026-11-01", now: now, calendar: us
+        )
+        // A photograph and no page: the day's entry. With a page: the page.
+        XCTAssertEqual(MonthGrid.tap(mine[11], inCircle: false, hasPage: false), .entry)
+        XCTAssertEqual(MonthGrid.tap(mine[14], inCircle: false, hasPage: false), .entry)
+        XCTAssertEqual(MonthGrid.tap(mine[14], inCircle: false, hasPage: true), .page)
+        // A mark alone: that day's row, to be read.
+        XCTAssertEqual(MonthGrid.tap(mine[9], inCircle: false, hasPage: false), .daysRow)
+        XCTAssertEqual(MonthGrid.tap(mine[8], inCircle: false, hasPage: true), .page)
+        // Nothing in it, still to come: nowhere. Today: the row.
+        XCTAssertNil(MonthGrid.tap(mine[8], inCircle: false, hasPage: false))
+        XCTAssertNil(MonthGrid.tap(mine[21], inCircle: false, hasPage: true))
+        XCTAssertEqual(MonthGrid.tap(mine[19], inCircle: false, hasPage: false), .todaysRow)
+
+        let ours = MonthGrid.cells(
+            month: now, marks: ["2026-11-10": 2],
+            days: [photo("2026-11-15"),
+                   MonthDay(day: "2026-11-16", photoId: nil, photoUrl: nil, writers: [UserBrief(id: "r", displayName: "Ruby", avatarUrl: nil)])],
+            first: "2026-11-01", now: now, calendar: us
+        )
+        XCTAssertEqual(MonthGrid.tap(ours[14], inCircle: true, hasPage: false), .entry)
+        XCTAssertEqual(MonthGrid.tap(ours[15], inCircle: true, hasPage: false), .page)
+        // A circle's month carries no mark, so a marked day there is empty.
+        XCTAssertNil(MonthGrid.tap(ours[9], inCircle: true, hasPage: false))
+        XCTAssertEqual(MonthGrid.tap(ours[19], inCircle: true, hasPage: false), .page)
     }
 
     func testOnlyTheDateAndAPlaceAlongTheFiveAreNumbers() {

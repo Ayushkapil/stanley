@@ -4,7 +4,7 @@
 
 ## Tests
 
-**861 passing** (build 90) (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
+**864 passing** (build 90) (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
 hard logic: physics (Hypothesis property tests across DST/timezones), full decay
 lifecycle at exact boundaries, A1/A2, deletion cascades, block bidirectionality,
 likes-no-count, Returned priority/dismiss/rest/tombstone, the circle's board
@@ -146,15 +146,18 @@ books apart, a page a day in each, question days in Ours and a pending
 day with only your answer), the placing of a page's photos,
 `PagePlacementTests`, seven, and a page's weight, `PageWeightTests`,
 six; since build 90 a book's month as a calendar, `MonthGridTests`,
-ten: weeks from the locale's first weekday, what a cell holds, nothing
+eleven: weeks from the locale's first weekday, what a cell holds, nothing
 before the first day or ahead of today, the months clamped to the first,
 and what VoiceOver reads, the date and what the day holds, names never a
-count). `tests/test_month_build90.py` (build 90, thirteen): each day's
+count, and that every day with something in it opens something, the
+entry for a photograph with no page, the row for a mark alone).
+`tests/test_month_build90.py` (build 90, sixteen): each day's
 photograph as the reader can still see it (public life or held, never
 deleted, never across a block), a circle's newest, writers as faces as
 the reader can read them, a month starting at the account or the day you
-joined, members only, `bad_month`, and no payload carrying a mark or a
-count. `tests/test_books_apart.py` (build 87) holds the books apart: no
+joined, members only, `bad_month`, no payload carrying a mark or a
+count, and `GET /photos/{id}` opening a day's entry by the same rule
+(held once faded, nothing across a block, deleted or outside the circle). `tests/test_books_apart.py` (build 87) holds the books apart: no
 private page in any response anyone else is sent, nor in a circle
 response its writer is sent; paging through either book never crossing;
 a page a day in each book (a shared page then a private one the same

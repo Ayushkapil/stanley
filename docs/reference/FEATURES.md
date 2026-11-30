@@ -444,8 +444,20 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   today's row under the grid (the question in the hand, five unlabelled
   bubbles, a link to today's page), and only today takes a mark, on
   `LocalDay` as before; a missed day stays empty. Tapping a day gone by
-  opens that day's page in the book, if it has one (the build 73
-  precedent: a day with no page takes no tap). **A circle's book:** the
+  opens that day's page in the book, if it has one. **No day with
+  something in it is inert** (Ayush's follow-up, the same day; it
+  replaces the build 73 precedent that a day with no page took no tap):
+  a photograph and no page opens that day's entry (`GET /photos/{id}`,
+  the feed's payload, by the calendar's own rule: in a circle you're in,
+  nothing across a block, not deleted, in its public life or held by
+  you; else 404), with its stories while it's public, or as Held opens it
+  once it has faded; in your own book a mark alone opens that day's row
+  to be read, the bubbles drawn without buttons and nothing to change. A
+  circle's day with faces and no photo opens the day in its book. The
+  routing is one pure function, `MonthGrid.tap`. **The calendar is not
+  the books**: your own book's calendar shows your own days, photos you
+  posted to circles included, while each book holds only its own pages;
+  deliberately different, not the merge bug. **A circle's book:** the
   circle's month from the day you joined, each day with that day's
   photograph from whoever posted (the newest), and along its foot small
   faces for who wrote in the circle's book that day as you can read it,
@@ -461,11 +473,11 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   `photo_id` and signed `photo_url`, and in a circle `writers` as faces;
   nothing deleted, nothing across a block either way, no mark and no
   count in either payload, 400 `bad_month`. `test_month_build90.py`
-  (thirteen), `MonthGridTests` (ten). **Known limits:** a photo that faded
+  (sixteen), `MonthGridTests` (eleven). **Known limits:** a photo that faded
   and nobody kept doesn't come back in the calendar (it's gone everywhere
-  else too), so a past month is mostly marks and kept photos; and the
-  design system's "never gridded" photos are gridded here, because the
-  brief asked for a calendar. A day that doesn't open is drawn as a plain
+  else too), so a past month is mostly marks and kept photos. The
+  design system's "never gridded" rule concerns feeds; a calendar is a
+  grid of days and may show photographs in it (recorded in Quiet Warmth). A day that doesn't open is drawn as a plain
   cell, not a disabled button: a disabled button dims its label, and on
   the simulator a marked day gone by read fainter than one with a page.
   Checked in light and dark on the iPhone 17 Pro (Mine and Ours) and on

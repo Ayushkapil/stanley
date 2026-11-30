@@ -46,6 +46,12 @@ struct MonthCalendarScreen: View {
     @State private var fetched: [String: MonthBook] = [:]
     /// Today's row of the answer sheet, open under the grid.
     @State private var rowOpen = false
+    /// A day gone by's row, open to be read (nil: today's).
+    @State private var pastRow: MarkSheet.Row?
+    /// A day's entry, opened from a photograph with no page.
+    @State private var entryOpen: Photo?
+    @State private var heldOpen = false
+    @State private var heldCurrent = ""
     @AccessibilityFocusState private var rowFocused: Bool
 
     init(choice: MonthChoice, open: @escaping (String) -> Void) {
@@ -85,11 +91,11 @@ struct MonthCalendarScreen: View {
                     }
                 }
                 .tabViewStyle(.page(indexDisplayMode: .never))
-                if rowOpen, !inCircle, let today = todayRow {
+                if rowOpen, !inCircle, let shown = pastRow ?? todayRow {
                     TodaysRow(
-                        row: today,
+                        row: shown,
                         mark: { level in Task { _ = await state.setMark(level) } },
-                        openPage: { open(today.day) }
+                        openPage: pastRow == nil ? { open(shown.day) } : nil
                     )
                     .accessibilityFocused($rowFocused)
                     .padding(.horizontal, 16)
@@ -108,11 +114,14 @@ struct MonthCalendarScreen: View {
             }
         }
         .presentationBackground(BookPaper.page)
+        .sheet(item: $entryOpen) { PhotoStoriesView(photo: $0) }
+        .fullScreenCover(isPresented: $heldOpen) { HeldViewer(current: $heldCurrent) }
         .task(id: "\(MonthGrid.monthName(month))-\(state.reloads)") {
             await fetch(month)
         }
         .onChange(of: month) { _, _ in
             if rowOpen { withAnimation(.easeInOut(duration: 0.2)) { rowOpen = false } }
+            pastRow = nil
         }
     }
 
@@ -135,24 +144,59 @@ struct MonthCalendarScreen: View {
     }
 
     /// Whether a tap on a cell goes anywhere: today always (the row in your
-    /// own book, today's page in a circle's); a day gone by only where this
-    /// book has a page that day.
+    /// own book, today's page in a circle's); a day gone by wherever there's
+    /// something in it. No day with something in it is inert (the brief's
+    /// follow-up): a page opens the page; a photograph without one opens
+    /// that day's entry; a mark alone opens that day's row, to be read.
     private func opens(_ cell: MonthGrid.Cell) -> Bool {
-        guard cell.opens else { return false }
-        return cell.row.when == .today || choice.pages.contains(cell.row.day)
+        MonthGrid.tap(cell, inCircle: inCircle, hasPage: choice.pages.contains(cell.row.day)) != nil
     }
 
     private func tap(_ cell: MonthGrid.Cell) {
-        guard opens(cell) else { return }
-        if cell.row.when == .today, !inCircle {
-            withAnimation(.easeInOut(duration: 0.25)) { rowOpen.toggle() }
-            if rowOpen {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { rowFocused = true }
-            }
-        } else {
-            open(cell.row.day)
+        switch MonthGrid.tap(cell, inCircle: inCircle, hasPage: choice.pages.contains(cell.row.day)) {
+        case .todaysRow: showRow(nil)
+        case .page: open(cell.row.day)
+        case .entry:
+            if let id = days(for: month).first(where: { $0.day == cell.row.day })?.photoId { openEntry(id) }
+        case .daysRow: showRow(cell.row)
+        case nil: break
         }
     }
+
+    /// Today's row, to mark; or a day gone by's, to read (`past`), which
+    /// takes no mark.
+    private func showRow(_ past: MarkSheet.Row?) {
+        let same = rowOpen && pastRow?.day == past?.day
+        withAnimation(.easeInOut(duration: 0.25)) {
+            pastRow = past
+            rowOpen = !same
+        }
+        if rowOpen {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { rowFocused = true }
+        }
+    }
+
+    /// The day's entry: with its stories while it's in its public life;
+    /// once it's faded (held, or the calendar wouldn't have it), as Held
+    /// opens it.
+    private func openEntry(_ id: String) {
+        Task {
+            guard let photo = await state.entry(id) else { return }
+            if Self.publicStates.contains(photo.state) {
+                entryOpen = photo
+                return
+            }
+            await state.refreshMemories(unlessWithin: 60)
+            if state.heldPages.contains(where: { $0.id == id }) {
+                heldCurrent = id
+                heldOpen = true
+            } else {
+                entryOpen = photo
+            }
+        }
+    }
+
+    private static let publicStates: Set<String> = ["LIVE", "FADING", "LAST_LIGHT"]
 
     private func fetch(_ date: Date) async {
         guard let book = await state.month(MonthGrid.monthName(date), circleId: choice.circleId) else { return }
@@ -242,7 +286,8 @@ struct MonthGridView: View {
                             if let cell = weeks[week][slot] {
                                 MonthCellView(
                                     cell: cell, day: byDay[cell.row.day], inCircle: inCircle,
-                                    opens: opens(cell), width: width, height: height
+                                    opens: opens(cell), hasPage: choice.pages.contains(cell.row.day),
+                                    width: width, height: height
                                 ) { tap(cell) }
                             } else {
                                 Color.clear
@@ -270,6 +315,7 @@ struct MonthCellView: View {
     let day: MonthDay?
     let inCircle: Bool
     let opens: Bool
+    let hasPage: Bool
     let width: CGFloat
     let height: CGFloat
     let tap: () -> Void
@@ -334,7 +380,7 @@ struct MonthCellView: View {
         .opacity(faint ? 0.32 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(MonthGrid.spoken(cell, inCircle: inCircle))
-        .accessibilityHint(opens ? (MonthGrid.hint(cell, inCircle: inCircle) ?? "") : "")
+        .accessibilityHint(opens ? (MonthGrid.hint(cell, inCircle: inCircle, hasPage: hasPage) ?? "") : "")
         .accessibilityAddTraits(opens ? .isButton : [])
         .accessibilityRemoveTraits(opens ? [] : .isButton)
     }
@@ -381,17 +427,21 @@ struct MonthCellView: View {
 struct TodaysRow: View {
     let row: MarkSheet.Row
     let mark: (Int?) -> Void
-    let openPage: () -> Void
+    /// Today's page; nil for a day gone by with no page, whose row is
+    /// opened to be read and takes no mark.
+    let openPage: (() -> Void)?
 
     private static let registration: CGFloat = 6
 
     var body: some View {
         let ink = Ink.black.color
         VStack(spacing: 6) {
-            Text(MarkSheet.question)
-                .font(Font(BookHand.font(18)))
-                .foregroundStyle(BookPaper.quiet)
-                .accessibilityHidden(true)
+            if row.takesAMark {
+                Text(MarkSheet.question)
+                    .font(Font(BookHand.font(18)))
+                    .foregroundStyle(BookPaper.quiet)
+                    .accessibilityHidden(true)
+            }
             HStack(spacing: 0) {
                 Text(row.date.formatted(.dateTime.weekday(.abbreviated).day()).uppercased())
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
@@ -400,21 +450,30 @@ struct TodaysRow: View {
                     .frame(width: 64, alignment: .leading)
                     .accessibilityHidden(true)
                 ForEach(1...5, id: \.self) { at in
-                    Button {
-                        guard let next = MarkSheet.afterTap(on: at, in: row) else { return }
-                        if next != nil { Haptics.moodMarked() }
-                        mark(next)
-                    } label: {
+                    if row.takesAMark {
+                        Button {
+                            guard let next = MarkSheet.afterTap(on: at, in: row) else { return }
+                            if next != nil { Haptics.moodMarked() }
+                            mark(next)
+                        } label: {
+                            Bubble(filled: row.level == at, size: 20, ink: ink, strength: 0.6)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(MarkSheet.spokenBubble(row.date, at))
+                        .accessibilityHint(MarkSheet.todayHint)
+                        .accessibilityAddTraits(row.level == at ? .isSelected : [])
+                    } else {
+                        // A day gone by: its mark to be read, never changed.
                         Bubble(filled: row.level == at, size: 20, ink: ink, strength: 0.6)
                             .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
+                            .accessibilityLabel(MarkSheet.spokenBubble(row.date, at))
+                            .accessibilityAddTraits(row.level == at ? .isSelected : [])
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(MarkSheet.spokenBubble(row.date, at))
-                    .accessibilityHint(MarkSheet.todayHint)
-                    .accessibilityAddTraits(row.level == at ? .isSelected : [])
                 }
             }
+            if let openPage {
             Button(action: openPage) {
                 HStack(spacing: 4) {
                     Text(MonthGrid.todaysPage)
@@ -428,6 +487,7 @@ struct TodaysRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)

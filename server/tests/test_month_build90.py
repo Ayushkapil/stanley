@@ -166,3 +166,45 @@ def test_no_payload_counts_anything_or_carries_a_mark(circle):
         # The mark's number appears nowhere, not even as a value.
         for day in body["days"]:
             assert 3 not in day.values()
+
+
+# A day with a photograph and no page opens that day's entry (build 90's
+# follow-up: no day with something in it is inert).
+
+
+def entry(api, photo_id):
+    return api.client.get(f"/photos/{photo_id}", headers=api.h)
+
+
+def test_a_days_entry_opens_for_whoever_the_calendar_showed_it_to(circle):
+    pid = circle.ana.post_photo().json()["id"]
+    for reader in (circle.ana, circle.ben):
+        res = entry(reader, pid)
+        assert res.status_code == 200
+        body = res.json()
+        assert body["id"] == pid
+        assert body["urls"]["image"]
+        # The feed's own payload: no count, nobody else's hold or heart.
+        assert not any(k in body for k in ("anchors", "likes", "anchor_count", "like_count", "score"))
+
+
+def test_a_faded_entry_opens_only_for_who_holds_it(circle, clock, sweep):
+    pid = circle.ana.post_photo().json()["id"]
+    circle.ben.anchor(pid)
+    clock.advance(timedelta(hours=150))
+    sweep()
+    assert entry(circle.ben, pid).status_code == 200
+    assert entry(circle.ana, pid).status_code == 404
+    assert entry(circle.cam, pid).status_code == 404
+
+
+def test_an_entry_is_out_of_reach_across_a_block_deleted_or_outside_the_circle(client, circle, clock):
+    pid = circle.ana.post_photo().json()["id"]
+    assert circle.ben.block(circle.ana.id).status_code in (200, 201, 204)
+    assert entry(circle.ben, pid).status_code == 404
+    stranger = make_user(client, "stranger")
+    assert stranger.client.post("/circles", json={"name": "elsewhere"}, headers=stranger.h).status_code == 201
+    assert entry(stranger, pid).status_code == 404
+    clock.advance(timedelta(days=1))
+    assert circle.ana.delete_photo(pid).status_code in (200, 204)
+    assert entry(circle.cam, pid).status_code == 404
