@@ -573,6 +573,38 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **Shapes to begin a page in** (build 93, December 1, 2026, from Ayush's
+  brief "Add writing shapes to the page editor, and check the type scale
+  against Apple's", part 1). Four, offered while a page is blank (no
+  words, no photo) as a fourth item on the bar over the keyboard
+  (`MarkBar` in `BookWriting.swift`, `doc.plaintext`, "Shape"): Three
+  things, What happened / how it felt, A letter to someone, and Nothing
+  in particular, ticked as the default, which leaves the page as it is.
+  A shape puts plain headings on the page with build 91's heading mark
+  and nothing else ("One", "Two", "Three"; "What happened", "How it
+  felt"; "Dear " with the cursor after it), each but the letter's with
+  an empty line under it, the cursor on the first. No icons, no colour,
+  no decoration. **It isn't a template or a kind of page**: nothing is
+  stored about it, no field and no name; what's kept is the headings, the
+  same pieces a page headed by hand sends (`PageShape` in
+  `PageMarks.swift`; `PageShapeTests` hold the JSON to `ink`, `text` and
+  `h`, and no heading names its shape). No server change. Typing over a
+  heading keeps it, and backspacing all of a heading's words leaves its
+  empty line a heading to type into (`RuledTextView.deleting`); deleting
+  the line's break joins it to the next line and the heading goes. A
+  shape chosen by mistake is undone by clearing the page (select all,
+  delete), which brings the item back; there's no control of its own.
+  **Where it's offered:** the brief said "from the same menu as
+  everything else"; today's page opens to writing with a tap and no
+  menu, the "+" is a menu only with a shared journal, and the long press
+  is out of sight, so none is in front of every page begun. The bar over
+  the keyboard is, so the shapes went there. Fixed on the way: an empty
+  line made a heading (the item pressed on an empty line) stayed one for
+  whichever empty line the cursor went to next; now it belongs to its
+  line. Parts 2 and 3 of the brief, the type scale against Apple's and
+  Dynamic Type at the accessibility sizes, are a report, nothing changed:
+  `docs/type-scale-build93/README.md`.
+
 - **The chosen book on glass, and every book's name** (build 91,
   November 30, 2026, from Ayush in conversation: the ring "a little bit
   weird", then thinner, then "glass over it", kept). In the Journal

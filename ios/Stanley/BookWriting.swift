@@ -83,6 +83,7 @@ private struct RuledEditor: UIViewRepresentable {
             view.mend()
             parent.text = view.words
             view.layRules()
+            view.refreshBar()
         }
 
         /// Wherever the cursor is put, what's written next is in the pen
@@ -94,7 +95,9 @@ private struct RuledEditor: UIViewRepresentable {
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             if text.isEmpty, let view = textView as? RuledTextView, view.backOverPhoto(range) { return false }
-            return (textView.text as NSString).length - range.length + (text as NSString).length <= parent.limit
+            let fits = (textView.text as NSString).length - range.length + (text as NSString).length <= parent.limit
+            if fits, text.isEmpty { (textView as? RuledTextView)?.deleting(range) }
+            return fits
         }
     }
 }
@@ -112,8 +115,10 @@ final class RuledTextView: UITextView {
     /// like the ink, what's written next is in them.
     private(set) var bold = false
     private(set) var highlight = false
-    /// A heading begun on an empty line, before its first word.
+    /// A heading begun on an empty line, before its first word: the line
+    /// that starts at `headingLine`, and no other.
     private var headingNext = false
+    private var headingLine = 0
     /// A photo put on a page that has its two.
     var full: () -> Void = {}
     /// Photos put on while writing, not yet sent, by their markers.
@@ -195,6 +200,47 @@ final class RuledTextView: UITextView {
         if !isFirstResponder { becomeFirstResponder() }
     }
 
+    /// Nothing on the page yet: no words, no photo. A shape can be begun
+    /// on it (build 93), and only on it.
+    var blank: Bool {
+        photoCount == 0 && words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    /// A shape's headings put on a blank page, in the pen in hand, and the
+    /// cursor where the writing starts. Nothing is kept of which shape it
+    /// was: from here they're headings like any others.
+    func begin(_ shape: PageShape) {
+        guard blank, shape != .nothing else { return }
+        attributedText = PageText.build(
+            shape.pieces(ink: ink), photos: [], fontSize: fontSize, pitch: pitch, width: column, most: most,
+            url: { _ in nil }, includeUnplaced: false, seed: seed
+        )
+        headingNext = false
+        selectedRange = NSRange(location: min(shape.caret, textStorage.length), length: 0)
+        delegate?.textViewDidChange?(self)
+        takeUpPen()
+        if !isFirstResponder { becomeFirstResponder() }
+    }
+
+    /// Words about to be deleted. Deleting all of a heading's words keeps
+    /// its line a heading, so what's typed there next is one (typing over
+    /// a heading keeps it); deleting the line itself takes it away, and a
+    /// page cleared to nothing begins plain.
+    func deleting(_ range: NSRange) {
+        let ns = textStorage.string as NSString
+        guard range.length > 0, NSMaxRange(range) <= ns.length else { return }
+        if range.length == ns.length { headingNext = false; return }
+        var line = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
+        while line.length > 0, [0x0A, 0x0D, 0x2029].contains(ns.character(at: NSMaxRange(line) - 1)) {
+            line.length -= 1
+        }
+        guard line.length > 0, NSEqualRanges(line, range), !isPhoto(at: line.location),
+              textStorage.attribute(.pageHeading, at: line.location, effectiveRange: nil) != nil
+        else { return }
+        headingNext = true
+        headingLine = line.location
+    }
+
     /// The cursor is in the page as it's laid down: at the top of a blank
     /// one, after the last word of one being gone on with.
     override func didMoveToWindow() {
@@ -256,7 +302,10 @@ final class RuledTextView: UITextView {
         // Not in the middle of composing a character: that's the
         // keyboard's to finish.
         guard markedTextRange == nil else { return }
-        if let line = paragraphHere(), line.length > 0 { headingNext = false }
+        // A heading begun belongs to its empty line: once that line has
+        // words, or the cursor is on another, it's done with.
+        let line = paragraphHere() ?? NSRange(location: 0, length: 0)
+        if line.length > 0 || line.location != headingLine { headingNext = false }
         typingAttributes = pen(heading: headingHere)
         refreshBar()
     }
@@ -362,6 +411,7 @@ final class RuledTextView: UITextView {
         if worded.isEmpty {
             // An empty line: the heading is begun, and its words will be one.
             headingNext.toggle()
+            headingLine = paragraphHere()?.location ?? 0
             typingAttributes = pen(heading: headingNext)
             refreshBar()
             return
@@ -375,7 +425,7 @@ final class RuledTextView: UITextView {
     override func toggleBoldface(_ sender: Any?) { toggleBold() }
 
     func refreshBar() {
-        bar.show(heading: headingHere, bold: bold, highlight: highlight)
+        bar.show(heading: headingHere, bold: bold, highlight: highlight, blank: blank)
     }
 
     // MARK: photos in the words
@@ -526,12 +576,15 @@ final class RuledTextView: UITextView {
 
 /// The three marks, small, riding on the keyboard while a page is written
 /// (build 91): a heading, bold, a highlight. Nothing else, and never a
-/// toolbar left on the screen.
+/// toolbar left on the screen. While the page is blank, a fourth beside
+/// them (build 93): the shapes a page can be begun in, which goes as soon
+/// as anything is written, and is back if the page is cleared.
 final class MarkBar: UIView {
     weak var view: RuledTextView?
     private let heading = UIButton(type: .custom)
     private let bold = UIButton(type: .custom)
     private let highlight = UIButton(type: .custom)
+    private let shape = UIButton(type: .custom)
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 54))
@@ -543,7 +596,7 @@ final class MarkBar: UIView {
         glass.clipsToBounds = true
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)
-        let stack = UIStackView(arrangedSubviews: [heading, bold, highlight])
+        let stack = UIStackView(arrangedSubviews: [heading, bold, highlight, shape])
         stack.spacing = 2
         stack.translatesAutoresizingMaskIntoConstraints = false
         glass.contentView.addSubview(stack)
@@ -551,7 +604,8 @@ final class MarkBar: UIView {
             (heading, "textformat.size", "Heading", #selector(tapHeading)),
             (bold, "bold", "Bold", #selector(tapBold)),
             (highlight, "highlighter", "Highlight", #selector(tapHighlight)),
-        ] {
+            (shape, "doc.plaintext", "Shape", nil),
+        ] as [(UIButton, String, String, Selector?)] {
             var config = UIButton.Configuration.plain()
             config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .regular))
             config.baseForegroundColor = .label
@@ -564,7 +618,7 @@ final class MarkBar: UIView {
                 button.configuration = config
             }
             button.accessibilityLabel = label
-            button.addTarget(self, action: act, for: .touchUpInside)
+            if let act { button.addTarget(self, action: act, for: .touchUpInside) }
             button.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
                 button.widthAnchor.constraint(equalToConstant: 44),
@@ -579,6 +633,17 @@ final class MarkBar: UIView {
             stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -2),
             stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
         ])
+        // The shapes, in the brief's order, top to bottom wherever the
+        // menu opens; the blank page, which it is until one is chosen,
+        // checked.
+        shape.accessibilityHint = "Puts a few headings on the blank page"
+        shape.showsMenuAsPrimaryAction = true
+        shape.preferredMenuElementOrder = .fixed
+        shape.menu = UIMenu(children: PageShape.allCases.map { choice in
+            UIAction(title: choice.title, state: choice == .nothing ? .on : .off) { [weak self] _ in
+                self?.view?.begin(choice)
+            }
+        })
     }
 
     @available(*, unavailable)
@@ -586,10 +651,17 @@ final class MarkBar: UIView {
 
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 54) }
 
-    func show(heading: Bool, bold: Bool, highlight: Bool) {
+    func show(heading: Bool, bold: Bool, highlight: Bool, blank: Bool) {
         if self.heading.isSelected != heading { self.heading.isSelected = heading }
         if self.bold.isSelected != bold { self.bold.isSelected = bold }
         if self.highlight.isSelected != highlight { self.highlight.isSelected = highlight }
+        guard shape.isHidden == blank else { return }
+        let change = { self.shape.isHidden = !blank; self.layoutIfNeeded() }
+        if window == nil || UIAccessibility.isReduceMotionEnabled {
+            change()
+        } else {
+            UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: change)
+        }
     }
 
     @objc private func tapHeading() { view?.toggleHeading() }

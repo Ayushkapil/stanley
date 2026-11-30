@@ -150,7 +150,12 @@ eleven: weeks from the locale's first weekday, what a cell holds, nothing
 before the first day or ahead of today, the months clamped to the first,
 and what VoiceOver reads, the date and what the day holds, names never a
 count, and that every day with something in it opens something, the
-entry for a photograph with no page, the row for a mark alone).
+entry for a photograph with no page, the row for a mark alone); since
+build 93 the shapes a blank page can begin in, `PageShapeTests`, six:
+offered in the brief's order with the blank page last, a shape as
+headings and the breaks under them and nothing else, nothing kept that
+says which shape (the JSON holds `ink`, `text` and `h` alone), read back
+from the editor as laid, and the cursor where the writing starts).
 `tests/test_month_build90.py` (build 90, sixteen): each day's
 photograph as the reader can still see it (public life or held, never
 deleted, never across a block), a circle's newest, writers as faces as

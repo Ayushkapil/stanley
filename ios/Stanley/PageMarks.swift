@@ -446,3 +446,64 @@ enum PageText {
         return out
     }
 }
+
+// MARK: - A shape to write in
+
+/// A way into a blank page (build 93, from the brief of 2026-12-01, "Add
+/// writing shapes to the page editor"). Not a template and not a kind of
+/// page: a shape puts a few plain headings on the page, in the heading
+/// mark every page already has, and then it's gone. Nothing anywhere
+/// remembers which was chosen; what's kept is the headings, which are the
+/// writer's to type over or delete like any others. Undone by clearing the
+/// page, as anything written is.
+enum PageShape: String, CaseIterable, Identifiable {
+    case threeThings
+    case happenedFelt
+    case letter
+    /// The blank page, as every page begins.
+    case nothing
+
+    var id: String { rawValue }
+
+    /// As it's offered.
+    var title: String {
+        switch self {
+        case .threeThings: "Three things"
+        case .happenedFelt: "What happened / how it felt"
+        case .letter: "A letter to someone"
+        case .nothing: "Nothing in particular"
+        }
+    }
+
+    /// The headings it puts on the page, top to bottom. None names the
+    /// shape: a page says nothing about how it was begun.
+    var headings: [String] {
+        switch self {
+        case .threeThings: ["One", "Two", "Three"]
+        case .happenedFelt: ["What happened", "How it felt"]
+        case .letter: ["Dear "]
+        case .nothing: []
+        }
+    }
+
+    /// The page it begins, in the pen in hand: each heading on its own
+    /// line with an empty line under it to write on. A letter's one
+    /// heading has none: its name is written on the heading's own line.
+    func pieces(ink: Ink) -> [PagePiece] {
+        var out: [PagePiece] = []
+        for (i, heading) in headings.enumerated() {
+            if i > 0 { out.append(.words(PageWords(ink: ink.rawValue, text: "\n"))) }
+            out.append(.words(PageWords(ink: ink.rawValue, text: heading, heading: true)))
+            if self != .letter { out.append(.words(PageWords(ink: ink.rawValue, text: "\n"))) }
+        }
+        return out
+    }
+
+    /// Where the cursor goes once it's laid down, in UTF-16 units: on the
+    /// empty line under the first heading, or after a letter's "Dear ".
+    var caret: Int {
+        guard let first = headings.first else { return 0 }
+        let length = (first as NSString).length
+        return self == .letter ? length : length + 1
+    }
+}
