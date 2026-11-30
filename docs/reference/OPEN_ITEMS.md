@@ -33,7 +33,10 @@
   Build 38's daily notes are in the preset: the script with them is on
   Fly as release **v23** (2026-11-07), and the preset was set again on
   Anti mosquito the same evening, so the circle has them; builds 36 and
-  37 show them too, all but the day itself's.
+  37 show them too, all but the day itself's. **Cleared on 2026-11-30**,
+  after the trip (Ayush asked): it had sat there since its last write on
+  November 16 (the legs, v34), unseen after `home_until`. `show` now
+  reads `null`.
 - **Circle Posts on Fly.** Deployed as release **v22** (2026-11-07): the
   column is added on startup, off for everyone, and `/terms` and `/privacy`
   answer with the November 7 wording. Nobody is notified until people on
