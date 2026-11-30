@@ -132,6 +132,24 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+- **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
+  the November 30 Privacy Policy and its change notice (FEATURES.md).
+  Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;
+  `/health` 200). Carries build 88. Archived and uploaded November 30,
+  2026 (`-exportArchive` to `upload` with `-allowProvisioningUpdates`;
+  "Upload succeeded"), added to Pilot Testers and Friends with a What to
+  Test note, straight to Testing, 9 invitations. **Until a phone runs
+  89**, anyone who muted a circle's pages hears nothing from that circle
+  and hasn't been told: older builds still say "Mute Pages Written to
+  You" and show no notice. Not yet seen on a real phone.
+- **Build 88** (0.2.0) was never archived on its own: the Journal opening
+  on today's page (FEATURES.md). Phone only; v45 was its server.
+- **Build 87** (0.2.0): the two books kept apart, photos on a page, pages
+  with weight (FEATURES.md). Server to Fly as v45. Archived and uploaded
+  November 29, 2026; in Pilot Testers only. Left out of Friends on
+  purpose (November 30): build 89, which carries it, went to them first,
+  and 87 after it would only have offered an older build without 89's
+  notice.
 - **Build 85** (0.2.0): a question a day per circle, revealed when
   everyone has answered or at the last midnight among them, kept as a page
   in each member's book, with the once-a-day nudge (FEATURES.md). Server
