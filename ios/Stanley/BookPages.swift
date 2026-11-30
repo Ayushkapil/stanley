@@ -58,8 +58,32 @@ private final class InkTextView: UITextView {
 struct InkText: UIViewRepresentable {
     let text: NSAttributedString
 
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    /// Redraws the words when a photo in them has arrived.
+    final class Coordinator: NSObject {
+        weak var view: UITextView?
+        override init() {
+            super.init()
+            NotificationCenter.default.addObserver(self, selector: #selector(arrived), name: PageArt.arrived, object: nil)
+        }
+        @objc private func arrived() {
+            guard let view else { return }
+            view.layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: view.textStorage.length))
+        }
+    }
+
     func makeUIView(context: Context) -> UITextView {
-        let view = InkTextView(usingTextLayoutManager: false)
+        // TextKit 1, with the layout manager that draws a highlight as a
+        // highlighter does (build 91).
+        let storage = NSTextStorage()
+        let manager = HighlightLayoutManager()
+        storage.addLayoutManager(manager)
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.addTextContainer(container)
+        let view = InkTextView(frame: .zero, textContainer: container)
+        context.coordinator.view = view
         view.isEditable = false
         view.isSelectable = false
         view.isScrollEnabled = false
@@ -80,14 +104,14 @@ struct InkText: UIViewRepresentable {
         // static text with the words as its label, it has no children.
         view.isAccessibilityElement = true
         view.accessibilityTraits = .staticText
-        view.accessibilityLabel = text.string
+        view.accessibilityLabel = PageText.spoken(text)
         return view
     }
 
     func updateUIView(_ view: UITextView, context: Context) {
         if view.attributedText != text {
             view.attributedText = text
-            view.accessibilityLabel = text.string
+            view.accessibilityLabel = PageText.spoken(text)
         }
     }
 
@@ -371,7 +395,7 @@ struct BookPageView: View {
         ZStack(alignment: .topLeading) {
             // The photos its writer put on it (build 87), at the head of
             // its first page; the words begin on the line below them.
-            if case .written(let day) = page.kind, page.band > 0, let photos = day.photos, !photos.isEmpty {
+            if case .written(let day) = page.kind, page.band > 0, case let photos = BookType.loose(day.photos), !photos.isEmpty {
                 PagePrints(photos: photos, pageId: day.id, remove: live ? { actions.removePhoto(day.id, $0) } : nil)
                     .frame(width: layout.textWidth, height: page.band)
             }
@@ -379,7 +403,7 @@ struct BookPageView: View {
                 InkText(text: text)
                     .frame(width: layout.textWidth, height: layout.textHeight - page.band, alignment: .topLeading)
                     .offset(y: page.band)
-                    .accessibilityLabel(text.string)
+                    .accessibilityLabel(PageText.spoken(text))
                     // The words, then the photos.
                     .accessibilitySortPriority(1)
             }
@@ -834,6 +858,7 @@ struct SpreadView: View {
 private struct SharedHalf: View {
     static let foot: CGFloat = 36
 
+    @Environment(AppState.self) private var state
     @AppStorage("stanley.atmosphere") private var raw = "auto"
     @AppStorage(RuledPaper.key) private var ruled = false
     let page: SharedPage?
@@ -888,11 +913,13 @@ private struct SharedHalf: View {
     private var words: some View {
         let showing = Int(area / layout.pitch)
         if let page {
-            let text = BookType.shared(page, layout: layout)
+            let api = state.api
+            let text = BookType.shared(page, layout: layout, width: column, most: area, url: { api.absoluteURL($0.url) })
             let tall = Paginator.height(text, width: column)
-            // Its photos (build 87) at its head, the words below them; the
-            // page scrolls if the two together are longer than it.
-            let photos = page.photos ?? []
+            // Photos from before build 91 at its head, the words below them
+            // (since 91 they're in the words); the page scrolls if the two
+            // together are longer than it.
+            let photos = BookType.loose(page.photos)
             let band = photos.isEmpty ? 0 : PagePlacement.band(
                 width: column, area: area, pitch: layout.pitch, share: 0.6, leave: 0
             )

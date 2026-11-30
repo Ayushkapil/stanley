@@ -27,13 +27,16 @@ final class EditorHandle {
 }
 
 private struct RuledEditor: UIViewRepresentable {
+    @Environment(AppState.self) private var state
     /// What's on the page, for whoever needs to know whether anything is.
     /// The page itself is the text view's; nothing is set back into it.
     @Binding var text: String
     /// The pen in hand.
     let ink: Ink
-    /// What the page held when writing began, ink by ink.
-    let start: [InkRun]
+    /// What the page held when writing began: its words with their inks
+    /// and marks, and its photos where they sit (build 91).
+    let start: [PagePiece]
+    let photos: [PagePhoto]
     let handle: EditorHandle
     let layout: BookLayout
     /// The most a page holds. Far past a day's writing; never shown.
@@ -41,14 +44,24 @@ private struct RuledEditor: UIViewRepresentable {
     /// Room left above the first line: a line's worth while a suggestion
     /// sits over a new page (build 63), none otherwise.
     var lead: CGFloat = 0
+    /// A photo put on a page that already has its two.
+    var full: () -> Void = {}
+    /// The page's day: which side its photos sit on follows from it.
+    var day: String = ""
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> RuledTextView {
         // The words begin and end where the page's do.
-        let view = RuledTextView(fontSize: layout.fontSize, left: layout.left, right: layout.width - layout.right)
+        let view = RuledTextView(
+            fontSize: layout.fontSize, left: layout.left, right: layout.width - layout.right,
+            column: layout.textWidth, most: layout.textHeight
+        )
         view.delegate = context.coordinator
-        view.load(start, pen: ink)
+        view.full = full
+        view.seed = day
+        let api = state.api
+        view.load(start, photos: photos, url: { api.absoluteURL($0.url) }, pen: ink)
         view.settle(lead: lead, sliding: false)
         handle.view = view
         return view
@@ -56,6 +69,7 @@ private struct RuledEditor: UIViewRepresentable {
 
     func updateUIView(_ view: RuledTextView, context: Context) {
         context.coordinator.parent = self
+        view.full = full
         if view.ink != ink { view.use(ink) }
         if view.lead != lead { view.settle(lead: lead, sliding: true) }
     }
@@ -67,7 +81,7 @@ private struct RuledEditor: UIViewRepresentable {
         func textViewDidChange(_ textView: UITextView) {
             guard let view = textView as? RuledTextView else { return }
             view.mend()
-            parent.text = view.text
+            parent.text = view.words
             view.layRules()
         }
 
@@ -79,29 +93,46 @@ private struct RuledEditor: UIViewRepresentable {
         }
 
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
-            (textView.text as NSString).length - range.length + (text as NSString).length <= parent.limit
+            if text.isEmpty, let view = textView as? RuledTextView, view.backOverPhoto(range) { return false }
+            return (textView.text as NSString).length - range.length + (text as NSString).length <= parent.limit
         }
     }
-}
-
-extension NSAttributedString.Key {
-    /// Which of the three inks a stretch of a page being written is in.
-    /// The color is drawn from it; this is what's read back when the page
-    /// is kept, since a color that changes with the room can't be compared.
-    static let ink = NSAttributedString.Key("stanley.ink")
 }
 
 final class RuledTextView: UITextView {
     private let rules = UIView()
     private let hand: UIFont
+    private let fontSize: CGFloat
     private let pitch: CGFloat
+    /// The column's width and the page's height, which a photo is sized by.
+    private let column: CGFloat
+    private let most: CGFloat
     private(set) var ink: Ink = .black
+    /// The pen pressed harder, and the highlighter in hand (build 91):
+    /// like the ink, what's written next is in them.
+    private(set) var bold = false
+    private(set) var highlight = false
+    /// A heading begun on an empty line, before its first word.
+    private var headingNext = false
+    /// A photo put on a page that has its two.
+    var full: () -> Void = {}
+    /// Photos put on while writing, not yet sent, by their markers.
+    private(set) var pending: [String: UIImage] = [:]
+    private let bar = MarkBar()
 
-    init(fontSize: CGFloat, left: CGFloat, right: CGFloat) {
+    /// The page's day, which puts its photos on their sides
+    /// (`PageText.seat`), as the book will.
+    var seed = ""
+
+    init(fontSize: CGFloat, left: CGFloat, right: CGFloat, column: CGFloat, most: CGFloat) {
+        self.fontSize = fontSize
         hand = BookHand.font(fontSize)
         pitch = ceil(hand.lineHeight)
+        self.column = column
+        self.most = most
         let storage = NSTextStorage()
-        let manager = NSLayoutManager()
+        // Draws a highlight as a highlighter does.
+        let manager = HighlightLayoutManager()
         manager.usesFontLeading = false
         storage.addLayoutManager(manager)
         let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
@@ -120,10 +151,18 @@ final class RuledTextView: UITextView {
         rules.isUserInteractionEnabled = false
         insertSubview(rules, at: 0)
         accessibilityLabel = "Today's page"
+        // The three marks ride on the keyboard, and go with it.
+        bar.view = self
+        inputAccessoryView = bar
+        NotificationCenter.default.addObserver(self, selector: #selector(artArrived), name: PageArt.arrived, object: nil)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not used") }
+
+    @objc private func artArrived() {
+        layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: textStorage.length))
+    }
 
     private var arrived = false
 
@@ -149,7 +188,7 @@ final class RuledTextView: UITextView {
     /// Put a line at the top of the page, in the pen in hand, and the
     /// cursor on the line under it: a suggestion taken.
     func drop(_ line: String) {
-        let words = NSAttributedString(string: line + "\n", attributes: attributes(ink))
+        let words = NSAttributedString(string: line + "\n", attributes: plain)
         textStorage.insert(words, at: 0)
         selectedRange = NSRange(location: words.length, length: 0)
         delegate?.textViewDidChange?(self)
@@ -171,25 +210,31 @@ final class RuledTextView: UITextView {
         }
     }
 
-    private func attributes(_ ink: Ink) -> [NSAttributedString.Key: Any] {
-        let style = NSMutableParagraphStyle()
-        style.minimumLineHeight = pitch
-        style.maximumLineHeight = pitch
-        return [.font: hand, .foregroundColor: ink.ui, .paragraphStyle: style, .ink: ink.rawValue]
+    /// Words in the ink in hand and no marks.
+    private var plain: [NSAttributedString.Key: Any] {
+        PageMarks.attributes(fontSize: fontSize, pitch: pitch, ink: ink)
     }
 
-    /// Lay down what the page already holds, each stretch in its ink, and
-    /// take up a pen.
-    func load(_ runs: [InkRun], pen: Ink) {
-        let page = NSMutableAttributedString()
-        for run in runs {
-            page.append(NSAttributedString(string: run.text, attributes: attributes(Ink.named(run.ink))))
-        }
-        attributedText = page
+    /// What's written next: the ink and marks in hand.
+    private func pen(heading: Bool) -> [NSAttributedString.Key: Any] {
+        PageMarks.attributes(fontSize: fontSize, pitch: pitch, ink: ink, bold: bold, highlight: highlight, heading: heading)
+    }
+
+    /// The page's words, without its photos: whether there's anything written.
+    var words: String { textStorage.string.replacingOccurrences(of: "\u{FFFC}", with: "") }
+
+    /// Lay down what the page already holds, each stretch in its ink and
+    /// marks and each photo where it sits, and take up a pen.
+    func load(_ pieces: [PagePiece], photos: [PagePhoto], url: @escaping (PagePhoto) -> URL?, pen: Ink) {
+        attributedText = PageText.build(
+            pieces, photos: photos, fontSize: fontSize, pitch: pitch, width: column, most: most,
+            url: url, includeUnplaced: true, seed: seed
+        )
         ink = pen
-        typingAttributes = attributes(pen)
+        typingAttributes = self.pen(heading: false)
         tintColor = pen.ui
         layRules()
+        refreshBar()
     }
 
     /// Take up another pen: what's written from here on is in this ink.
@@ -200,10 +245,9 @@ final class RuledTextView: UITextView {
         self.ink = ink
         let selection = selectedRange
         if selection.length > 0 {
-            textStorage.addAttributes([.foregroundColor: ink.ui, .ink: ink.rawValue], range: selection)
-            delegate?.textViewDidChange?(self)
+            restyle(selection) { $0.ink = ink.rawValue }
         }
-        typingAttributes = attributes(ink)
+        typingAttributes = pen(heading: headingHere)
         tintColor = ink.ui
     }
 
@@ -212,52 +256,232 @@ final class RuledTextView: UITextView {
         // Not in the middle of composing a character: that's the
         // keyboard's to finish.
         guard markedTextRange == nil else { return }
-        typingAttributes = attributes(ink)
+        if let line = paragraphHere(), line.length > 0 { headingNext = false }
+        typingAttributes = pen(heading: headingHere)
+        refreshBar()
+    }
+
+    // MARK: the three marks
+
+    /// The line the cursor is on, without its break; nil on a page with
+    /// nothing on it.
+    private func paragraphHere() -> NSRange? {
+        let ns = textStorage.string as NSString
+        guard ns.length > 0 else { return nil }
+        let at = min(selectedRange.location, ns.length)
+        var line = ns.paragraphRange(for: NSRange(location: at, length: 0))
+        while line.length > 0, [0x0A, 0x0D, 0x2029].contains(ns.character(at: NSMaxRange(line) - 1)) {
+            line.length -= 1
+        }
+        return line
+    }
+
+    private func isPhoto(at index: Int) -> Bool {
+        index < textStorage.length && textStorage.attribute(.attachment, at: index, effectiveRange: nil) is PagePrint
+    }
+
+    /// Whether the line the cursor is on is a heading: by its first word,
+    /// or, on an empty line, by whether one has been begun.
+    private var headingHere: Bool {
+        guard let line = paragraphHere(), line.length > 0 else { return headingNext }
+        guard !isPhoto(at: line.location) else { return false }
+        return textStorage.attribute(.pageHeading, at: line.location, effectiveRange: nil) != nil
+    }
+
+    /// Go over some of the page again, its marks changed and its words
+    /// kept. Photos, and the breaks around them, are left as they are.
+    private func restyle(_ range: NSRange, _ change: (inout PageWords) -> Void) {
+        guard range.length > 0, NSMaxRange(range) <= textStorage.length else { return }
+        textStorage.beginEditing()
+        textStorage.enumerateAttributes(in: range) { attributes, run, _ in
+            guard attributes[.attachment] == nil, attributes[.pageSeam] == nil else { return }
+            var words = PageWords(
+                ink: (attributes[.ink] as? String) ?? ink.rawValue, text: "",
+                bold: attributes[.pageBold] != nil,
+                highlight: attributes[.pageHighlight] != nil,
+                heading: attributes[.pageHeading] != nil
+            )
+            change(&words)
+            textStorage.setAttributes(PageMarks.attributes(
+                fontSize: fontSize, pitch: pitch, ink: Ink.named(words.ink),
+                bold: words.bold, highlight: words.highlight, heading: words.heading
+            ), range: run)
+        }
+        textStorage.endEditing()
+        delegate?.textViewDidChange?(self)
+    }
+
+    /// Whether every word in a range carries a mark.
+    private func all(_ key: NSAttributedString.Key, in range: NSRange) -> Bool {
+        var every = true
+        textStorage.enumerateAttributes(in: range) { attributes, _, stop in
+            guard attributes[.attachment] == nil, attributes[.pageSeam] == nil else { return }
+            if attributes[key] == nil { every = false; stop.pointee = true }
+        }
+        return every
+    }
+
+    /// Pressed harder: the selection, or what's written next.
+    func toggleBold() {
+        let selection = selectedRange
+        if selection.length > 0 {
+            let on = !all(.pageBold, in: selection)
+            restyle(selection) { $0.bold = on }
+            bold = on
+        } else {
+            bold.toggle()
+        }
+        takeUpPen()
+    }
+
+    /// The highlighter across the selection, or over what's written next.
+    func toggleHighlight() {
+        let selection = selectedRange
+        if selection.length > 0 {
+            let on = !all(.pageHighlight, in: selection)
+            restyle(selection) { $0.highlight = on }
+            highlight = on
+        } else {
+            highlight.toggle()
+        }
+        takeUpPen()
+    }
+
+    /// The line set larger and heavier, or set back: every line the
+    /// selection touches, decided by the first.
+    func toggleHeading() {
+        let ns = textStorage.string as NSString
+        var lines: [NSRange] = []
+        if ns.length > 0 {
+            let span = ns.paragraphRange(for: NSRange(location: min(selectedRange.location, ns.length), length: selectedRange.length))
+            ns.enumerateSubstrings(in: span, options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+                lines.append(line)
+            }
+        }
+        let worded = lines.filter { $0.length > 0 && !isPhoto(at: $0.location) }
+        if worded.isEmpty {
+            // An empty line: the heading is begun, and its words will be one.
+            headingNext.toggle()
+            typingAttributes = pen(heading: headingNext)
+            refreshBar()
+            return
+        }
+        let on = textStorage.attribute(.pageHeading, at: worded[0].location, effectiveRange: nil) == nil
+        for line in worded { restyle(line) { $0.heading = on } }
+        takeUpPen()
+    }
+
+    // Bold from a keyboard's ⌘B.
+    override func toggleBoldface(_ sender: Any?) { toggleBold() }
+
+    func refreshBar() {
+        bar.show(heading: headingHere, bold: bold, highlight: highlight)
+    }
+
+    // MARK: photos in the words
+
+    /// How many photos are on the page.
+    var photoCount: Int {
+        var count = 0
+        textStorage.enumerateAttribute(.attachment, in: NSRange(location: 0, length: textStorage.length)) { value, range, _ in
+            if value is PagePrint { count += range.length }
+        }
+        return count
+    }
+
+    /// A photo put on where the cursor is, on a line of its own. A page
+    /// holds two (`physics.PHOTOS_PER_PAGE`): a third is refused, and said.
+    func putOn(_ image: UIImage) {
+        guard photoCount < PagePrints.most else { full(); return }
+        let small = PageText.shrink(image, longest: 2048)
+        let key = "pending:" + UUID().uuidString
+        pending[key] = small
+        let print = PagePrint(
+            key: key, aspect: small.size.width / max(small.size.height, 1), turn: PageText.pendingTurn(key),
+            url: nil, image: small, width: column, pitch: pitch, most: most
+        )
+        let range = selectedRange
+        // In one edit with its line breaks, so the storage never sees the
+        // photo on a line with words.
+        textStorage.beginEditing()
+        textStorage.replaceCharacters(in: range, with: PageText.photoLine(print, plain: plain))
+        PageText.seat(textStorage, plain: plain, seed: seed)
+        textStorage.endEditing()
+        // Where the photo is once a break has gone in before it, if one did.
+        let at = isPhoto(at: range.location) ? range.location : range.location + 1
+        // The cursor goes on the line under the photo.
+        selectedRange = NSRange(location: min(at + 2, textStorage.length), length: 0)
+        delegate?.textViewDidChange?(self)
+        scrollRangeToVisible(selectedRange)
+    }
+
+    /// The delete key on the line under a photo takes the photo off: the
+    /// break between them isn't one the writer put there.
+    func backOverPhoto(_ range: NSRange) -> Bool {
+        guard range.length == 1, range.location >= 1, range.location < textStorage.length,
+              textStorage.attribute(.pageSeam, at: range.location, effectiveRange: nil) != nil,
+              isPhoto(at: range.location - 1)
+        else { return false }
+        textStorage.deleteCharacters(in: NSRange(location: range.location - 1, length: 2))
+        selectedRange = NSRange(location: range.location - 1, length: 0)
+        delegate?.textViewDidChange?(self)
+        return true
+    }
+
+    /// Paste is offered whenever there's something to paste: words, or a
+    /// photo (build 91; with only a photo copied, it wasn't).
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)) {
+            let board = UIPasteboard.general
+            return board.hasStrings || board.hasImages
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    /// A pasted photo goes where the cursor is, like one put on; pasted
+    /// words come in the pen in hand, whatever they looked like where
+    /// they were copied from.
+    override func paste(_ sender: Any?) {
+        let board = UIPasteboard.general
+        if board.hasImages, let image = board.image {
+            putOn(image)
+        } else if let string = board.string {
+            let clean = string.replacingOccurrences(of: "\u{FFFC}", with: "")
+            guard !clean.isEmpty else { return }
+            insertText(clean)
+        }
     }
 
     /// Anything that arrived without an ink of the page's (pasted from
     /// somewhere else, say) is in the pen in hand, and in the page's hand.
     /// (Only the ink is looked for: the text system puts a font of its
-    /// own on an emoji, and that's not a stray.)
+    /// own on an emoji, and that's not a stray.) And every photo stands
+    /// on a line of its own.
     func mend() {
+        guard markedTextRange == nil else { return }
         let whole = NSRange(location: 0, length: textStorage.length)
         guard whole.length > 0 else { return }
         var strays: [NSRange] = []
-        textStorage.enumerateAttribute(.ink, in: whole) { value, range, _ in
-            if (value as? String).flatMap(Ink.init(rawValue:)) == nil { strays.append(range) }
+        textStorage.enumerateAttributes(in: whole) { attributes, range, _ in
+            guard attributes[.attachment] == nil else { return }
+            if (attributes[.ink] as? String).flatMap(Ink.init(rawValue:)) == nil { strays.append(range) }
         }
-        guard !strays.isEmpty else { return }
         let selection = selectedRange
         textStorage.beginEditing()
-        for range in strays {
-            let kept = textStorage.attribute(.ink, at: range.location, effectiveRange: nil) as? String
-            textStorage.setAttributes(attributes(kept.flatMap(Ink.init(rawValue:)) ?? ink), range: range)
-        }
+        for range in strays { textStorage.setAttributes(plain, range: range) }
+        let shift = PageText.seat(textStorage, plain: plain, caret: selection.location, seed: seed)
         textStorage.endEditing()
-        selectedRange = selection
+        // A photo taken off or put on before another moves that one to
+        // its new side.
+        if photoCount > 0 { layoutManager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: textStorage.length)) }
+        if !strays.isEmpty || shift > 0 {
+            selectedRange = NSRange(location: min(selection.location + shift, textStorage.length), length: selection.length)
+        }
     }
 
-    /// The page as it would be kept: its words without the space at either
-    /// end, ink by ink.
-    func stretches() -> [InkRun] {
-        let all = textStorage.string as NSString
-        let blank = CharacterSet.whitespacesAndNewlines
-        var from = 0
-        var to = all.length
-        while from < to, let scalar = UnicodeScalar(all.character(at: from)), blank.contains(scalar) { from += 1 }
-        while to > from, let scalar = UnicodeScalar(all.character(at: to - 1)), blank.contains(scalar) { to -= 1 }
-        var runs: [InkRun] = []
-        textStorage.enumerateAttribute(.ink, in: NSRange(location: from, length: to - from)) { value, range, _ in
-            let name = (value as? String).flatMap(Ink.init(rawValue:))?.rawValue ?? ink.rawValue
-            let words = all.substring(with: range)
-            if let last = runs.last, last.ink == name {
-                runs[runs.count - 1] = InkRun(ink: name, text: last.text + words)
-            } else {
-                runs.append(InkRun(ink: name, text: words))
-            }
-        }
-        return runs
-    }
+    /// The page as it would be kept: its words with their inks and marks,
+    /// each photo as a marker where it sits.
+    func pieces() -> [PagePiece] { PageText.pieces(of: textStorage, pen: ink) }
 
     override func layoutSubviews() {
         super.layoutSubviews()
@@ -298,6 +522,79 @@ final class RuledTextView: UITextView {
         rules.backgroundColor = UIColor(patternImage: ruleTile())
         sendSubviewToBack(rules)
     }
+}
+
+/// The three marks, small, riding on the keyboard while a page is written
+/// (build 91): a heading, bold, a highlight. Nothing else, and never a
+/// toolbar left on the screen.
+final class MarkBar: UIView {
+    weak var view: RuledTextView?
+    private let heading = UIButton(type: .custom)
+    private let bold = UIButton(type: .custom)
+    private let highlight = UIButton(type: .custom)
+
+    init() {
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 54))
+        autoresizingMask = .flexibleWidth
+        backgroundColor = .clear
+        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
+        glass.layer.cornerRadius = 24
+        glass.layer.cornerCurve = .continuous
+        glass.clipsToBounds = true
+        glass.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(glass)
+        let stack = UIStackView(arrangedSubviews: [heading, bold, highlight])
+        stack.spacing = 2
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        glass.contentView.addSubview(stack)
+        for (button, symbol, label, act) in [
+            (heading, "textformat.size", "Heading", #selector(tapHeading)),
+            (bold, "bold", "Bold", #selector(tapBold)),
+            (highlight, "highlighter", "Highlight", #selector(tapHighlight)),
+        ] {
+            var config = UIButton.Configuration.plain()
+            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .regular))
+            config.baseForegroundColor = .label
+            config.cornerStyle = .capsule
+            button.configuration = config
+            button.configurationUpdateHandler = { button in
+                var config = button.configuration
+                config?.background.backgroundColor = button.isSelected ? UIColor.label.withAlphaComponent(0.12) : .clear
+                config?.baseForegroundColor = .label
+                button.configuration = config
+            }
+            button.accessibilityLabel = label
+            button.addTarget(self, action: act, for: .touchUpInside)
+            button.translatesAutoresizingMaskIntoConstraints = false
+            NSLayoutConstraint.activate([
+                button.widthAnchor.constraint(equalToConstant: 44),
+                button.heightAnchor.constraint(equalToConstant: 44),
+            ])
+        }
+        NSLayoutConstraint.activate([
+            glass.centerXAnchor.constraint(equalTo: centerXAnchor),
+            glass.topAnchor.constraint(equalTo: topAnchor, constant: 2),
+            glass.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
+            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -2),
+            stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 54) }
+
+    func show(heading: Bool, bold: Bool, highlight: Bool) {
+        if self.heading.isSelected != heading { self.heading.isSelected = heading }
+        if self.bold.isSelected != bold { self.bold.isSelected = bold }
+        if self.highlight.isSelected != highlight { self.highlight.isSelected = highlight }
+    }
+
+    @objc private func tapHeading() { view?.toggleHeading() }
+    @objc private func tapBold() { view?.toggleBold() }
+    @objc private func tapHighlight() { view?.toggleHighlight() }
 }
 
 /// The three inks at the foot of the page: small circles, the one in use
@@ -362,8 +659,11 @@ struct PageWriting: View {
     /// The pen in hand: what's written next is in it. Taking up another
     /// leaves what's written as it is.
     @State private var ink = InkWell.last
-    /// What the page held when writing began; nil until that's known.
-    @State private var start: [InkRun]?
+    /// What the page held when writing began, its words and where its
+    /// photos sit; nil until that's known.
+    @State private var start: [PagePiece]?
+    /// A photo put on a page that already has its two (build 91).
+    @State private var full = false
     @State private var handle = EditorHandle()
     @State private var saving = false
     @State private var confirmDiscard = false
@@ -403,8 +703,15 @@ struct PageWriting: View {
     }
 
     private var words: String { text.trimmingCharacters(in: .whitespacesAndNewlines) }
-    /// The page as it stands, ink by ink.
-    private var written: [InkRun] { handle.view?.stretches() ?? [] }
+    /// The page as it stands: its words with their inks and marks, and
+    /// its photos where they sit, as it would be kept.
+    private var written: [PagePiece] { PagePiece.canonical(handle.view?.pieces() ?? []) }
+    /// The page as it was, in the same form.
+    private var was: [PagePiece] { PagePiece.canonical(existing?.laid ?? []) }
+    /// Whether there are any words: a page of photos alone isn't kept.
+    private func hasWords(_ pieces: [PagePiece]) -> Bool {
+        pieces.contains { $0.words.map { !$0.text.isEmpty } ?? false }
+    }
     /// Whether the page will be in a circle's shared journal once kept,
     /// and which circle's.
     private var sharing: String? {
@@ -440,7 +747,7 @@ struct PageWriting: View {
     }
 
     /// Whether that's anything other than what was there.
-    private var changed: Bool { written != (existing?.stretches ?? []) }
+    private var changed: Bool { written != was }
 
     var body: some View {
         let accent = Atmosphere.resolve(raw).palette.accent
@@ -448,8 +755,11 @@ struct PageWriting: View {
             Group {
                 if let start {
                     RuledEditor(
-                        text: $text, ink: ink, start: start, handle: handle, layout: layout, limit: 50_000,
-                        lead: prompt == nil ? 0 : layout.pitch
+                        text: $text, ink: ink, start: start, photos: existing?.photos ?? [],
+                        handle: handle, layout: layout, limit: 50_000,
+                        lead: prompt == nil ? 0 : layout.pitch,
+                        full: { full = true },
+                        day: WidgetSnapshot.day(date)
                     )
                 } else {
                     Color.clear
@@ -545,9 +855,9 @@ struct PageWriting: View {
             }
             // A page being gone on with: its words in their inks, and the
             // pen it was last written with.
-            let held = existing?.stretches ?? []
+            let held = existing?.laid ?? []
             text = existing?.body ?? ""
-            if let last = held.last { ink = Ink.named(last.ink) }
+            if let last = held.compactMap(\.words).last { ink = Ink.named(last.ink) }
             // A new page, and only a new one, is offered somewhere to begin.
             if case .today = target, existing == nil {
                 prompt = WritingPrompt.first(fits: fits)
@@ -566,6 +876,11 @@ struct PageWriting: View {
             Button("Keep Writing", role: .cancel) {}
         } message: {
             Text("A day has one page in each book, and today's in \(taken ?? "that book") is written. Choose another place for this one, or go on with that page there.")
+        }
+        .alert("This page has its two photos", isPresented: $full) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("A page holds two photos. Take one off to put another on.")
         }
         .alert("Leave this page unwritten?", isPresented: $confirmDiscard) {
             Button("Discard", role: .destructive) { close(false) }
@@ -613,12 +928,14 @@ struct PageWriting: View {
     private func done() {
         // The ink is the next page's to start with, whatever happens to this one.
         InkWell.last = ink
-        let runs = written
+        let pieces = written
+        let pending = handle.view?.pending ?? [:]
         // Nothing rewritten and nowhere new to land: as it was.
-        guard runs != (existing?.stretches ?? []) || moves else { close(false); return }
-        // Every word rubbed out of a page that was there: it's being torn out.
-        if runs.isEmpty {
-            confirmDelete = true
+        guard pieces != was || moves else { close(false); return }
+        // Every word rubbed out of a page that was there: it's being torn
+        // out. (A page is its words; photos alone aren't one.)
+        guard hasWords(pieces) else {
+            if existing != nil { confirmDelete = true }
             return
         }
         // A new page, moved while it was written to a book that has
@@ -630,35 +947,79 @@ struct PageWriting: View {
         }
         saving = true
         Task {
-            let kept: Bool
-            if let was = existing {
-                var done = runs == was.stretches ? true : await state.editPage(was, runs: runs)
-                // Somewhere else chosen for it while it was open (build 52).
-                if done, moves {
-                    let now = state.journalPages.first { $0.id == was.id } ?? was
-                    switch landing {
-                    case .asIs: break
-                    case .privately: done = await state.sharePage(now, shared: false)
-                    case .shared: done = await state.sharePage(now, shared: true)
-                    case .person(let person): done = await state.sharePage(now, shared: true, to: person.id)
-                    }
-                }
-                kept = done
-            } else {
-                // A new page, in the book chosen for it (your own, unless
-                // it was a shared one).
-                switch landing {
-                case .asIs, .privately: kept = await state.writeToday(runs, shared: false)
-                case .shared: kept = await state.writeToday(runs, shared: true)
-                case .person(let person): kept = await state.writeToday(runs, shared: true, to: person.id)
-                }
-            }
+            let kept = await keep(pieces, pending: pending)
             saving = false
             if kept {
                 Haptics.pageKept()
                 close(true)
             }
         }
+    }
+
+    /// Keep the page: its words first, with the photos already on it where
+    /// they now sit; then photos taken off go, photos put on go up, and the
+    /// words are kept once more with those in their places (build 91). A
+    /// photo goes up to a page that exists, so a new page is written first.
+    private func keep(_ pieces: [PagePiece], pending: [String: UIImage]) async -> Bool {
+        let named = Set(pieces.compactMap(\.photo))
+        let waiting = named.filter { $0.hasPrefix("pending:") }
+        // Words, and the photos the server knows.
+        let first = PagePiece.canonical(pieces.filter { $0.photo.map { !$0.hasPrefix("pending:") } ?? true })
+        var page: DayPage
+        if let was = existing {
+            if first == PagePiece.canonical(was.laid), waiting.isEmpty {
+                page = was
+            } else {
+                guard let changed = await state.editPage(was, pieces: first) else { return false }
+                page = changed
+            }
+        } else {
+            let made: DayPage?
+            switch landing {
+            case .asIs, .privately: made = await state.writeToday(first, shared: false)
+            case .shared: made = await state.writeToday(first, shared: true)
+            case .person(let person): made = await state.writeToday(first, shared: true, to: person.id)
+            }
+            guard let made else { return false }
+            page = made
+        }
+        // Photos taken off while it was written.
+        for photo in page.photos ?? [] where !named.contains(photo.id) {
+            await state.removePagePhoto(photo, from: page.id)
+        }
+        if !waiting.isEmpty {
+            // Put on in the order they sit, so each new id is known by
+            // what wasn't there before it.
+            var swap: [String: String] = [:]
+            var known = Set((state.photosOnPage(page.id)).map(\.id))
+            for key in pieces.compactMap(\.photo) where waiting.contains(key) {
+                guard let image = pending[key], let jpeg = image.jpegData(compressionQuality: 0.88),
+                      let changed = await state.addPagePhoto(to: page.id, jpeg: jpeg)
+                else { continue }
+                let ids = Set((changed.photos ?? []).map(\.id))
+                if let new = ids.subtracting(known).first { swap[key] = new }
+                known = ids
+                page = changed
+            }
+            // The words once more, each new photo where it was put.
+            let placed = PagePiece.canonical(pieces.compactMap { piece -> PagePiece? in
+                guard let key = piece.photo, key.hasPrefix("pending:") else { return piece }
+                return swap[key].map(PagePiece.photo)
+            })
+            guard let changed = await state.editPage(page, pieces: placed) else { return false }
+            page = changed
+        }
+        // Somewhere else chosen for it while it was open (build 52).
+        if existing != nil, moves {
+            let now = state.journalPages.first { $0.id == page.id } ?? page
+            switch landing {
+            case .asIs: return true
+            case .privately: return await state.sharePage(now, shared: false)
+            case .shared: return await state.sharePage(now, shared: true)
+            case .person(let person): return await state.sharePage(now, shared: true, to: person.id)
+            }
+        }
+        return true
     }
 }
 

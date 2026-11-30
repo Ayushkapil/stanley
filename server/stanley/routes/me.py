@@ -362,7 +362,7 @@ def dismiss_milestone(
 
 
 
-def _page_photo_files(db: Session, storage, zf, page: JournalPage) -> list[str]:
+def _page_photo_files(db: Session, storage, zf, page: JournalPage, at: dict | None = None) -> list[str]:
     """A page's photos written into an export, and their names there."""
     names = []
     for p in db.scalars(select(PagePhoto).where(PagePhoto.page_id == page.id).order_by(PagePhoto.place)).all():
@@ -370,6 +370,8 @@ def _page_photo_files(db: Session, storage, zf, page: JournalPage) -> list[str]:
             name = f"journal/{page.day.isoformat()}-{page.id[:8]}-{p.place + 1}.jpg"
             zf.writestr(name, storage.get(p.blob_key))
             names.append(name)
+            if at is not None:
+                at[name] = p.at
     return names
 
 @router.get("/me/export")
@@ -441,6 +443,9 @@ def export_memories(
         ]
         # Build 45: the journal's own pages, a day each, and what it's called.
         manifest["journal_title"] = user.journal_title
+        manifest["journal_note"] = (
+            "In journal, a page's marks and each photo's photo_at are Unicode code point offsets into that page's text."
+        )
         # Build 76: the photo you chose for its cover, if you chose one.
         manifest["journal_cover"] = None
         if user.journal_cover_key and storage.exists(user.journal_cover_key):
@@ -451,9 +456,15 @@ def export_memories(
             # how many characters of the page are in it.)
             {"day": page.day.isoformat(), "ink": page.ink, "page": page.body}
             | ({"inks": json.loads(page.inks)} if page.inks else {})
+            # (`marks`, build 91: [kind, start, end] for a heading line "h", bold
+            # "b" or highlight "hl"; offsets are Unicode code points into `page`.)
+            | ({"marks": json.loads(page.marks)} if page.marks else {})
             # (`photos`, build 87: the photos you put on the page, as files
             # in the archive.)
-            | ({"photos": photos} if (photos := _page_photo_files(db, storage, zf, page)) else {})
+            | ({"photos": photos} if (photos := _page_photo_files(db, storage, zf, page, at := {})) else {})
+            # (`photo_at`, build 91: where each photo sits in `page`, a code
+            # point offset, or null for one at the top.)
+            | ({"photo_at": at} if photos else {})
             # (`shared_with`, build 51: the circle whose shared journal the
             # page is in; `shared_with_person`, build 52, the one person it
             # was shared with instead.)

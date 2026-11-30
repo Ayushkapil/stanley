@@ -522,10 +522,16 @@ struct DayPage: Codable, Identifiable, Hashable {
     /// The photos its writer put on it (build 87), at most two. Nil from a
     /// server before 87.
     var photos: [PagePhoto]? = nil
+    /// The page as it's kept since build 91: words with their inks and
+    /// marks, and each photo where it sits. Nil from an older server.
+    var pieces: [PagePiece]? = nil
 
     /// The page as stretches of ink, whichever way it was kept: one
     /// stretch for a page in one ink.
     var stretches: [InkRun] { InkRun.stretches(body: body, ink: ink, runs: runs) }
+    /// The page as pieces, whichever way it came: an older server's photos
+    /// first, as they were shown, then its stretches.
+    var laid: [PagePiece] { PagePiece.laid(pieces, body: body, stretches: stretches, photos: photos) }
     var isShared: Bool { shared == true }
     /// Where it is, in a few words: "Third Floor", "Ruby"; nil if it's yours alone.
     var sharedWith: String? {
@@ -553,8 +559,11 @@ struct SharedPage: Codable, Identifiable, Hashable {
     let to: UserBrief?
     /// Its photos (build 87): whoever reads the page sees them.
     var photos: [PagePhoto]? = nil
+    /// Its words, marks and photos in their places (build 91).
+    var pieces: [PagePiece]? = nil
 
     var stretches: [InkRun] { InkRun.stretches(body: body, ink: ink, runs: runs) }
+    var laid: [PagePiece] { PagePiece.laid(pieces, body: body, stretches: stretches, photos: photos) }
 }
 
 /// A photo on a journal page (build 87), placed there by its writer as an
@@ -567,6 +576,11 @@ struct PagePhoto: Codable, Identifiable, Hashable {
     let width: Int
     let height: Int
     let turn: Double
+    /// Where it sits in the page's words (build 91), counted in the
+    /// server's characters; the pieces say the same thing in a form the
+    /// phone uses. Nil for a photo from before 91: it's in the band over
+    /// the words, where it always was.
+    var at: Int? = nil
 
     /// Width over height, never zero.
     var aspect: CGFloat { CGFloat(max(width, 1)) / CGFloat(max(height, 1)) }
@@ -637,6 +651,160 @@ struct InkRun: Codable, Hashable {
     static func stretches(body: String, ink: String, runs: [InkRun]?) -> [InkRun] {
         if let runs, runs.count > 1, runs.map(\.text).joined() == body { return runs }
         return [InkRun(ink: ink, text: body)]
+    }
+}
+
+/// Words on a page that are alike all through (build 91): one ink, and
+/// pressed hard, highlighted or set as a heading, or not.
+struct PageWords: Hashable {
+    var ink: String
+    var text: String
+    var bold = false
+    var highlight = false
+    var heading = false
+
+    func alike(_ other: PageWords) -> Bool {
+        ink == other.ink && bold == other.bold && highlight == other.highlight && heading == other.heading
+    }
+}
+
+/// A page as it's kept since build 91: its words in pieces, each alike all
+/// through, and each photo as a marker where it sits. The words of the text
+/// pieces, joined, are the page's body exactly; marks are stored on the
+/// server as ranges over that body, never as markup in it. Sent and read
+/// as pieces so the phone never counts characters the server's way.
+enum PagePiece: Codable, Hashable {
+    case words(PageWords)
+    case photo(String)
+
+    private enum Key: String, CodingKey { case ink, text, b, hl, h, photo }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: Key.self)
+        if let id = try c.decodeIfPresent(String.self, forKey: .photo) {
+            self = .photo(id)
+            return
+        }
+        self = .words(PageWords(
+            ink: try c.decodeIfPresent(String.self, forKey: .ink) ?? "black",
+            text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
+            bold: try c.decodeIfPresent(Bool.self, forKey: .b) ?? false,
+            highlight: try c.decodeIfPresent(Bool.self, forKey: .hl) ?? false,
+            heading: try c.decodeIfPresent(Bool.self, forKey: .h) ?? false
+        ))
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: Key.self)
+        switch self {
+        case .photo(let id): try c.encode(id, forKey: .photo)
+        case .words(let w):
+            try c.encode(w.ink, forKey: .ink)
+            try c.encode(w.text, forKey: .text)
+            if w.bold { try c.encode(true, forKey: .b) }
+            if w.highlight { try c.encode(true, forKey: .hl) }
+            if w.heading { try c.encode(true, forKey: .h) }
+        }
+    }
+
+    /// As it's sent: a flag only when it's set.
+    var json: [String: Any] {
+        switch self {
+        case .photo(let id): return ["photo": id]
+        case .words(let w):
+            var out: [String: Any] = ["ink": w.ink, "text": w.text]
+            if w.bold { out["b"] = true }
+            if w.highlight { out["hl"] = true }
+            if w.heading { out["h"] = true }
+            return out
+        }
+    }
+
+    var words: PageWords? { if case .words(let w) = self { w } else { nil } }
+    var photo: String? { if case .photo(let id) = self { id } else { nil } }
+
+    /// A page's words, joined.
+    static func text(_ pieces: [PagePiece]) -> String { pieces.compactMap(\.words?.text).joined() }
+
+    /// The page as pieces: the server's when they add up to its words,
+    /// else (an older server) its photos first and its stretches.
+    static func laid(_ pieces: [PagePiece]?, body: String, stretches: [InkRun], photos: [PagePhoto]?) -> [PagePiece] {
+        if let pieces, text(pieces) == body { return pieces }
+        return (photos ?? []).map { .photo($0.id) } + stretches.map { .words(PageWords(ink: $0.ink, text: $0.text)) }
+    }
+
+    /// Pieces in their one form, the way the server keeps them: the page's
+    /// ends trimmed of blank space, a heading never on the line's end,
+    /// neighbouring words alike made one, nothing empty, each piece's words
+    /// composed. Two cuts of the same page come out equal.
+    static func canonical(_ pieces: [PagePiece]) -> [PagePiece] {
+        var split: [PagePiece] = []
+        // A heading is the line's words, not the break after them.
+        for piece in pieces {
+            guard case .words(let w) = piece, w.heading, w.text.contains("\n") else {
+                split.append(piece)
+                continue
+            }
+            var line = ""
+            for ch in w.text {
+                if ch == "\n" {
+                    if !line.isEmpty { split.append(.words(PageWords(ink: w.ink, text: line, bold: w.bold, highlight: w.highlight, heading: true))) }
+                    split.append(.words(PageWords(ink: w.ink, text: "\n", bold: w.bold, highlight: w.highlight)))
+                    line = ""
+                } else {
+                    line.append(ch)
+                }
+            }
+            if !line.isEmpty { split.append(.words(PageWords(ink: w.ink, text: line, bold: w.bold, highlight: w.highlight, heading: true))) }
+        }
+        // Words on both sides of a photo with no break between them would
+        // run together as plain text (the export, search, a printed book)
+        // though the photo stands between them on the page: a break goes
+        // in under the photo, where the words already begin a line.
+        var glued: [PagePiece] = []
+        for (i, piece) in split.enumerated() {
+            glued.append(piece)
+            guard case .photo = piece, i + 1 < split.count, case .words(let next) = split[i + 1],
+                  !next.text.hasPrefix("\n") else { continue }
+            let before = split[..<i].last { if case .words = $0 { return true } else { return false } }
+            guard case .words(let last)? = before, !last.text.isEmpty, !last.text.hasSuffix("\n") else { continue }
+            glued.append(.words(PageWords(ink: next.ink, text: "\n")))
+        }
+        split = glued
+        // The ends trimmed, across pieces, photos left where they are.
+        func trim(_ list: inout [PagePiece], leading: Bool) {
+            let indices = leading ? Array(list.indices) : Array(list.indices.reversed())
+            for i in indices {
+                guard case .words(var w) = list[i] else { continue }
+                let kept = leading
+                    ? String(w.text.drop { $0.isWhitespace || $0.isNewline })
+                    : String(w.text.reversed().drop { $0.isWhitespace || $0.isNewline }.reversed())
+                w.text = kept
+                list[i] = .words(w)
+                if !kept.isEmpty { break }
+            }
+        }
+        trim(&split, leading: true)
+        trim(&split, leading: false)
+        var out: [PagePiece] = []
+        for piece in split {
+            if case .words(let w) = piece {
+                if w.text.isEmpty { continue }
+                if case .words(let last)? = out.last, last.alike(w) {
+                    out[out.count - 1] = .words(PageWords(ink: w.ink, text: last.text + w.text, bold: w.bold, highlight: w.highlight, heading: w.heading))
+                    continue
+                }
+            }
+            out.append(piece)
+        }
+        // Composed (NFC), each piece whole, as the server keeps words: an
+        // accent typed as two characters is then the same one on both
+        // sides, and the pieces read back are the pieces sent.
+        return out.map { piece in
+            guard case .words(var w) = piece else { return piece }
+            w.text = w.text.precomposedStringWithCanonicalMapping
+            return .words(w)
+        }
     }
 }
 

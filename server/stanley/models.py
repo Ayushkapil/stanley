@@ -508,6 +508,11 @@ class JournalPage(Base):
     # many characters of `body` are in it, in order: [["black", 40],
     # ["blue", 12]]. Null for a page that's all in `ink`.
     inks: Mapped[str | None] = mapped_column(Text, nullable=True)
+    # Build 91: marks on the words, kept beside the plain `body` and never
+    # in it. JSON, [[kind, start, end], ...]: kind "h" (a heading line), "b"
+    # (bold) or "hl" (highlight); offsets are code points into `body`,
+    # half-open. Null for a page with none.
+    marks: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Build 51: a page its writer has put in a circle's shared journal, and
     # which circle's. Until then (and again if they take it back) nobody
     # else reads it. It's still the day's one page, and still in their own
@@ -543,6 +548,9 @@ class PagePhoto(Base):
     owner_id: Mapped[str] = mapped_column(ForeignKey("users.id"), index=True)
     place: Mapped[int] = mapped_column(Integer)
     turn: Mapped[int] = mapped_column(Integer, default=0)
+    # Build 91: where in the page's words it sits, a code point offset into
+    # `body` (0..len). Null: not placed, drawn at the top of the page.
+    at: Mapped[int | None] = mapped_column(Integer, nullable=True)
     blob_key: Mapped[str] = mapped_column(String(128))
     width: Mapped[int] = mapped_column(Integer)
     height: Mapped[int] = mapped_column(Integer)

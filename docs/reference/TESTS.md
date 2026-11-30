@@ -4,7 +4,7 @@
 
 ## Tests
 
-**864 passing** (build 90) (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
+**891 passing** (build 91) (`cd server && .venv/bin/python -m pytest`). Strong coverage of the
 hard logic: physics (Hypothesis property tests across DST/timezones), full decay
 lifecycle at exact boundaries, A1/A2, deletion cascades, block bidirectionality,
 likes-no-count, Returned priority/dismiss/rest/tombstone, the circle's board
@@ -157,7 +157,33 @@ deleted, never across a block), a circle's newest, writers as faces as
 the reader can read them, a month starting at the account or the day you
 joined, members only, `bad_month`, no payload carrying a mark or a
 count, and `GET /photos/{id}` opening a day's entry by the same rule
-(held once faded, nothing across a block, deleted or outside the circle). `tests/test_books_apart.py` (build 87) holds the books apart: no
+(held once faded, nothing across a block, deleted or outside the circle). `tests/test_page_marks.py` (build 91, fifteen) holds a page's
+marks and where its photos sit: an old page (two inks, one ink, with
+a photo) reads exactly as it did, its body, runs and photos untouched
+and its photos unplaced; an older database gaining the columns with
+its pages kept; marks stored as code-point ranges in their canonical form (a
+heading widened to whole lines, empty ranges gone, offsets shifted by
+trimming); photo markers placing photos, the rest unplaced; pieces
+round-tripping; pieces winning over body, an empty page or a bad ink
+refused; an old build leaving marks and placements alone when its
+words stand, and clearing the marks when its rewrite changes them; a
+photo put on from the menu landing after the last word; the circle
+reading a shared page's marks, and a private page's in nothing it's
+sent; the export carrying marks and `photo_at`.
+`tests/test_page_format.py` (build 91, twelve: three for each of four
+pages) and the phone's `PageFormatTests` (six) read the same pages,
+`ios/StanleyTests/PageFormatCases.json`: an emoji with its variation
+selector, a combining accent written decomposed and one that stays two
+scalars, a family of five scalars joined, and a mark or a photo starting
+or ending right after each. On the phone, the editor's attributed words
+(counted in UTF-16) save as exactly the fixture's pieces, scalar by
+scalar, composed and with alike neighbours joined; counted in scalars
+they put every mark and photo over the characters the server keeps them
+over; and the server's pieces, opened and saved untouched, twice, change
+nothing. On the server, those pieces store as the fixture's body, marks
+and photo offsets, over the same characters; pieces cut mid-word and left
+decomposed store the same; and saving what came back changes nothing.
+`tests/test_books_apart.py` (build 87) holds the books apart: no
 private page in any response anyone else is sent, nor in a circle
 response its writer is sent; paging through either book never crossing;
 a page a day in each book (a shared page then a private one the same

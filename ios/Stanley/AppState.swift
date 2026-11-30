@@ -1768,9 +1768,26 @@ final class AppState {
     /// what was there. `shared` is the book (build 87: a day has a page in
     /// each, and one never stops the other): true, the shared journal of
     /// the circle on screen, with `to` one person in it; false, your own.
-    func writeToday(_ runs: [InkRun], shared: Bool, to recipient: String? = nil) async -> Bool {
+    /// A page as it's sent since build 91: its pieces (words with their
+    /// marks, photos where they sit), and its words ink by ink for a
+    /// server from before 91, which keeps those and nothing else.
+    private func inked(_ pieces: [PagePiece]) -> [String: Any?] {
+        var runs: [InkRun] = []
+        for words in pieces.compactMap(\.words) {
+            if let last = runs.last, last.ink == words.ink {
+                runs[runs.count - 1] = InkRun(ink: words.ink, text: last.text + words.text)
+            } else {
+                runs.append(InkRun(ink: words.ink, text: words.text))
+            }
+        }
+        var fields = inked(runs)
+        fields["pieces"] = pieces.map(\.json)
+        return fields
+    }
+
+    func writeToday(_ pieces: [PagePiece], shared: Bool, to recipient: String? = nil) async -> DayPage? {
         do {
-            var fields = inked(runs)
+            var fields = inked(pieces)
             fields["tz"] = TimeZone.current.identifier
             fields["shared"] = shared
             if shared, let recipient { fields["recipient_id"] = recipient }
@@ -1784,39 +1801,41 @@ final class AppState {
             // as the shared days arrive.
             if page.isShared || was?.isShared == true { Task { await loadShared() } }
             if shared, recipient != nil { sentToSomeone() }
-            return true
+            return page
         } catch {
             surface(error)
-            return false
+            return nil
         }
     }
 
-    /// Rewrite a page already in the book (`runs`), or set the whole of
+    /// Rewrite a page already in the book (`pieces`), or set the whole of
     /// it in one ink (`ink`, the long press's Change Ink).
-    func editPage(_ page: DayPage, runs: [InkRun]? = nil, ink: Ink? = nil) async -> Bool {
-        var fields: [String: Any?] = runs.map(inked) ?? [:]
+    @discardableResult
+    func editPage(_ page: DayPage, pieces: [PagePiece]? = nil, ink: Ink? = nil) async -> DayPage? {
+        var fields: [String: Any?] = pieces.map(inked) ?? [:]
         if let ink { fields["ink"] = ink.rawValue }
         do {
             let changed: DayPage = try await api.send("PATCH", "/me/journal/pages/\(page.id)", json: fields)
             place(changed)
             if changed.isShared { Task { await loadShared() } }
-            return true
+            return changed
         } catch {
             surface(error)
-            return false
+            return nil
         }
     }
 
     /// A photo put on one of your pages (build 87), in whichever book it's
     /// in. A page holds two; the server refuses a third.
-    func addPagePhoto(to pageId: String, jpeg: Data) async -> Bool {
+    @discardableResult
+    func addPagePhoto(to pageId: String, jpeg: Data) async -> DayPage? {
         do {
             let changed = try await api.addPagePhoto(to: pageId, jpeg: jpeg)
             placed(changed)
-            return true
+            return changed
         } catch {
             surface(error)
-            return false
+            return nil
         }
     }
 
