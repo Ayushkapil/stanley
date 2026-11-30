@@ -67,14 +67,24 @@ enum LandingNews {
         return writers
     }
 
-    /// "Ruby wrote", "Ruby and Sam wrote", "Ruby, Sam and others wrote":
-    /// names, never how many.
+    /// "Ruby wrote", "Ruby and Sam wrote": two names at most, however many
+    /// wrote, and no word that stands for the rest ("and others" was one,
+    /// until build 89). The faces beside them carry the rest.
     static func who(_ names: [String]) -> String {
         switch names.count {
         case 0: ""
         case 1: names[0]
-        case 2: "\(names[0]) and \(names[1])"
-        default: "\(names[0]), \(names[1]) and others"
+        default: "\(names[0]) and \(names[1])"
+        }
+    }
+
+    /// What VoiceOver says for the faces it can't see: every name, joined
+    /// as a sentence joins them, and still no number.
+    static func everyone(_ names: [String]) -> String {
+        switch names.count {
+        case 0: ""
+        case 1: names[0]
+        default: names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1]
         }
     }
 }

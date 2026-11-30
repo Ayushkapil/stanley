@@ -44,13 +44,25 @@ final class LandingNewsTests: XCTestCase {
         XCTAssertNotEqual(names.first, nil)
     }
 
-    /// Names, never a number, however many wrote.
-    func testWhoSaysNoNumber() {
+    /// Two names at most, however many wrote, and no word for the rest
+    /// (build 89 took out "and others"): the faces carry them.
+    func testWhoNamesTwoAtMost() {
         XCTAssertEqual(LandingNews.who(["Ruby"]), "Ruby")
         XCTAssertEqual(LandingNews.who(["Ruby", "Sam"]), "Ruby and Sam")
         let many = LandingNews.who(["Ruby", "Sam", "Wren", "Ada", "Kai"])
-        XCTAssertEqual(many, "Ruby, Sam and others")
+        XCTAssertEqual(many, "Ruby and Sam")
+        for word in ["other", "more", "few", "several", "many", "+"] {
+            XCTAssertFalse(many.lowercased().contains(word), word)
+        }
         XCTAssertNil(many.rangeOfCharacter(from: .decimalDigits))
+    }
+
+    /// VoiceOver, which can't see the faces, hears every name, and still
+    /// no number.
+    func testEveryoneIsSpokenByName() {
+        XCTAssertEqual(LandingNews.everyone(["Ruby"]), "Ruby")
+        XCTAssertEqual(LandingNews.everyone(["Ruby", "Sam", "Wren"]), "Ruby, Sam and Wren")
+        XCTAssertNil(LandingNews.everyone(["Ruby", "Sam", "Wren"]).rangeOfCharacter(from: .decimalDigits))
     }
 
     func testSeenSurvivesItsOwnStorage() {

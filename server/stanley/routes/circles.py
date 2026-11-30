@@ -198,7 +198,8 @@ def my_circles(
     build 54 each carries its journal's cover photo for this reader (an id
     and a signed link, `sharing.cover`), the day the reader joined, and
     (build 56) the first day of its journal they can read, or None while
-    it's empty, and (build 57) whether they muted its journal's notices."""
+    it's empty, and whether they've quieted it (build 89's Quiet This
+    Circle; build 57's journal mute, the field's old name kept)."""
     now = clock.now()
     rows = db.execute(
         select(Membership, Circle)
@@ -232,9 +233,12 @@ def mute_journal(
     db: Session = Depends(get_db, scope="function"),
     user: User = Depends(get_current_user),
 ):
-    """Build 57: this circle's shared journal sends you no notices (§10 N7),
-    or does again. Yours alone: nobody is told, and nothing else about the
-    journal changes. Members only."""
+    """Quiet This Circle (build 89; build 57's journal mute, the route's old
+    name kept so earlier builds work): the circle sends you no notices,
+    none of N1, N5, N7 or N8 (`notifications.py`), or does again; the app
+    shows nothing new from it on the Journal's first page. A letter to you
+    is from a person and isn't quieted. Yours alone: nobody is told, and
+    nothing in the circle changes. Members only."""
     membership, _ = membership_in(db, user, circle_id)
     membership.journal_muted = body.muted
     return {"muted": bool(membership.journal_muted)}

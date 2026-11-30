@@ -8,9 +8,11 @@ import SwiftUI
 // covers are still there, a tap on the book's name or a long press on its
 // card away (`BookView`).
 //
-// Nothing here counts anything. Who wrote is said as faces and names
-// ("Ruby and Sam wrote in Third Floor", "…and others"), a letter as "a
-// letter", the question as open or not. The unread dot is a presence.
+// Nothing here counts anything. Who wrote is said as faces and at most two
+// names ("Ruby and Sam wrote in Third Floor"; build 89 took out "…and
+// others", a worded count): the faces carry the rest. A letter is "a
+// letter", the question open or not. The unread dot is a presence. A
+// quiet circle (Quiet This Circle) has neither dot nor row.
 
 /// One row of the strip.
 struct LandingRow: Identifiable, Hashable {
@@ -244,7 +246,7 @@ struct LandingStrip: View {
                 Button { tap(row) } label: {
                     HStack(spacing: 10) {
                         leading(row)
-                            .frame(width: 32, alignment: .leading)
+                            .frame(minWidth: 32, alignment: .leading)
                         Text(row.text)
                             .font(.subheadline)
                             .foregroundStyle(.primary)
@@ -271,7 +273,8 @@ struct LandingStrip: View {
         switch row.kind {
         case .wrote:
             FaceCluster(
-                faces: row.faces.prefix(3).enumerated().map { index, face in
+                // The faces carry who wrote; the words name two at most.
+                faces: row.faces.prefix(4).enumerated().map { index, face in
                     (id: face.id ?? "\(index)", url: face.avatarUrl, name: face.displayName)
                 },
                 size: 24

@@ -144,10 +144,17 @@ guarded by tests; treat a change to any of them as a spec change.
   tab, behind a soft sheet of Stanley's first (`AskToNotify`, below). Never to
   the writer, across a block neither way, nothing for a rewrite in
   place or a page made private. **A page is quiet while the recipient
-  has muted the circle it's in** ("Mute Pages Written to You" in
-  Settings → Circle, or the journal's cover; `memberships.
-  journal_muted`). **A letter answers to no circle's mute** (build 60:
-  it's from a person, not a circle); only the switch quiets it. **At
+  has quieted the circle it's in.** **Quiet This Circle** (build 89, a
+  product decision: Ayush, 2026-11-30, "One setting, one meaning"; it
+  was build 57's "Mute Pages Written to You") is one switch with one
+  meaning, in Settings → Circle or on the journal's cover: the circle
+  sends that person no notification at all (no Circle Posts, no page
+  written to them, no nudge, and its posts make no digest), and on the
+  Journal's landing it has no unread dot and no rows in the strip.
+  `memberships.journal_muted`, the old name kept. **A letter answers to
+  no circle's quiet** (build 60: it's from a person, not a circle); only
+  the switch quiets it. LAST_LIGHT and the reminders aren't the
+  circle's and aren't quieted either. **At
   most one an hour from each sender to each recipient**, pages and
   letters together: a second inside the hour is skipped, never stacked
   or summed. A tap opens the page or the letter. It carries a name, as
@@ -333,7 +340,9 @@ guarded by tests; treat a change to any of them as a spec change.
   2026-11-29, "Make the Journal tab open on today's page"; board L2): the
   page shown is always today's, in the book chosen from the row beneath
   it, and under that a "while you were away" strip (who wrote, a letter,
-  the day's question), as faces and names, **never a count**. What's
+  the day's question), as faces and **at most two names** (build 89 took
+  out "and others", a worded count; the faces carry the rest), **never a
+  count**. What's
   "unread" is kept on the phone alone (`LandingSeen`); the server is
   never told what anyone has read. The covers, an opened cover and the
   mood sheet are demoted, not deleted: a tap on the book's name over the
@@ -528,7 +537,7 @@ rule, the architecture, or the repo's way of working changes.
 
 ## Tests
 
-`cd server && .venv/bin/python -m pytest -q` (842 passing as of build 87).
+`cd server && .venv/bin/python -m pytest -q` (848 passing as of build 89).
 Physics uses Hypothesis property tests across DST/timezones; invariants A1/A2,
 decay boundaries, deletion cascades and "no counts" are all guarded. Coverage by
 area is in `docs/reference/TESTS.md`. iOS: build for the simulator with

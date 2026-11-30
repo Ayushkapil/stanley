@@ -62,6 +62,9 @@ enum PolicyNotice {
             "Nudges: once you've answered the day's question, you can tap once to tell the people who haven't that you're waiting. Each gets a notice with your name and nothing else, never more than one a day. It's on until you turn it off in Settings → Quiet.",
             "You can put up to two photos on a page of your journal. They're kept with the page, stored like your other photos, and seen only by whoever you share the page with.",
         ]),
+        Revision(day: "2026-11-30", title: "November 30, 2026", changes: [
+            "Mute Pages Written to You is now Quiet This Circle, and it covers more: a quiet circle sends you no notifications at all, its book shows no dot, and nothing from it is listed under today's page in the Journal. A letter to you still comes, since it's from a person. If you had muted a circle's pages, that circle is now quiet. You can turn it off in Settings → Circle.",
+        ]),
     ]
 
     static var current: Revision { revisions[revisions.count - 1] }

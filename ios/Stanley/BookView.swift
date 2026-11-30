@@ -1104,10 +1104,16 @@ struct BookView: View {
     /// A letter to you whose day has come.
     private var readyLetter: Letter? { state.lettersReceived.sealed.first { $0.deliverable == true } }
 
+    /// A circle quieted (build 89, Quiet This Circle): no notice, no dot,
+    /// no row for it on the landing.
+    private func quiet(_ circle: String) -> Bool {
+        state.circles.first { $0.id == circle }?.journalMuted == true
+    }
+
     /// Each circle's pages by others not yet seen here, and whether
-    /// they're any.
+    /// they're any. None for a quiet circle.
     private func fresh(in circle: String) -> [SharedPage] {
-        guard let me = state.myId else { return [] }
+        guard let me = state.myId, !quiet(circle) else { return [] }
         let seen = LandingSeen(raw: seenRaw).seen(by: me, in: circle)
         return LandingNews.fresh(in: state.recentShared[circle] ?? [], seen: seen)
     }
@@ -1135,14 +1141,14 @@ struct BookView: View {
             let first = pages.min { $0.day < $1.day }?.id
             rows.append(LandingRow(
                 kind: .wrote(circleId: circle.id, firstPage: first), faces: writers,
-                text: text, spoken: "\(who) wrote in \(circle.name)"
+                text: text, spoken: "\(LandingNews.everyone(writers.map(\.displayName))) wrote in \(circle.name)"
             ))
         }
         if let letter = readyLetter {
             let said = letter.sender.map { "A letter from \($0.displayName) is ready to open" } ?? "A letter is ready to open"
             rows.append(LandingRow(kind: .letter(letter.id), text: AttributedString(said), spoken: said))
         }
-        if let question = state.question, question.open, question.answer == nil, let circle = state.circle {
+        if let question = state.question, question.open, question.answer == nil, let circle = state.circle, !quiet(circle.id) {
             var text = AttributedString("Today's question is open in ")
             var name = AttributedString(circle.name)
             name.font = .subheadline.weight(.semibold)

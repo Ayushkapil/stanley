@@ -4,8 +4,8 @@ person tells that person, "{name} wrote you a page"; a sealed letter tells
 its recipient, "{name} sent you a letter". A page in the whole circle's
 journal tells nobody, nor does a private page. On until turned off (build
 60), never to the writer, never for a rewrite in place, never across a
-block, a page never while its circle is muted (a letter answers to no
-circle's mute), at most one an hour from each sender to each
+block, a page never while its circle is quieted (build 89's Quiet This
+Circle, which was this mute; a letter answers to no circle's quiet), at most one an hour from each sender to each
 recipient, no count anywhere, and handed to Apple only after the response
 with the ids the app needs beside the words.
 
@@ -284,9 +284,10 @@ def test_circles_say_whether_they_are_muted(circle):
     assert c["journal_muted"] is False
 
 
-def test_a_muted_circle_quiets_its_pages_and_nothing_else(circle, db, clock):
-    """Ben mutes floor 3: Cam's page for him there is quiet; Ana's letter,
-    from a person and not a circle, still reaches him (build 60)."""
+def test_a_quiet_circle_quiets_its_pages_but_not_a_letter(circle, db, clock):
+    """Ben quiets floor 3: Cam's page for him there is quiet; Ana's letter,
+    from a person and not a circle, still reaches him (build 60). The rest
+    of what a quiet circle doesn't send is in `test_quiet_circle.py`."""
     everyone_asks(circle)
     mute(circle.ben, circle.id)
     write(circle.cam, "For you, Ben.", shared=True, to=circle.ben.id)

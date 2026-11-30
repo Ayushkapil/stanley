@@ -18,6 +18,9 @@ from html import escape
 
 CONTACT = "ayushkapileshwar@gmail.com"
 # The Terms' date, and the Privacy Policy's own. The Privacy Policy changed on
+# November 30, 2026 (build 89): Quiet This Circle, which was the mute for
+# a circle's pages, now quiets everything the circle sends and its news on
+# the Journal's first page; a letter still comes. Before that, on
 # November 29, 2026 (build 85): the circle's question is asked daily, its
 # answers kept as a page in each member's journal (in the circle's shared
 # journal since build 87, the wording changed the same day), and a seventh notice,
@@ -54,7 +57,7 @@ CONTACT = "ayushkapileshwar@gmail.com"
 # their circle who turned it on (build 37); and November 4: the board's own notes (build 27) and Face ID or
 # Touch ID (build 29).
 EFFECTIVE = "November 19, 2026"
-PRIVACY_EFFECTIVE = "November 29, 2026"
+PRIVACY_EFFECTIVE = "November 30, 2026"
 
 PRIVACY: list[tuple[str | None, list[str]]] = [
     (
@@ -62,7 +65,7 @@ PRIVACY: list[tuple[str | None, list[str]]] = [
         [
             "Stanley is built by Ayush Kapileshwar. This policy explains what data Stanley collects, how it's used, and your rights.",
             "Stanley is a small app for small circles of people who know each other: one post a day, seen only by your circle, fading unless someone keeps it. We've tried to collect only what that needs, and to say plainly what it is. When this policy says “we” or “us”, it means Stanley and the person who builds it.",
-            "This policy covers the Stanley app for iPhone and the server it talks to. It's effective November 29, 2026.",
+            "This policy covers the Stanley app for iPhone and the server it talks to. It's effective November 30, 2026.",
         ],
     ),
     (
@@ -75,7 +78,7 @@ PRIVACY: list[tuple[str | None, list[str]]] = [
             "- Your profile photo, if you add one",
             "- Your bio, if you write one",
             "- The circles you're in, when you joined them, and which ones you started",
-            "- Your settings, such as which notifications you've turned on and which circles you've muted",
+            "- Your settings, such as which notifications you've turned on and which circles you've quieted",
             "## Content you create",
             "- Photos you post. We keep each one at full size, with smaller copies for the app to show",
             "- When each photo was taken. That's the only photo metadata we keep: everything else, including any location, is removed before a photo is stored",
@@ -158,7 +161,7 @@ PRIVACY: list[tuple[str | None, list[str]]] = [
             "## Your circle",
             "Your photos, captions, places, stories and tags are seen by the members of the circle you post them to, and your profile by the people who share a circle with you. Likes and holds are different: only the person who posted a photo sees who liked or held it, as faces, never as a number.",
             "When you post a photo, the people in that circle who turned on Circle Posts get a notice with your name, saying you shared a moment. It carries nothing else: not the photo, the caption or the place. People you've blocked, and people who have blocked you, don't get it.",
-            "A page you share with one person, and a sealed letter you send to one person, tell that person, unless they turned off Written to You: a notice with your name, saying you wrote them a page or sent them a letter. It never carries your words, the date a letter opens, or a number. A page you put in a circle's shared journal notifies nobody, and neither does a private page or a letter to your circle. People you've blocked, and people who have blocked you, don't get it, nor, for a page, does anyone who has muted the circle it's in (a letter comes from you, not a circle, so no circle's mute stops it), and nobody gets more than one an hour from you. Rewriting a page where it already is, or making it private, notifies nobody.",
+            "A page you share with one person, and a sealed letter you send to one person, tell that person, unless they turned off Written to You: a notice with your name, saying you wrote them a page or sent them a letter. It never carries your words, the date a letter opens, or a number. A page you put in a circle's shared journal notifies nobody, and neither does a private page or a letter to your circle. People you've blocked, and people who have blocked you, don't get it, nor, for a page, does anyone who has quieted the circle it's in (a letter comes from you, not a circle, so quieting a circle doesn't stop it), and nobody gets more than one an hour from you. Rewriting a page where it already is, or making it private, notifies nobody.",
             "Once you've answered your circle's question of the day, you can tap once to tell the people who haven't answered yet that you're waiting: each gets a notice with your name, saying you're still waiting on them, unless they turned off Nudges. It carries nothing else: not the question, your answer or a number. Nobody gets more than one a day, from anyone in any circle, none is sent between 11 at night and 8 in the morning where they are, and people you've blocked, and people who have blocked you, don't get it. Answering, and reading the answers, notify nobody.",
             "Your journal entries, your reflections and the mark you may leave on your day (one of five, with no labels) are never shown to anyone but you, and neither are the pages of your journal unless you share one, nor a photo you choose for its cover. A page you share with a circle goes into that circle's shared journal, where its members can read it with your name on it, from the day they joined the circle. The photos you put on a page go where the page does: on a page you haven't shared, nobody else sees them. A page you share with one person in a circle is read by that person and you only: nobody else in the circle sees it. You can make a page private again at any time. A reader can leave one heart on a shared page: only the person who wrote the page sees who left one, and Stanley never counts them. Leaving a heart notifies nobody. Your answer to your circle's question of the day is sealed until everyone in the circle has answered it, or until that day has ended for all of them, at the last midnight among them. Until then, once you've answered, you see who is still to answer, as faces, never how many, and nobody sees anyone's words. Then everyone in the circle can read that day's answers together, whether they answered or not, and they're kept as that day's page in the circle's shared journal. Until then, the answer you gave is shown to you alone there, as that day's page waiting to open. People who join later don't see the days before they joined. The answers to the weekly questions Stanley asked before stay in the circle's journal.",
             "Once a month you can write your circle a letter. It is unsigned. When the month's letters open, everyone who was in the circle then reads each letter's words with no name, face or time on it, in an order that says nothing about who wrote it or when, and nobody is told who has written one. A letter is anonymous to your circle, not to us: our server keeps a record of who wrote each letter, so that you can change or delete yours and so that a reported letter can be acted on, and the person who runs Stanley can see who wrote a letter that has been reported. Blocking someone doesn't hide a letter, yours from them or theirs from you, because a letter that disappeared when you blocked someone would tell you who wrote it. If you leave a circle, your letter goes with you only while it is still sealed. And what you write can give you away by itself: a letter is only as anonymous as its words.",
@@ -200,7 +203,7 @@ PRIVACY: list[tuple[str | None, list[str]]] = [
             "- Export: your held memories, with their captions and places and your journal entries on them, the pages of your journal with the photos on them and the photo you chose for its cover, the marks you left on your days, your reflections, your answers to your circle's questions, and the letters you've written to your circles that are still on our servers, any time from Settings → Privacy & Security → Export My Memories",
             "- Change: your name, username, bio and photo, any time, from the You tab",
             "- Delete: a page of your journal, a journal entry or a reflection, any time, from where you read it; your account, any time, from Settings → Privacy & Security → About Your Account → Delete Account",
-            "- Notifications: five of the seven are off until you turn them on in Settings → Quiet; Written to You and Nudges are on until you turn them off there. None reaches your phone unless you allow Stanley's notifications in iOS, and you can turn any of them off in either place. Two of them are reminders you set for yourself, to leave a note or to share a photo, at a time of day you choose; each is sent at most once a day, and only if you haven't already done it. One, Written to You, tells you when someone writes a page to you or sends you a letter, and you can mute the pages for any one circle. One, Nudges, is on until you turn it off: it tells you when someone in your circle who has answered the day's question is still waiting on yours",
+            "- Notifications: five of the seven are off until you turn them on in Settings → Quiet; Written to You and Nudges are on until you turn them off there. None reaches your phone unless you allow Stanley's notifications in iOS, and you can turn any of them off in either place. Two of them are reminders you set for yourself, to leave a note or to share a photo, at a time of day you choose; each is sent at most once a day, and only if you haven't already done it. One, Written to You, tells you when someone writes a page to you or sends you a letter. You can quiet any one circle in Settings → Circle: it then sends you no notifications at all and shows nothing new on the Journal's first page, though a letter to you still comes, since it's from a person, not the circle. One, Nudges, is on until you turn it off: it tells you when someone in your circle who has answered the day's question is still waiting on yours",
             "- Location: you can say no, or change your mind in iOS Settings. Stanley works without it; you type your own places and see national news",
             "- Ask us: for a copy of the data we hold about you, or to correct or delete something, write to us. We'll answer within 30 days",
             "California residents: we do not sell or share personal information as the California Consumer Privacy Act defines those words, and we don't use it for targeted advertising. You have the right to know what we collect, to have it corrected or deleted, and not to be treated differently for asking.",

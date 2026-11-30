@@ -283,7 +283,8 @@ struct CircleSummary: Codable, Identifiable, Hashable {
     /// of its journal you can read (nil while it's empty).
     var coverUrl: String? = nil
     var firstDay: String? = nil
-    /// Build 57: whether you've muted this journal's notices.
+    /// Whether you've quieted this circle (build 89's Quiet This Circle;
+    /// build 57's journal mute, the field's old name kept).
     var journalMuted: Bool? = nil
     /// Build 76: the newest day of its journal you can read, for the
     /// opened cover's "Last written" (a date, never a number).

@@ -438,16 +438,16 @@ struct JournalCovers: View {
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(CoverSpace.name)) } action: { frame in
                         slots[journal.id] = frame
                     }
-                    // The journal's own settings: its notices, muted or
-                    // not (build 57).
+                    // The journal's own settings: its circle quiet or not
+                    // (build 57's mute; build 89's Quiet This Circle).
                     .contextMenu {
                         if let circleId = journal.circleId, let muted = journal.muted {
                             Button {
                                 Task { await state.setJournalMuted(circleId, !muted) }
                             } label: {
                                 muted
-                                    ? Label("Unmute Pages Written to You", systemImage: "bell")
-                                    : Label("Mute Pages Written to You", systemImage: "bell.slash")
+                                    ? Label("Stop Quieting This Circle", systemImage: "bell")
+                                    : Label("Quiet This Circle", systemImage: "bell.slash")
                             }
                         }
                         Button { go(journal) } label: {
@@ -1028,7 +1028,7 @@ enum JournalShelf {
                     // does on yours).
                     place: "Ours", title: circle.name,
                     name: circle.name,
-                    subtitle: circle.journalMuted == true ? "Shared with your circle · muted" : "Shared with your circle",
+                    subtitle: circle.journalMuted == true ? "Shared with your circle · quiet" : "Shared with your circle",
                     cover: circle.coverUrl.flatMap { state.api.absoluteURL($0) } ?? state.coverURL(circle.coverPhotoId),
                     since: circle.firstDay.flatMap(WeekRange.day),
                     muted: circle.journalMuted,

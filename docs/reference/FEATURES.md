@@ -424,6 +424,52 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     back and a flick turns, never past the book's ends, the throw handed
     to the spring within reason, the design system's spring.
 
+- **Quiet This Circle** (build 89, November 30, 2026, from Ayush's brief
+  "Three changes": "One setting, one meaning"). Build 57's "Mute Pages
+  Written to You" is now **Quiet This Circle**, in Settings → Circle and
+  on a cover's menu ("Stop Quieting This Circle" to undo; the cover's
+  subtitle says "· quiet"). A quiet circle sends you no notifications:
+  no Circle Posts (N5), no page written to you there (N7), no nudge from
+  it (N8, and a nudge it didn't send doesn't spend the day's one), and
+  its posts don't make the evening digest (N1; another circle's still
+  do). On the Journal's landing it has no unread dot on its card and no
+  rows in the strip (who wrote there; today's question when it's the
+  circle on screen). What isn't the circle's is untouched: LAST_LIGHT
+  (N2) is about your own photo, the reminders (N6) are yours, and a
+  letter to you is from a person (build 60), so none is quieted. The
+  column, route and field keep build 57's names (`memberships.
+  journal_muted`, `PUT /circles/{id}/journal/mute`, `journal_muted`), so
+  earlier builds still work, and anyone who muted a circle's pages before
+  hears nothing from that circle once the server is deployed. That is
+  broader than what they chose, so they're told (Ayush, 2026-11-30): the
+  Privacy Policy is dated November 30, 2026 (its notification and
+  settings lines say "quiet"), and its change notice (`PolicyNotice`)
+  says Quiet This Circle now covers notifications, the unread dot and the
+  strip, that a muted circle is now quiet, and that Settings → Circle
+  turns it off. Builds before 89 show the old policy and no notice. Pages
+  written while a circle was quiet show as new when it's no longer quiet
+  (the phone's `LandingSeen` is untouched by the switch). Server:
+  `notifications.py` (`_quiet`, the digest's circles, Circle Posts'
+  recipients, the nudge's), `test_quiet_circle.py` (six). Phone:
+  `SettingsView.swift`, `JournalCovers.swift`, `BookView.swift`
+  (`quiet(_:)`, guarding the dot, the wrote rows and the question row).
+
+- **The strip names two at most** (build 89, the same brief). "Ruby, Sam
+  and others" is gone, a worded count: a row names one or two people
+  ("Ruby and Sam wrote in Third Floor") and the faces, up to four now,
+  carry the rest (`LandingNews.who`; the faces' frame grows with them, it
+  was a fixed 32pt). VoiceOver, which can't see the faces, hears every
+  name ("Ruby, Sam and Wren wrote in Third Floor", `LandingNews.
+  everyone`), still never a number. `LandingNewsTests`:
+  `testWhoNamesTwoAtMost`, `testEveryoneIsSpokenByName`.
+
+- **The hand may carry the landing's day** (build 89, the same brief).
+  Recorded in the design system's README (Quiet Warmth, "The one
+  exception: the day on the landing"): the weekday over today's page on
+  the Journal's landing is in the hand, as the journal's own voice;
+  everything else the app generates stays furniture. No code changed:
+  build 88 already drew it so.
+
 - **The Journal opens on today's page** (build 88, November 30, 2026,
   from the brief of 2026-11-29, "Make the Journal tab open on today's
   page, not the cover deck"; board L2 on the design canvas). From the top:
@@ -461,7 +507,8 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   Screenshots of the Duo's two displays in `docs/journal-landing-build88/`.
   Two things differ from the design system or the brief: the weekday is
   in the hand, as the brief says, where the system keeps the hand for
-  what people write; and the ink dots show only on a blank page, as in
+  what people write (since build 89 the system records it as its one
+  exception); and the ink dots show only on a blank page, as in
   the book, not under written words. The band under the Duo's rail is
   build 87's covers' (`TabBarGlass`), carried over unchanged.
 

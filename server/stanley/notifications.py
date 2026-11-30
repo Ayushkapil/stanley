@@ -39,8 +39,8 @@ N7: (build 57, a product decision on 2026-11-14; narrowed in build 59, a
     notify. The name is all it carries: no words, no ink, no count (N4).
     Never to the writer, never across a block either way, never for a
     rewrite in place or a page made private, never while the recipient has
-    muted the circle a page was written in (a letter is from a person, not
-    a circle, and no circle's mute reaches it: build 60), and at most once
+    quieted the circle a page was written in (a letter is from a person, not
+    a circle, and no circle's quiet reaches it: build 60), and at most once
     an hour from each sender to each
     recipient, pages and letters together: a second within the hour is
     quiet, not "2 new". Beside the words, the ids the app needs to open the
@@ -61,6 +61,15 @@ N8: (build 85, a product decision on 2026-11-29: the daily question brief,
     turned it off. Like N7, it's on until turned off ("Nudges" in Settings
     → Quiet). Beside the words, the circle and the day, so a tap opens the
     question.
+
+Quiet This Circle (build 89, a product decision: Ayush, 2026-11-30, "One
+setting, one meaning"; it was build 57's journal mute, which reached only
+N7's pages). A member who quiets a circle hears nothing from it: no N5 for
+its posts, no N7 for a page written to them in it, no N8 from it, and its
+posts don't make an N1 digest (another circle's still do). What isn't the
+circle's is untouched: N2 is about their own photo, N6 is their own
+reminder, and a letter to them is from a person, not a circle (build 60).
+It's `memberships.journal_muted`, the column's old name kept.
 
 There is deliberately no generic "send a push" endpoint anywhere else in the
 codebase; everything funnels through the functions below.
@@ -222,10 +231,12 @@ def run_evening_digests(
         local_now = now.astimezone(tz)
         if local_now.hour != digest_hour:
             continue
-        # Every circle the person is in, and still one digest a day: a second
-        # circle never means a second push.
+        # Every circle the person is in and hasn't quieted (build 89), and
+        # still one digest a day: a second circle never means a second push.
         circle_ids = session.scalars(
-            select(Membership.circle_id).where(Membership.user_id == user.id)
+            select(Membership.circle_id).where(
+                Membership.user_id == user.id, Membership.journal_muted.is_not(True)
+            )
         ).all()
         if not circle_ids:
             continue
@@ -280,8 +291,9 @@ def send_circle_post_notices(
     retake: bool = False,
 ) -> int:
     """§10 N5. Called only from a photo's capture, once its row is in the
-    session. Everyone else in the photo's circle who turned the notice on
-    and isn't on either side of a block with the poster. A retake of the
+    session. Everyone else in the photo's circle who turned the notice on,
+    hasn't quieted the circle (build 89) and isn't on either side of a
+    block with the poster. A retake of the
     day (the redo) is not news a second time. Returns sends."""
     if retake:
         return 0
@@ -290,6 +302,7 @@ def send_circle_post_notices(
         .join(Membership, Membership.user_id == User.id)
         .where(
             Membership.circle_id == photo.circle_id,
+            Membership.journal_muted.is_not(True),
             User.id != poster.id,
             User.deleted_at.is_(None),
             User.circle_posts_enabled.is_(True),
@@ -368,6 +381,15 @@ def _wants_it(session: Session, recipient_id: str, sender: User) -> User | None:
     return recipient
 
 
+def _quiet(session: Session, user_id: str, circle_id: str) -> bool:
+    """Whether this person has quieted this circle (build 89)."""
+    return bool(session.scalars(
+        select(Membership.journal_muted).where(
+            Membership.circle_id == circle_id, Membership.user_id == user_id
+        )
+    ).first())
+
+
 def send_journal_page_notices(
     session: Session,
     notifier: Notifier,
@@ -380,7 +402,7 @@ def send_journal_page_notices(
     (never for a rewrite where it already was, nor a private page). Only a
     page for one person tells anyone: that person, unless they turned it
     off (on until they choose, build 60), haven't
-    muted the circle, have no block with the writer, and haven't heard from
+    quieted the circle, have no block with the writer, and haven't heard from
     this writer within the hour. **A page in the whole circle's journal
     tells nobody.** Returns sends."""
     if not page.shared or page.circle_id is None or page.recipient_id is None:
@@ -388,12 +410,7 @@ def send_journal_page_notices(
     recipient = _wants_it(session, page.recipient_id, writer)
     if recipient is None:
         return 0
-    muted = session.scalars(
-        select(Membership.journal_muted).where(
-            Membership.circle_id == page.circle_id, Membership.user_id == recipient.id
-        )
-    ).first()
-    if muted:
+    if _quiet(session, recipient.id, page.circle_id):
         return 0
     if _heard_within_the_hour(session, recipient.id, writer.id, now):
         # No stacking: the page is there when they open the journal.
@@ -451,7 +468,8 @@ def send_question_nudges(
     later=None,
 ) -> int:
     """§10 N8. `recipients` are those still to answer whose own day it is.
-    Each hears it unless they turned Nudges off, a block stands between them
+    Each hears it unless they turned Nudges off, quieted this circle (build
+    89; it doesn't spend their one a day), a block stands between them
     either way, it's night where they are, or they've had one today from
     anyone. Returns sends (for tests; never shown to anyone)."""
     from . import journal
@@ -463,6 +481,8 @@ def send_question_nudges(
         if recipient.id == sender.id or recipient.deleted_at is not None or not recipient.question_nudges_on:
             continue
         if _blocked_either_way(session, recipient.id, sender.id):
+            continue
+        if _quiet(session, recipient.id, question.circle_id):
             continue
         if journal.night_for(now, zone_of(recipient)):
             continue

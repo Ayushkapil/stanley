@@ -130,11 +130,15 @@ struct SettingsView: View {
                 NavigationLink("Circle Journal") {
                     CircleJournalView()
                 }
-                // Build 59, narrowed in 60: pages written to you in this
-                // circle stay quiet (the same mute as its journal's cover).
-                // Letters are from a person, not a circle: never muted here.
+                // Build 89: one setting, one meaning. Quiet, the circle
+                // sends you no notice of any kind (its posts, its pages for
+                // you, its nudges, its part of the evening digest), and the
+                // Journal's landing shows no dot or row for it. It was
+                // build 59's "Mute Pages Written to You", and the same
+                // setting as its journal's cover. Letters to you are from a
+                // person, not a circle: not quieted here.
                 if let muted = state.circles.first(where: { $0.id == circle.id })?.journalMuted {
-                    Toggle("Mute Pages Written to You", isOn: Binding(
+                    Toggle("Quiet This Circle", isOn: Binding(
                         get: { muted },
                         set: { on in Task { await state.setJournalMuted(circle.id, on) } }
                     ))
@@ -156,7 +160,7 @@ struct SettingsView: View {
             } header: {
                 Text("Circle").smallCaps(11)
             } footer: {
-                Text("Stanley works best with people you actually know. Each circle keeps its own day: one post a day in each. Muted, a page someone here writes to you won't notify you; it's still there when you look. Letters aren't muted here: they come from a person, not a circle.")
+                Text("Stanley works best with people you actually know. Each circle keeps its own day: one post a day in each. Quiet, this circle sends you no notifications and shows nothing new on the Journal's first page; everything is still there when you look. Letters to you aren't quieted here: they come from a person, not a circle.")
             }
         }
     }
@@ -361,8 +365,9 @@ private struct QuietSection: View {
             // Build 59 (narrowing build 57's Journal Entries): a page
             // written to you or a letter sent to you, "Ruby wrote you a
             // page". A whole circle's journal never notifies. On until
-            // turned off (build 60). A circle's pages muted under Circle,
-            // or on its journal's cover; letters only by this switch.
+            // turned off (build 60). A quiet circle's pages (build 89's
+            // Quiet This Circle, under Circle or on its journal's cover)
+            // say nothing; letters only by this switch.
             if offersJournalPosts {
                 Toggle(isOn: $journalPosts) {
                     QuietRow(
@@ -422,7 +427,7 @@ private struct QuietSection: View {
             Text(blocked
                 ? "Notifications for Stanley are off in iOS Settings, so these can't reach you yet."
                 : offersJournalPosts
-                    ? "Stanley is quiet on purpose. Seven notices exist, and all but Written to You and Nudges are off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, one when someone writes you a page or sends you a letter (on until you turn it off, at most once an hour from each; a circle's pages can be muted under Circle; the circle's own journal never notifies), one when someone is still waiting on your answer to the day's question (on until you turn it off), and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
+                    ? "Stanley is quiet on purpose. Seven notices exist, and all but Written to You and Nudges are off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, one when someone writes you a page or sends you a letter (on until you turn it off, at most once an hour from each; a circle can be quieted under Circle; the circle's own journal never notifies), one when someone is still waiting on your answer to the day's question (on until you turn it off), and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
                 : offersReminders
                     ? "Stanley is quiet on purpose. Five notices exist, all off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, one each time someone in your circle shares a moment, and two reminders you can set for yourself. No streaks, nothing about likes or holds, and never a number."
                     : "Stanley is quiet on purpose. Three notices exist, all off unless you ask: one when your own photo reaches its last day, one in the evening when someone in your circle has posted, and one each time someone in your circle shares a moment. No streaks, no nudges, nothing about likes or holds, and never a number.")

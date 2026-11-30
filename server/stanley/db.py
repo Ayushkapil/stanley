@@ -113,6 +113,7 @@ _LATER_COLUMNS = {
         "question_nudges": "BOOLEAN",
     },
     # Build 57: a circle's shared journal muted by one member; none is.
+    # Since build 89 it's Quiet This Circle: everything the circle sends.
     "memberships": {"journal_muted": "BOOLEAN DEFAULT 0"},
     # Build 57: the circle a shared-journal notice was about; null for the rest.
     "notification_log": {"circle_id": "VARCHAR(32)", "sender_id": "VARCHAR(32)"},
