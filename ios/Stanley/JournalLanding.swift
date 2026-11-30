@@ -130,7 +130,7 @@ struct LandingBooks: View {
                 .frame(width: each)
             }
         }
-        // The ring sits just outside each card: room for it all round.
+        // The glass under the book shown reaches just past its card: room for it all round.
         .padding(4)
         Group {
             if fits {
@@ -185,13 +185,16 @@ private struct LandingBookCard: View {
                     .padding(7)
             }
         }
-        // The book shown: a ring just outside the card, in the room's ink.
-        .overlay {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .strokeBorder(Color.primary.opacity(selected ? 0.6 : 0), lineWidth: 1.5)
-                .padding(-3.5)
-        }
         .shadow(color: CoverTone.shadow(colorScheme).opacity(0.5), radius: 6, y: 3)
+        // The book shown: it sits on a pane of glass a little bigger than
+        // the card, as the tab shown sits in the tab bar's. After the
+        // shadow, since glass casts none.
+        .background {
+            Color.clear
+                .glass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .padding(-4)
+                .opacity(selected ? 1 : 0)
+        }
         .contentShape(shape)
         .onTapGesture(perform: select)
         .onLongPressGesture(minimumDuration: 0.45) {
@@ -222,13 +225,19 @@ private struct LandingBookCard: View {
             colors: [ground, warmth.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing
         )
         if let cover = journal.cover {
-            SignedImage(url: cover) { image in
-                image.resizable().scaledToFill()
-            } placeholder: {
-                glow
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .clipped()
+            // Laid over a flexible clear field, so the card keeps its own
+            // size: a filled photo in a plain frame took the photo's height,
+            // the stack grew with it, and the name at its foot was clipped
+            // away with the overflow (build 88 to 90: photo books unnamed).
+            Color.clear
+                .overlay {
+                    SignedImage(url: cover) { image in
+                        image.resizable().scaledToFill()
+                    } placeholder: {
+                        glow
+                    }
+                }
+                .clipped()
         } else {
             glow
         }

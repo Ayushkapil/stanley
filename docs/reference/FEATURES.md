@@ -483,6 +483,19 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   Checked in light and dark on the iPhone 17 Pro (Mine and Ours) and on
   the Duo's cover; the inner panel can't be shown on the simulator.
 
+- **The chosen book on glass, and every book's name** (build 91,
+  November 30, 2026, from Ayush in conversation: the ring "a little bit
+  weird", then thinner, then "glass over it", kept). In the Journal
+  landing's row of books (`LandingBooks`, `JournalLanding.swift`) the
+  chosen card is no longer outlined by a stroke; it sits on a pane of the
+  app's glass, an 18pt continuous rounded rectangle 4pt beyond the card,
+  shown only behind the chosen one. **Fixed: a book with a photo cover
+  showed no name** (since build 88). The cover photo was laid with
+  `.frame(maxWidth: .infinity, maxHeight: .infinity)`, so a tall photo
+  grew the card and pushed the name at its foot out of the clip; it is now
+  an overlay on `Color.clear`, clipped, so the card keeps its size and the
+  name shows over any cover.
+
 - **Quiet This Circle** (build 89, November 30, 2026, from Ayush's brief
   "Three changes": "One setting, one meaning"). Build 57's "Mute Pages
   Written to You" is now **Quiet This Circle**, in Settings → Circle and
