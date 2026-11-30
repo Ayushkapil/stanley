@@ -170,6 +170,13 @@ words stand, and clearing the marks when its rewrite changes them; a
 photo put on from the menu landing after the last word; the circle
 reading a shared page's marks, and a private page's in nothing it's
 sent; the export carrying marks and `photo_at`.
+The phone's `NoticeTapTests` (build 92, five) tap each kind of notice
+from a background thread, as iOS may call the delegate: a page written to
+you opens that page, a letter that letter, a nudge the question's circle,
+and Circle Posts (like every notice with no data) opens Stanley as it was;
+each opens and then calls iOS's completion on the main thread, in that
+order (the crash of builds 57 to 91), and data that isn't whole opens
+nothing in particular.
 `tests/test_page_format.py` (build 91, twelve: three for each of four
 pages) and the phone's `PageFormatTests` (six) read the same pages,
 `ios/StanleyTests/PageFormatCases.json`: an emoji with its variation

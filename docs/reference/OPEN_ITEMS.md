@@ -143,6 +143,15 @@
   invitations. The new taps (a past
   photo day, a day with only a mark) are covered by `MonthGridTests`
   but not yet tried on a simulator or a real phone.
+- **Build 91** (0.2.0): the page editor and the chosen book on glass,
+  FEATURES.md. Archived and uploaded November 30, 2026, **held from Pilot
+  Testers and Friends**: a tap on any notification crashes the app (builds
+  57 to 91; the next item). The server half of the editor (marks, photo
+  placement) isn't on Fly yet.
+- **Build 92, not yet committed or built**: the notification-tap crash
+  fixed (`NoticeTap.swift`, FEATURES.md), five `NoticeTapTests`, each kind
+  tapped on the iPhone 17 Pro simulator from a cold launch and one from the
+  background. Not yet tried on a real phone, where it was seen.
 - **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
   the November 30 Privacy Policy and its change notice (FEATURES.md).
   Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;

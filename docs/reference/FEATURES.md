@@ -551,6 +551,28 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   Checked in light and dark on the iPhone 17 Pro (Mine and Ours) and on
   the Duo's cover; the inner panel can't be shown on the simulator.
 
+- **Fixed: tapping a notification crashed the app** (build 92, November
+  30, 2026, reported by Ayush on a real phone for builds 88 to 90). Every
+  tap on a notice crashed it (a page, a letter, a nudge, and Circle Posts
+  too), most surely from a cold launch; reproduced on the simulator with
+  `simctl push` and a tap on the banner, one crash report per kind. **The
+  cause was not the destination**: `Push`'s
+  `userNotificationCenter(_:didReceive:)` was a `nonisolated async`
+  method (since build 57), and Swift calls iOS's completion for an async
+  delegate method wherever the method finishes, here a background thread.
+  UIKit updates the app's snapshot in that completion and asserts the main
+  thread (`-[UIApplication _updateSnapshotAndStateRestorationWithAction:]`,
+  `NSInternalInconsistencyException`). The method had been async since
+  build 57 and unchanged since 85; the toolchain had changed (build 79
+  Xcode 27A9275, SDK 24A; build 84 27B52, 24B), the likeliest reason it
+  began to bite, though that isn't proven. Now both delegate
+  methods take the completion-handler form, and the tap goes through
+  `NoticeTap.handle` (`NoticeTap.swift`): the payload read as a
+  `NoticeRoute` (page, letter, question, or nothing), opened and then the
+  completion called, both on the main thread. `willPresent` calls its
+  completion on the main thread too. Where each notice opens is
+  unchanged.
+
 - **The chosen book on glass, and every book's name** (build 91,
   November 30, 2026, from Ayush in conversation: the ring "a little bit
   weird", then thinner, then "glass over it", kept). In the Journal

@@ -72,16 +72,26 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
 
         var isLetter: Bool { if case .letter = about { true } else { false } }
 
-        init?(_ content: UNNotificationContent) {
-            if let page = content.userInfo["journal_page"] as? String,
-               let circle = content.userInfo["circle_id"] as? String {
-                about = .page(id: page, circleId: circle)
-            } else if let letter = content.userInfo["letter"] as? String {
-                about = .letter(id: letter)
-            } else {
-                return nil
+        init(text: String, about: About) {
+            self.text = text
+            self.about = about
+        }
+
+        init?(_ route: NoticeRoute, text: String) {
+            switch route {
+            case let .page(id, circleId): about = .page(id: id, circleId: circleId)
+            case let .letter(id): about = .letter(id: id)
+            case .question, .none: return nil
             }
-            text = content.body.isEmpty ? content.title : content.body
+            self.text = text
+        }
+
+        init?(_ content: UNNotificationContent) {
+            self.init(NoticeRoute(content.userInfo), text: Self.words(content))
+        }
+
+        static func words(_ content: UNNotificationContent) -> String {
+            content.body.isEmpty ? content.title : content.body
         }
     }
 
@@ -107,21 +117,28 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
 
     // A notice that arrives while Stanley is open still shows, quietly. A
     // journal's is Stanley's own banner, sliding down from the top, which
-    // opens its page (build 57).
+    // opens its page (build 57). The completion is called on the main
+    // thread, as the tap's must be (build 92; `NoticeTap`).
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
-    ) async -> UNNotificationPresentationOptions {
-        if let notice = JournalNotice(notification.request.content) {
-            await MainActor.run { Push.shared.banner(notice) }
-            return []
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+        withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
+    ) {
+        let content = notification.request.content
+        let route = NoticeRoute(content.userInfo)
+        let notice = JournalNotice(route, text: JournalNotice.words(content))
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                if let notice {
+                    Push.shared.banner(notice)
+                    completionHandler([])
+                    return
+                }
+                // A nudge (build 86): its banner shows, and the question it's
+                // about is fetched again, so Today isn't left as it was.
+                if case let .question(circle) = route { Push.shared.onQuestionNotice?(circle) }
+                completionHandler([.banner, .list])
+            }
         }
-        // A nudge (build 86): its banner shows, and the question it's about
-        // is fetched again, so Today isn't left as it was.
-        let info = notification.request.content.userInfo
-        if info["question_day"] != nil, let circle = info["circle_id"] as? String {
-            await MainActor.run { Push.shared.onQuestionNotice?(circle) }
-        }
-        return [.banner, .list]
     }
 
     /// A tap on "{name} is still waiting on you" (build 85): Today, in that
@@ -140,16 +157,23 @@ final class Push: NSObject, UNUserNotificationCenterDelegate {
     }
 
     // A notice tapped: a journal's opens its page, a nudge opens Today.
+    // Not `async`: Swift would call iOS's completion off the main thread,
+    // which crashed every tap in builds 57 to 91 (`NoticeTap`).
     nonisolated func userNotificationCenter(
-        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
-    ) async {
-        let info = response.notification.request.content.userInfo
-        if info["question_day"] != nil, let circle = info["circle_id"] as? String {
-            await MainActor.run { Push.shared.open(question: circle) }
-            return
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+        withCompletionHandler completionHandler: @escaping () -> Void
+    ) {
+        let content = response.notification.request.content
+        let text = JournalNotice.words(content)
+        NoticeTap.handle(content.userInfo, open: { route in Push.shared.open(route, text: text) }, done: completionHandler)
+    }
+
+    func open(_ route: NoticeRoute, text: String) {
+        if case let .question(circle) = route {
+            open(question: circle)
+        } else if let notice = JournalNotice(route, text: text) {
+            open(notice)
         }
-        guard let notice = JournalNotice(response.notification.request.content) else { return }
-        await MainActor.run { Push.shared.open(notice) }
     }
 }
 
