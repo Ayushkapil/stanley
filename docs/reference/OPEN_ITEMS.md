@@ -144,14 +144,18 @@
   photo day, a day with only a mark) are covered by `MonthGridTests`
   but not yet tried on a simulator or a real phone.
 - **Build 91** (0.2.0): the page editor and the chosen book on glass,
-  FEATURES.md. Archived and uploaded November 30, 2026, **held from Pilot
-  Testers and Friends**: a tap on any notification crashes the app (builds
-  57 to 91; the next item). The server half of the editor (marks, photo
-  placement) isn't on Fly yet.
-- **Build 92, not yet committed or built**: the notification-tap crash
-  fixed (`NoticeTap.swift`, FEATURES.md), five `NoticeTapTests`, each kind
-  tapped on the iPhone 17 Pro simulator from a cold launch and one from the
-  background. Not yet tried on a real phone, where it was seen.
+  FEATURES.md. Archived and uploaded November 30, 2026, and **never sent
+  to Friends**: a tap on any notification crashed the app (builds 57 to
+  91; fixed in 92, which carries all of 91).
+- **Build 92** (0.2.0, `9ee5896`): the notification-tap crash fixed
+  (`NoticeTap.swift`, FEATURES.md), five `NoticeTapTests`, each kind
+  tapped on the iPhone 17 Pro simulator from a cold launch and one from
+  the background. Server to Fly first as v49 with the page editor's half
+  (marks, photo placement; the `marks` and `page_photos.at` columns
+  confirmed in production; 891 passing; `/health` 200). Archived and
+  uploaded November 30, 2026, added to Pilot Testers and Friends with a
+  What to Test note, straight to Testing. Not yet tried on a real phone,
+  where the crash was seen.
 - **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
   the November 30 Privacy Policy and its change notice (FEATURES.md).
   Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;
