@@ -4,16 +4,6 @@
 
 ## Open items (not yet built / not yet done)
 
-- **The type scale and Dynamic Type (build 93's report, not fixed).**
-  Measured against Apple's text styles and tap targets on December 1, 2026
-  (`docs/type-scale-build93/README.md`, with screenshots). The writing is
-  larger and looser than Apple's body, but the labels around it are at or
-  under Apple's 11pt minimum and mostly fixed. "PRIVATE ▾" is 9.5, and the
-  landing's date and book name are 11. Cancel and Done, and the prompt
-  line, are under 44pt to tap. At the accessibility sizes, Cancel and Done
-  run over the editor's date from AX1. At AX5 the hand stops at 25 against
-  Apple's 53, while the page number grows past it, and the strip loses the
-  circle's name. Waiting on Ayush's decision.
 - **Build 86's App Store screenshots.** Build 86 finished build 85's
   question of the day on the phone (the entry in FEATURES.md). It was
   uploaded on November 29, 2026, and is in Testing for Pilot Testers and

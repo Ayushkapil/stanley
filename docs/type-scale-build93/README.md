@@ -1,9 +1,11 @@
 # Type scale and Dynamic Type (build 93)
 
 December 1, 2026. Parts 2 and 3 of the brief "Add writing shapes to the page
-editor, and check the type scale against Apple's". **A report only: nothing
-here has been changed.** The handwriting face and the colours are out of
-scope; this is size and spacing.
+editor, and check the type scale against Apple's". Parts 1 to 3 are the
+report as it was made, before anything changed. Ayush then said to fix
+what it found; what changed is under **After**, at the foot. The
+handwriting face and the colours are out of scope; this is size and
+spacing.
 
 **How it was measured.** Stanley's sizes are read from the code. The hand's
 metrics were measured with UIFont: Noteworthy Light at 19 has a line height
@@ -47,7 +49,7 @@ lines. Other text that matches Apple's or runs larger:
 | Mine / Ours | 15 | Body 17 |
 | The landing's "while you were away" rows | Subheadline 15, may shrink to 11.25 | Body 17 (a list row) |
 | The prompt over a blank page | hand 16, may shrink to 12.8 | Body 17 (a placeholder) |
-| The writer's name under a shared page | 15, fixed | Subheadline 15 |
+| The writer's name under a shared page | hand 15, the hand's size less 4 (21 at most, while the hand stopped at 25) | Subheadline 15 |
 | The formatting bar's symbols | 16, fixed | Body 17 |
 | Book names on the landing's cards | hand 18, may shrink to 10.8 | Headline 17 |
 
@@ -110,4 +112,89 @@ Screenshots in this folder:
 - The system's own pieces scale correctly: the Shape menu, the "Leave this
   page unwritten?" alert, and the keyboard.
 
-Nothing has been fixed yet. It's waiting on Ayush (`OPEN_ITEMS.md`).
+## After
+
+Ayush said to fix what the report found. Only sizes, spacing and layout
+changed. The hand is still Noteworthy, and every colour is as it was.
+
+**The small labels** (part 2's table):
+
+- **The date over a page and "PRIVATE ▾" / "SHARED WITH …"** are Caption 2:
+  11 at Large, growing with the text size up to 24 (reached at AX2). The
+  head of the page grows with them (`BookLayout.headScale`), and neither
+  shrinks below 90% of its size.
+- **The date and book name over the landing** are Caption 1, 12 at Large
+  and up to 24. Their glyphs grow with them. At the accessibility sizes
+  the book's name goes under "Tuesday" instead of beside it.
+
+**Words and targets**:
+
+- **Cancel and Done** are Body, with 44×44 targets. Past Large they get a
+  line of their own over the date, and the page's head moves down to make
+  room. They stop growing at xxxL, and a long press shows them in the Large
+  Content Viewer, as iOS's own bars do.
+- **Mine / Ours** are Body, stop at xxxL, and show in the Large Content
+  Viewer.
+- **The "while you were away" rows** are Body. At the accessibility sizes
+  they wrap instead of cutting the circle's name, and their glyphs, faces
+  and chevron grow with them, within bounds.
+- **The formatting bar's symbols** grow from 16 to 22, and a long press
+  shows each one in the Large Content Viewer.
+- **The suggestion's arrow** grows from 12 to 24. Its target is 44 wide,
+  and at least as tall as a ruled line.
+- **The book cards** grow from 62 to 124 at the accessibility sizes, with
+  their names on up to two lines.
+- **The writer's name under a shared page** stops at 21, as it did when the
+  hand stopped at 25.
+
+**The writing**:
+
+- **The hand has no cap now.** It follows Body: 19 at Large, about 31 at
+  AX1, 59 at AX5 (Body there is 53). It never goes below 17. Its ruled
+  lines widen with it, about 96 apart at AX5.
+- **"What happened today?"** may take two ruled lines. At AX5 it reads in
+  full instead of "What happened tod…". At Large it's where it always was.
+- **The page number** stops growing at AX2, so it no longer outgrows the
+  writing it numbers.
+- **The suggestion over a new page.** At Large nothing changed: one line,
+  and a suggestion that doesn't fit one line isn't offered (22 of the 40
+  don't). At the accessibility sizes it may take up to three lines, but
+  only as many as leave a line to write on above the inks and the keyboard.
+  So it's chosen once the page has settled with the keyboard up. On an
+  iPhone 17 Pro with the keyboard up:
+  - AX1: one or two lines;
+  - AX2: one line;
+  - AX3 to AX5: none, since a ruled line there is 73 to 96 tall and only
+    about one fits above the keyboard.
+
+  The first fix let three lines run under the inks and the keyboard at
+  AX5, with the cursor on top of the first; this one is what replaced it.
+
+**The landing at the accessibility sizes scrolls.** The day, the page (at
+least four lines of writing), the books and every row of the strip are
+there in turn. A drag up the page scrolls, and a drag across still turns
+it. A drag down no longer shuts the book on the landing, where there's no
+book to shut.
+
+**Left as it was:**
+
+- the `SmallCaps` default of 10, which other screens use;
+- the "PRIVATE ▾" menu's target, which is the whole head band, 44 or more
+  tall;
+- the tab bar's labels, which are iOS's own.
+
+**Checked.** The app builds (`-scheme Stanley`). On the iPhone 17 Pro
+simulator at Large, AX1 and AX5:
+
+- At Large the landing and the editor are as they were, apart from the
+  labels at 11 and 12 and Cancel and Done at 17.
+- At AX1 the date isn't cut off, the strip wraps and the landing scrolls.
+- At AX5 nothing overlaps or is cut off, on the landing or in the editor.
+
+After screenshots:
+
+- the landing: `landing-large-after.png`, `landing-ax1-after.png`,
+  `landing-ax1-after-scrolled.png`, `landing-ax5-after.png`;
+- the editor: `editor-large-after.png`, `editor-ax1-after.png`,
+  `editor-ax5-after.png`.
+

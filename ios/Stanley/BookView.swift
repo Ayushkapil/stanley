@@ -105,6 +105,9 @@ private struct PageTurner: UIViewControllerRepresentable {
     var onScrubEnd: () -> Void = {}
     /// A swipe down from anywhere on the page: the book is shut (build 52).
     var onClose: () -> Void = {}
+    /// Whether a drag down shuts the book: not on the landing, where there's
+    /// nothing to shut and, at the accessibility sizes, a drag down scrolls.
+    var shuts = true
     /// The fore-edge beside the pages; 0 on the landing, which has none.
     var edge: CGFloat = BookLayout.edge
 
@@ -521,18 +524,21 @@ private struct PageTurner: UIViewControllerRepresentable {
             let edge = parent.edge
             let atEdge = edge > 0 && began >= view.bounds.width - edge - 16
             if recognizer === scrub { return atEdge && abs(velocity.y) > abs(velocity.x) }
-            return !atEdge && velocity.y > 0 && velocity.y > abs(velocity.x) * 1.5
+            return parent.shuts && !atEdge && velocity.y > 0 && velocity.y > abs(velocity.x) * 1.5
         }
 
         /// A page that scrolls (a long shared page) waits to hear the drag
-        /// isn't a turn, which it knows on the first movement.
+        /// isn't a turn, which it knows on the first movement. So does a
+        /// scroll the pages are in: the landing's, at the accessibility
+        /// sizes (build 93).
         func gestureRecognizer(
             _ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
         ) -> Bool {
-            guard recognizer === turn, let sheet = host?.sheet, let scroller = other.view as? UIScrollView else {
+            guard recognizer === turn, let scroller = other.view as? UIScrollView, let host else {
                 return false
             }
-            return scroller.isDescendant(of: sheet)
+            if scroller.isDescendant(of: host.sheet) { return true }
+            return host.isViewLoaded && host.view.isDescendant(of: scroller)
         }
     }
 }
@@ -556,6 +562,7 @@ struct BookView: View {
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("stanley.atmosphere") private var raw = "auto"
 
     /// Where the journal was last asked to be: today's page, each time the
@@ -681,7 +688,9 @@ struct BookView: View {
                 )
                 // On the landing (build 88), today's page in a column of its
                 // own, between the day and the row of books.
-                let land = LandingFrame(room: room, insets: insets, rows: landingRows.count)
+                let land = LandingFrame(
+                    room: room, insets: insets, rows: landingRows.count, scrolls: typeSize.isAccessibilitySize
+                )
                 let measured = opened ? fullMeasured : land.page
                 // A keyboard takes room from this reader whatever it's told
                 // to ignore (seen on iOS 26.5: the page was measured again
@@ -1152,7 +1161,7 @@ struct BookView: View {
             let who = LandingNews.who(writers.map(\.displayName))
             var text = AttributedString("\(who) wrote in ")
             var name = AttributedString(circle.name)
-            name.font = .subheadline.weight(.semibold)
+            name.font = .body.weight(.semibold)
             text += name
             let first = pages.min { $0.day < $1.day }?.id
             rows.append(LandingRow(
@@ -1167,7 +1176,7 @@ struct BookView: View {
         if let question = state.question, question.open, question.answer == nil, let circle = state.circle, !quiet(circle.id) {
             var text = AttributedString("Today's question is open in ")
             var name = AttributedString(circle.name)
-            name.font = .subheadline.weight(.semibold)
+            name.font = .body.weight(.semibold)
             text += name
             rows.append(LandingRow(kind: .question, text: text, spoken: "Today's question is open in \(circle.name)"))
         }
@@ -1185,9 +1194,9 @@ struct BookView: View {
             // covers; cross-faded as the book changes.
             CoverBackdrop(journals: shelf, progress: CGFloat(at), size: CGSize(width: full.width, height: full.height + 160))
                 .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.45), value: at)
-            VStack(alignment: .leading, spacing: 0) {
+            let column = VStack(alignment: .leading, spacing: 0) {
                 LandingHeader(bookName: name, showCovers: { showCovers(selected) }, showMonth: { showMonth(layout: layout) })
-                    .frame(height: land.head, alignment: .bottom)
+                    .frame(height: land.scrolls ? nil : land.head, alignment: .bottom)
                     #if DEBUG
                     // STANLEY_OPEN_MONTH=mine|ours: the calendar at once, for
                     // a screenshot run (build 90).
@@ -1217,7 +1226,23 @@ struct BookView: View {
                 }
             }
             .frame(width: land.width, alignment: .leading)
-            .offset(x: land.x, y: land.top)
+            if land.scrolls {
+                // The accessibility sizes: the day, the page, the books and
+                // the strip, scrolled. The page's turn waits on no scroll,
+                // and the scroll on a turn (`PageTurner`).
+                ScrollView(.vertical) {
+                    column
+                        .padding(.leading, land.x)
+                        .padding(.top, land.top)
+                        .padding(.bottom, land.gap * 2)
+                        .frame(width: full.width, alignment: .leading)
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(width: full.width, height: full.height)
+            } else {
+                column
+                    .offset(x: land.x, y: land.top)
+            }
             TabBarGlass(height: 160, base: palette.floor)
                 .frame(width: full.width)
                 .offset(y: full.height)
@@ -1258,6 +1283,7 @@ struct BookView: View {
                 onTurn: { touched = true },
                 // Pinched: the whole book, its pages laid out small.
                 onPinchIn: { leaveLanding(returning: false) { grid = true } },
+                shuts: false,
                 edge: 0
             )
             .id("landing-\(reduceMotion)-\(selectedBook)")
@@ -2214,26 +2240,49 @@ struct TakingOff: Identifiable {
 
 /// Where the landing's parts lie (build 88): the day, today's page, the row
 /// of books, and as many rows of the strip as leave the page room.
+///
+/// At the accessibility sizes (build 93) it doesn't fit one screen, and
+/// doesn't try: it `scrolls`. The day takes the height it needs, the page
+/// is at least four lines of writing, every row of the strip is there, and
+/// a drag up the page scrolls while a drag across still turns it.
 private struct LandingFrame {
     let width: CGFloat
     let x: CGFloat
     let top: CGFloat
-    let head: CGFloat = 56
+    /// The day's height, short of the accessibility sizes (it was 56).
+    let head: CGFloat
     let gap: CGFloat = 14
-    let quiet: CGFloat = 22
+    /// "Nothing new since you last looked.", in Footnote.
+    let quiet: CGFloat
     let rows: Int
     let page: BookLayout
+    let scrolls: Bool
 
-    init(room: CGSize, insets: EdgeInsets, rows wanted: Int) {
+    init(room: CGSize, insets: EdgeInsets, rows wanted: Int, scrolls: Bool) {
         let safe = room.width - insets.leading - insets.trailing
         width = max(min(safe - 32, 560), 160)
         x = insets.leading + (safe - width) / 2
         top = insets.top + 4
+        head = LandingHeader.height()
+        quiet = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 22).rounded()
+        self.scrolls = scrolls
+        if scrolls {
+            rows = wanted
+            // As much of the room as is under the day (its weekday, and the
+            // book's name under it), and never less than four lines.
+            let probe = BookLayout(size: CGSize(width: width, height: 1000), safeTop: 0)
+            let least = probe.contentTop + 4 * probe.pitch + BookLayout.foot
+            let under = room.height - top - head - 44 - 6 - 12
+            page = BookLayout(size: CGSize(width: width, height: max(least, under)), safeTop: 0)
+            return
+        }
+        let books = LandingBooks.height()
+        let row = LandingStrip.rowHeight()
         let pageTop = top + head + 6
-        let available = room.height - pageTop - gap - LandingBooks.height - gap - 12
+        let available = room.height - pageTop - gap - books - gap - 12
         let least = min(300, available * 0.55)
-        rows = min(wanted, max(1, Int((available - least) / LandingStrip.rowHeight)))
-        let strip = wanted == 0 ? quiet : CGFloat(rows) * LandingStrip.rowHeight
+        rows = min(wanted, max(1, Int((available - least) / row)))
+        let strip = wanted == 0 ? quiet : CGFloat(rows) * row
         page = BookLayout(size: CGSize(width: width, height: max(200, available - strip)), safeTop: 0)
     }
 }

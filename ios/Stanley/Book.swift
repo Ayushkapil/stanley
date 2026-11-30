@@ -75,9 +75,19 @@ struct BookLayout: Hashable {
     let safeBottom: CGFloat
     let safeLeading: CGFloat
     let safeTrailing: CGFloat
-    /// The hand's size, following Dynamic Type within reason: a page has to
-    /// hold a fair few lines to be a page.
+    /// The hand's size, following Dynamic Type as Apple's body does: 19 at
+    /// the default size, where body is 17 (the hand's letters are a little
+    /// smaller for their size), and 59 at the largest, where body is 53.
+    /// Never under 17. It was held at 25 until the type scale report (build
+    /// 93), which left the writing at half body's size at the largest
+    /// size; a page that holds fewer lines is turned more often instead.
     let fontSize: CGFloat
+    /// How far the labels at the head of the page (the date, where it's
+    /// shared) have grown from their size at the default: Caption 2's
+    /// growth, stopping at AX2 so the head leaves the page room to be
+    /// written on. 1 at the default size and every size under it, so the
+    /// page there is laid out exactly as it was before.
+    let headScale: CGFloat
 
     init(size: CGSize, safeTop: CGFloat, safeBottom: CGFloat = 0, safeLeading: CGFloat = 0, safeTrailing: CGFloat = 0) {
         width = size.width
@@ -86,7 +96,22 @@ struct BookLayout: Hashable {
         self.safeBottom = safeBottom
         self.safeLeading = safeLeading
         self.safeTrailing = safeTrailing
-        fontSize = min(25, max(17, UIFontMetrics(forTextStyle: .body).scaledValue(for: 19).rounded()))
+        fontSize = max(17, UIFontMetrics(forTextStyle: .body).scaledValue(for: 19).rounded())
+        headScale = min(Self.labelMost, UIFontMetrics(forTextStyle: .caption2).scaledValue(for: Self.label)) / Self.label
+    }
+
+    /// The labels at the head of the page: Caption 2, Apple's smallest
+    /// text, 11 at the default size, and 24 (its size at AX2) at the most.
+    static let label: CGFloat = 11
+    static let labelMost: CGFloat = 24
+
+    /// The same page with its head lower down: the editor's, when Cancel
+    /// and Done have a line of their own above the date.
+    func lowered(by drop: CGFloat) -> BookLayout {
+        BookLayout(
+            size: CGSize(width: width, height: height), safeTop: safeTop + drop,
+            safeBottom: safeBottom, safeLeading: safeLeading, safeTrailing: safeTrailing
+        )
     }
 
     /// The page as the Journal tab last drew it.
@@ -127,17 +152,22 @@ struct BookLayout: Hashable {
     /// is. The safe area's top is under the navigation bar since the Duo
     /// brief made Letters the system's toolbar (or the status
     /// bar alone, with the toolbar in a rail down the side).
-    var headY: CGFloat { safeTop + 16 }
-    /// The hand's size for the date at the head.
+    /// Its lines and the gaps between them grow with the labels.
+    var headY: CGFloat { safeTop + (16 * headScale).rounded() }
+    /// The labels' size at the head: the date and the tag under it.
+    var headLabel: CGFloat { Self.label * headScale }
+    /// The hand's size for a writer's name at a shared page's foot.
     var headSize: CGFloat { fontSize - 4 }
-    /// How much of the head's width the date may take: the rest, at the
-    /// right, is "Mine", "Ours" and the "+" (build 51).
+    /// How much of the head's width the date may take in the editor, where
+    /// Cancel and Done share its line at the default size. A page being
+    /// read gives the date the whole width ("Mine" and "Ours" were at the
+    /// head's right until they moved to the bar at the top).
     var headWidth: CGFloat { max(90, textWidth - 150) }
-    /// Under the date, smaller still: where a page says it's shared, and
-    /// the writing view says where the page will land (build 51).
-    var tagY: CGFloat { safeTop + 33 }
+    /// Under the date: where a page says it's shared, and the writing view
+    /// says where the page will land (build 51).
+    var tagY: CGFloat { safeTop + (33 * headScale).rounded() }
     /// Where the first line begins: under the date and that line.
-    var contentTop: CGFloat { safeTop + 44 }
+    var contentTop: CGFloat { safeTop + (44 * headScale).rounded() }
     /// Where the last line may end: above the page's number (or the inks).
     var contentBottom: CGFloat { height - safeBottom - Self.foot }
     var rows: Int { max(4, Int((contentBottom - contentTop) / pitch)) }

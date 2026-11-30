@@ -103,6 +103,8 @@ private struct RuledEditor: UIViewRepresentable {
 }
 
 final class RuledTextView: UITextView {
+    /// The room kept under the last line, so it never writes on the inks.
+    static let below: CGFloat = 28
     private let rules = UIView()
     private let hand: UIFont
     private let fontSize: CGFloat
@@ -150,7 +152,7 @@ final class RuledTextView: UITextView {
         keyboardDismissMode = .interactive
         // Nothing above the first line: it sits where the page's first
         // line sits, so the words don't move when the cursor arrives.
-        textContainerInset = UIEdgeInsets(top: 0, left: left, bottom: 28, right: right)
+        textContainerInset = UIEdgeInsets(top: 0, left: left, bottom: Self.below, right: right)
         showsVerticalScrollIndicator = false
         autocapitalizationType = .sentences
         rules.isUserInteractionEnabled = false
@@ -598,6 +600,12 @@ final class MarkBar: UIView {
         addSubview(glass)
         let stack = UIStackView(arrangedSubviews: [heading, bold, highlight, shape])
         stack.spacing = 2
+        // The symbols grow with the text as far as a 44pt button holds
+        // them (16 at the default, 22 at most; they were 16, fixed, until
+        // build 93's type scale report). Past that a long press shows the
+        // one under the finger large, as Apple's bars do.
+        let glyph = min(22, UIFontMetrics(forTextStyle: .body).scaledValue(for: 16).rounded())
+        addInteraction(UILargeContentViewerInteraction())
         stack.translatesAutoresizingMaskIntoConstraints = false
         glass.contentView.addSubview(stack)
         for (button, symbol, label, act) in [
@@ -607,7 +615,7 @@ final class MarkBar: UIView {
             (shape, "doc.plaintext", "Shape", nil),
         ] as [(UIButton, String, String, Selector?)] {
             var config = UIButton.Configuration.plain()
-            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: 16, weight: .regular))
+            config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: glyph, weight: .regular))
             config.baseForegroundColor = .label
             config.cornerStyle = .capsule
             button.configuration = config
@@ -618,6 +626,10 @@ final class MarkBar: UIView {
                 button.configuration = config
             }
             button.accessibilityLabel = label
+            button.showsLargeContentViewer = true
+            button.largeContentTitle = label
+            button.largeContentImage = UIImage(systemName: symbol)
+            button.scalesLargeContentImage = true
             if let act { button.addTarget(self, action: act, for: .touchUpInside) }
             button.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([
@@ -717,6 +729,7 @@ enum PageLanding: Equatable {
 
 struct PageWriting: View {
     @Environment(AppState.self) private var state
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("stanley.atmosphere") private var raw = "auto"
     let target: WritingTarget
     /// Where it will land; chosen from "+" and changeable from the line
@@ -744,6 +757,13 @@ struct PageWriting: View {
     /// (build 63); nil once it's taken or written past, or on a page that
     /// was already written.
     @State private var prompt: Int?
+    /// At the accessibility sizes, a suggestion is still to be chosen for
+    /// this new page once it has settled (build 93).
+    @State private var offering = false
+    /// How tall the writing is, above the inks and the keyboard, measured
+    /// (build 93): at the accessibility sizes it decides how many lines a
+    /// suggestion may take.
+    @State private var room: CGFloat?
 
     /// Today's page in the book it was begun in, if that book had one
     /// (build 87: a day has a page in each book); set as writing begins.
@@ -821,15 +841,118 @@ struct PageWriting: View {
     /// Whether that's anything other than what was there.
     private var changed: Bool { written != was }
 
+    /// The head of the page being written: its date, where it will land,
+    /// and Cancel and Done. Its own function so the body type-checks.
+    private func pageHead(_ head: BookLayout, bar: CGFloat, accent: Color) -> some View {
+        ZStack(alignment: .topLeading) {
+            PageHeading(text: BookType.dayTitle(date), layout: head, width: bar > 0 ? head.textWidth : head.headWidth)
+            // Where this page will land, so there's never any doubt; and
+            // where there's somewhere else to put it, a tap chooses.
+            if canShare {
+                Menu {
+                    Button { landing = .privately } label: { Label("Private", systemImage: "lock") }
+                    Button { landing = .shared } label: {
+                        Label("Shared with \(state.circle?.name ?? "your circle")", systemImage: "person.2")
+                    }
+                    if !people.isEmpty {
+                        Menu {
+                            ForEach(people) { person in
+                                Button(person.displayName ?? "Someone") { landing = .person(person) }
+                            }
+                        } label: {
+                            Label("Shared with one person", systemImage: "person")
+                        }
+                    }
+                } label: {
+                    PageTag(
+                        text: (sharing.map { "Shared with \($0)" } ?? "Private") + "  ▾",
+                        color: sharing == nil ? BookPaper.quiet : accent, layout: head
+                    )
+                    .contentShape(Rectangle())
+                }
+                .accessibilityLabel(sharing.map { "Shared with \($0)" } ?? "Private")
+                .accessibilityHint("Chooses who reads this page")
+            } else {
+                PageTag(
+                    text: sharing.map { "Shared with \($0)" } ?? "Private",
+                    color: sharing == nil ? BookPaper.quiet : accent, layout: head
+                )
+            }
+            writingButtons(bar: bar, accent: accent)
+        }
+        .frame(width: layout.width, height: head.contentTop, alignment: .topLeading)
+    }
+
+    private func writingButtons(bar: CGFloat, accent: Color) -> some View {
+        // A bar's buttons: Body, as Apple's are, each at least
+        // 44 square however short its word, growing to xxxLarge and
+        // then shown large in the Large Content Viewer on a long
+        // press, as a navigation bar's are.
+        HStack(spacing: 16) {
+            Button { cancel() } label: {
+                Text("Cancel")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .wordButton(.body, bold: false)
+            .foregroundStyle(BookPaper.quiet)
+            .accessibilityShowsLargeContentViewer()
+            Button { done() } label: {
+                Text(saving ? "Keeping…" : "Done")
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .wordButton(.body)
+            .foregroundStyle(accent)
+            .disabled(saving || (words.isEmpty && existing == nil))
+            .opacity(words.isEmpty && existing == nil ? 0.4 : 1)
+            .accessibilityShowsLargeContentViewer()
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .frame(height: 44)
+        .frame(width: layout.textWidth, alignment: .trailing)
+        .position(x: layout.middle, y: bar > 0 ? layout.safeTop + bar / 2 : layout.headY)
+    }
+
+    /// How far down the writing begins: under the suggestion's lines, when
+    /// there is one.
+    private var promptLead: CGFloat {
+        guard let prompt else { return 0 }
+        let lines = promptLines(WritingPrompt.all[prompt]) ?? 1
+        return layout.pitch * CGFloat(lines)
+    }
+
+    /// A suggestion, on the lines above where the writing begins.
+    @ViewBuilder
+    private func suggestion(_ head: BookLayout) -> some View {
+        if let prompt {
+            let words = WritingPrompt.all[prompt]
+            PromptLine(
+                words: words, layout: layout,
+                take: { take(prompt) },
+                another: { self.prompt = WritingPrompt.after(prompt, fits: fits) ?? prompt },
+                lines: promptLines(words) ?? 1
+            )
+            .offset(x: layout.left, y: head.contentTop)
+            .transition(.opacity)
+        }
+    }
+
     var body: some View {
         let accent = Atmosphere.resolve(raw).palette.accent
+        // Over the default text size Cancel and Done have a line of their
+        // own above the date (build 93's type scale report: at AX1 they
+        // pushed the date off, at AX5 they ran over it), and the page's
+        // head comes down to make room. At the default it's as it was.
+        let bar: CGFloat = layout.headScale > 1 ? 44 : 0
+        let head = layout.lowered(by: bar)
         VStack(spacing: 0) {
             Group {
                 if let start {
                     RuledEditor(
                         text: $text, ink: ink, start: start, photos: existing?.photos ?? [],
                         handle: handle, layout: layout, limit: 50_000,
-                        lead: prompt == nil ? 0 : layout.pitch,
+                        lead: promptLead,
                         full: { full = true },
                         day: WidgetSnapshot.day(date)
                     )
@@ -837,7 +960,8 @@ struct PageWriting: View {
                     Color.clear
                 }
             }
-            .padding(.top, layout.contentTop)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
+            .padding(.top, head.contentTop)
             // The three inks, where the page's number is when it's read.
             InkPicker(ink: $ink)
                 .frame(width: layout.textWidth, height: BookLayout.foot)
@@ -847,67 +971,10 @@ struct PageWriting: View {
         }
         .frame(width: layout.width)
         .overlay(alignment: .topLeading) {
-            ZStack(alignment: .topLeading) {
-                PageHeading(text: BookType.dayTitle(date), layout: layout)
-                // Where this page will land, so there's never any doubt; and
-                // where there's somewhere else to put it, a tap chooses.
-                if canShare {
-                    Menu {
-                        Button { landing = .privately } label: { Label("Private", systemImage: "lock") }
-                        Button { landing = .shared } label: {
-                            Label("Shared with \(state.circle?.name ?? "your circle")", systemImage: "person.2")
-                        }
-                        if !people.isEmpty {
-                            Menu {
-                                ForEach(people) { person in
-                                    Button(person.displayName ?? "Someone") { landing = .person(person) }
-                                }
-                            } label: {
-                                Label("Shared with one person", systemImage: "person")
-                            }
-                        }
-                    } label: {
-                        PageTag(
-                            text: (sharing.map { "Shared with \($0)" } ?? "Private") + "  ▾",
-                            color: sharing == nil ? BookPaper.quiet : accent, layout: layout
-                        )
-                        .contentShape(Rectangle())
-                    }
-                    .accessibilityLabel(sharing.map { "Shared with \($0)" } ?? "Private")
-                    .accessibilityHint("Chooses who reads this page")
-                } else {
-                    PageTag(
-                        text: sharing.map { "Shared with \($0)" } ?? "Private",
-                        color: sharing == nil ? BookPaper.quiet : accent, layout: layout
-                    )
-                }
-                HStack(spacing: 18) {
-                    Button("Cancel") { cancel() }
-                        .wordButton(.subheadline, bold: false)
-                        .foregroundStyle(BookPaper.quiet)
-                    Button(saving ? "Keeping…" : "Done") { done() }
-                        .wordButton(.subheadline)
-                        .foregroundStyle(accent)
-                        .disabled(saving || (words.isEmpty && existing == nil))
-                        .opacity(words.isEmpty && existing == nil ? 0.4 : 1)
-                }
-                .frame(height: 44)
-                .frame(width: layout.textWidth, alignment: .trailing)
-                .position(x: layout.middle, y: layout.headY)
-            }
-            .frame(width: layout.width, height: layout.contentTop, alignment: .topLeading)
+            pageHead(head, bar: bar, accent: accent)
         }
         .overlay(alignment: .topLeading) {
-            // A suggestion, on the line above where the writing begins.
-            if let prompt {
-                PromptLine(
-                    words: WritingPrompt.all[prompt], layout: layout,
-                    take: { take(prompt) },
-                    another: { self.prompt = WritingPrompt.after(prompt, fits: fits) ?? prompt }
-                )
-                .offset(x: layout.left, y: layout.contentTop)
-                .transition(.opacity)
-            }
+            suggestion(head)
         }
         .animation(.easeOut(duration: 0.2), value: prompt)
         .background(alignment: .topLeading) {
@@ -932,15 +999,31 @@ struct PageWriting: View {
             if let last = held.compactMap(\.words).last { ink = Ink.named(last.ink) }
             // A new page, and only a new one, is offered somewhere to begin.
             if case .today = target, existing == nil {
-                prompt = WritingPrompt.first(fits: fits)
+                if typeSize.isAccessibilitySize { offering = true } else { prompt = WritingPrompt.first(fits: fits) }
             }
             start = held
+        }
+        // At the accessibility sizes the suggestion waits for the page to
+        // settle, the keyboard up, so it's chosen for the room it will
+        // have; one that stops fitting is changed for one that does, or
+        // goes (build 93: at AX5 three lines ran under the keyboard).
+        .task(id: room) {
+            guard typeSize.isAccessibilitySize, room != nil else { return }
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            if offering {
+                offering = false
+                prompt = WritingPrompt.first(fits: fits)
+            } else if let prompt, !fits(WritingPrompt.all[prompt]) {
+                self.prompt = WritingPrompt.after(prompt, fits: fits)
+            }
         }
         // Written past: the suggestion goes, and the page slides up into
         // the room it had. Nothing is kept of it.
         .onChange(of: text) { _, now in
-            guard prompt != nil, !now.isEmpty else { return }
-            prompt = nil
+            guard !now.isEmpty else { return }
+            offering = false
+            if prompt != nil { prompt = nil }
         }
         .alert("Today already has a page there", isPresented: Binding(
             get: { taken != nil }, set: { if !$0 { taken = nil } }
@@ -978,11 +1061,41 @@ struct PageWriting: View {
         .accessibilityAction(.escape) { cancel() }
     }
 
-    /// Whether a suggestion fits on its one line, with the arrow beside
-    /// it, the hand no smaller than `PromptLine.least` of its size.
-    private func fits(_ words: String) -> Bool {
-        let width = (words as NSString).size(withAttributes: [.font: PromptLine.font(layout)]).width
-        return width * PromptLine.least <= layout.textWidth - PromptLine.arrow - 6
+    /// Whether a suggestion fits: on its one line, with the arrow beside
+    /// it, the hand no smaller than `PromptLine.least` of its size; at
+    /// the accessibility sizes, on the lines the page has room for.
+    private func fits(_ words: String) -> Bool { promptLines(words) != nil }
+
+    /// How many lines a suggestion takes, or nil if it doesn't fit. One,
+    /// as since build 63; at the accessibility sizes, where the hand
+    /// grows past what one line can hold of any suggestion (build 93's
+    /// type scale report), as many as `promptRoom` allows, at the hand's
+    /// full size.
+    private func promptLines(_ words: String) -> Int? {
+        let font = PromptLine.font(layout)
+        let across = layout.textWidth - PromptLine.arrow - 6
+        let width = (words as NSString).size(withAttributes: [.font: font]).width
+        let one = width * PromptLine.least <= across
+        guard typeSize.isAccessibilitySize else { return one ? 1 : nil }
+        let most = promptRoom
+        if one { return most >= 1 ? 1 : nil }
+        let tall = (words as NSString).boundingRect(
+            with: CGSize(width: across, height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil
+        ).height
+        let lines = max(1, Int((tall / font.lineHeight).rounded()))
+        return lines <= most ? lines : nil
+    }
+
+    /// The most lines a suggestion may take at the accessibility sizes:
+    /// `PromptLine.most` at most, and always a line left under it to write
+    /// on above the inks and the keyboard. None until the room is known,
+    /// and none where there's no such room (at AX5 the hand's line is 96
+    /// tall, and an iPhone has about one above its keyboard).
+    private var promptRoom: Int {
+        guard let room else { return 0 }
+        let free = Int((room - RuledTextView.below) / layout.pitch) - 1
+        return min(PromptLine.most, max(0, free))
     }
 
     /// The suggestion taken: at the top of the page, as its first line.
@@ -1104,22 +1217,38 @@ struct PromptLine: View {
     let take: () -> Void
     let another: () -> Void
 
-    /// The arrow's target, square.
+    /// How many lines on the page it may take, and only at the
+    /// accessibility sizes: elsewhere it's one.
+    var lines: Int = 1
+
+    /// The arrow's target, square; and the words', at least as tall.
     static let arrow: CGFloat = 44
-    /// How far a long suggestion's hand may shrink to stay on its line.
+    /// How far a long suggestion's hand may shrink to stay on its one line.
     static let least: CGFloat = 0.8
+    /// The most lines a suggestion takes, at the accessibility sizes.
+    static let most = 3
 
     static func font(_ layout: BookLayout) -> UIFont { BookHand.font(layout.fontSize - 3) }
 
+    /// The arrow grows with the text, from 12 (it was 12, fixed, until
+    /// build 93's type scale report) to twice that.
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 12
+
     var body: some View {
-        HStack(spacing: 6) {
+        let font = Self.font(layout)
+        HStack(alignment: .top, spacing: 6) {
             Button(action: take) {
                 Text(words)
-                    .font(Font(Self.font(layout)))
+                    .font(Font(font))
                     .foregroundStyle(BookPaper.quiet.opacity(0.8))
-                    .lineLimit(1)
-                    .minimumScaleFactor(Self.least)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .lineLimit(lines)
+                    .minimumScaleFactor(lines == 1 ? Self.least : 1)
+                    // A line every pitch, as the page's rules are.
+                    .lineSpacing(max(0, layout.pitch - font.lineHeight))
+                    .frame(maxWidth: .infinity, minHeight: layout.pitch * CGFloat(lines), alignment: .leading)
+                    // At least 44 tall to the finger, the extra above and
+                    // below the line, where the arrow's has always been.
+                    .frame(minHeight: Self.arrow)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1127,14 +1256,16 @@ struct PromptLine: View {
             .accessibilityHint("Puts it at the top of the page")
             Button(action: another) {
                 Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 12, weight: .light))
+                    .font(.system(size: min(glyph, 24), weight: .light))
                     .foregroundStyle(BookPaper.quiet.opacity(0.8))
-                    .frame(width: Self.arrow, height: Self.arrow)
+                    .frame(width: Self.arrow, height: max(Self.arrow, layout.pitch))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Another suggestion")
         }
-        .frame(width: layout.textWidth, height: layout.pitch)
+        // Centred on its line: what's over 44 to the finger stands out
+        // above and below it evenly.
+        .frame(width: layout.textWidth, height: layout.pitch * CGFloat(lines))
     }
 }

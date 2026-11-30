@@ -602,8 +602,34 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   line made a heading (the item pressed on an empty line) stayed one for
   whichever empty line the cursor went to next; now it belongs to its
   line. Parts 2 and 3 of the brief, the type scale against Apple's and
-  Dynamic Type at the accessibility sizes, are a report, nothing changed:
-  `docs/type-scale-build93/README.md`.
+  Dynamic Type at the accessibility sizes, were reported first
+  (`docs/type-scale-build93/README.md`), then fixed on Ayush's word, in
+  size and spacing only; the hand and the colours are as they were.
+  **The type scale and Dynamic Type** (build 93, the same day):
+  - The small labels follow Apple's text styles. The date over a page and
+    "PRIVATE ▾" / "SHARED WITH …" are Caption 2: 11 at Large, up to 24
+    (`BookLayout.headScale`; the page's head grows with them). The
+    landing's date and book name are Caption 1, 12 to 24, and stack under
+    "Tuesday" at the accessibility sizes.
+  - Cancel and Done, Mine and Ours, and the strip's rows are Body. Cancel
+    and Done are 44×44, and past Large they're on a line of their own over
+    the date (`BookLayout.lowered(by:)`). Cancel, Done, Mine and Ours stop
+    at xxxL and show in the Large Content Viewer, as do the formatting
+    bar's symbols (16 to 22).
+  - The hand has no cap: it follows Body, 19 at Large to 59 at AX5, never
+    under 17. "What happened today?" may take two lines. The page number
+    stops at AX2. The writer's name under a shared page stops at 21.
+  - The suggestion over a new page is unchanged at Large: one line, and one
+    that doesn't fit isn't offered. At the accessibility sizes it may wrap
+    to three lines, but only to as many as leave a line to write on above
+    the inks and the keyboard (`PageWriting.room`, measured, and chosen
+    0.3s after the page settles). On an iPhone 17 Pro that's none from AX3
+    up. Its arrow is a 44-wide target, and its glyph grows from 12 to 24.
+  - At the accessibility sizes the landing scrolls (`LandingFrame.scrolls`):
+    the page is at least four lines, the book cards grow from 62 to 124,
+    and every row of the strip shows, wrapping. A drag across still turns
+    the page, and a drag down no longer shuts a book that isn't open
+    (`PageTurner.shuts`).
 
 - **The chosen book on glass, and every book's name** (build 91,
   November 30, 2026, from Ayush in conversation: the ring "a little bit

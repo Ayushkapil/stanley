@@ -206,14 +206,19 @@ struct JournalToolbar: ViewModifier {
     }
 
     private func word(_ name: String, on: Bool, action: @escaping () -> Void) -> some View {
+        // Body, as a bar's words are (build 93; it was Subheadline), growing
+        // as far as xxxL. Past that a bar has no room; a long press shows
+        // the word large, as iOS's own bars do.
         Button(action: action) {
             Text(name)
-                .font(.system(.subheadline, design: .rounded).weight(on ? .semibold : .regular))
+                .font(.system(.body, design: .rounded).weight(on ? .semibold : .regular))
                 .foregroundStyle(on ? ink : settled(TextTone.secondary))
                 .frame(minWidth: 46, minHeight: 44)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .accessibilityShowsLargeContentViewer()
         .accessibilityLabel(name == "Mine" ? "My journal" : "The shared journal")
         .accessibilityAddTraits(on ? .isSelected : [])
     }

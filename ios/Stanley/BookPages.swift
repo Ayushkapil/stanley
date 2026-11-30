@@ -180,26 +180,35 @@ struct BookSheet: View {
 /// compete with what's written under it. The hand is for the writing.
 /// (Build 67 had it in the hand at full strength; before that, in the
 /// hand at 70% of the page's ink, which the accessibility audit failed.)
+/// Since build 93's type scale report it's Caption 2's size, 11 at the
+/// default and growing to AX2's 24 (`BookLayout.headLabel`); it was 10,
+/// and could shrink to 7 to stay on its line.
 struct PageHeading: View {
     let text: String
     let layout: BookLayout
+    /// How wide it may run: the text's width on a page being read, and in
+    /// the editor short of Cancel and Done when they share its line.
+    var width: CGFloat? = nil
 
     var body: some View {
+        let width = width ?? layout.textWidth
         Text(text)
+            .font(.system(size: layout.headLabel, weight: .semibold))
+            .tracking(layout.headLabel * 0.11)
+            .textCase(.uppercase)
             .foregroundStyle(BookPaper.quiet)
-            .smallCaps()
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
-            // Short of the head's right, where "Mine", "Ours" and "+" are.
-            .frame(width: layout.headWidth, alignment: .leading)
-            .position(x: layout.left + layout.headWidth / 2, y: layout.headY)
+            .minimumScaleFactor(0.9)
+            .frame(width: width, alignment: .leading)
+            .position(x: layout.left + width / 2, y: layout.headY)
             .accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Under the date, smaller: whether a page is shared, and with whom. On a
-/// page being read it's there only when the page is shared; on a page
-/// being written it always says where the page will land.
+/// Under the date, the same size: whether a page is shared, and with
+/// whom. On a page being read it's there only when the page is shared; on
+/// a page being written it always says where the page will land. It was
+/// 9.5 and fixed until build 93's type scale report.
 struct PageTag: View {
     let text: String
     var color: Color = BookPaper.quiet
@@ -207,12 +216,12 @@ struct PageTag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .semibold))
-            .tracking(0.9)
+            .font(.system(size: layout.headLabel, weight: .semibold))
+            .tracking(layout.headLabel * 0.09)
             .textCase(.uppercase)
             .foregroundStyle(color)
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.9)
             .frame(width: layout.textWidth, alignment: .leading)
             .position(x: layout.middle, y: layout.tagY)
     }
@@ -318,6 +327,9 @@ struct BookPageView: View {
                 Text("\(number)")
                     .font(.footnote.monospacedDigit())
                     .foregroundStyle(BookPaper.quiet)
+                    // Furniture, like the date: it stops growing at AX2,
+                    // where it would otherwise outgrow the foot.
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                     .position(x: layout.right - 6, y: layout.numberY)
                     .accessibilityLabel("Page \(number)")
             }
@@ -328,6 +340,7 @@ struct BookPageView: View {
             Text("\(number)")
                 .font(.footnote.monospacedDigit())
                 .foregroundStyle(BookPaper.quiet)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .position(x: layout.middle, y: layout.numberY)
                 .accessibilityLabel("Page \(number)")
         }
@@ -433,12 +446,18 @@ struct BookPageView: View {
                 .offset(x: layout.left, y: layout.contentTop + 4)
             // A faint line in the hand, where the first words will go
             // (build 88): the page says what it's for until it's written.
+            // Since build 93 the hand grows past 25 with the text size,
+            // and at the largest it takes a second ruled line rather than
+            // stopping at "tod…"; the first line sits where it always did.
+            let gap = max(layout.pitch - layout.font.lineHeight, 0)
             Text("What happened today?")
                 .font(Font(layout.font))
+                .lineSpacing(gap)
                 .foregroundStyle(BookPaper.quiet.opacity(0.55))
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(0.7)
-                .frame(width: max(layout.textWidth - 10, 0), height: layout.pitch, alignment: .leading)
+                .padding(.top, gap / 2)
+                .frame(width: max(layout.textWidth - 10, 0), height: layout.pitch * 2, alignment: .topLeading)
                 .offset(x: layout.left + 10, y: layout.contentTop)
                 .accessibilityHidden(true)
             Button(action: actions.write) {
@@ -501,7 +520,7 @@ struct BookPageView: View {
             VStack(alignment: .leading, spacing: 4) {
                 if let caption = memory.caption, !caption.isEmpty {
                     Text(caption)
-                        .font(.custom(layout.font.fontName, size: layout.fontSize, relativeTo: .body))
+                        .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
                         .foregroundStyle(Ink.black.color)
                         .lineLimit(3)
                 }
@@ -512,7 +531,7 @@ struct BookPageView: View {
                 // What you wrote about the day on your own photo.
                 if let words = memory.journal, !words.isEmpty {
                     Text(words)
-                        .font(.custom(layout.font.fontName, size: layout.fontSize - 2, relativeTo: .callout))
+                        .font(.custom(layout.font.fontName, fixedSize: layout.fontSize - 2))
                         .foregroundStyle(Ink.black.color.opacity(0.85))
                         .lineLimit(5)
                         .padding(.top, 6)
@@ -550,7 +569,7 @@ struct BookPageView: View {
         let width = layout.textWidth * 0.62
         return VStack(spacing: 6) {
             Text("A memory was here")
-                .font(.custom(layout.font.fontName, size: layout.fontSize, relativeTo: .body))
+                .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
                 .foregroundStyle(BookPaper.quiet)
         }
         .frame(width: width, height: width / PhotoShape.aspect)
@@ -964,8 +983,10 @@ private struct SharedHalf: View {
     @ViewBuilder
     private func footer(_ page: SharedPage) -> some View {
         let accent = Atmosphere.resolve(raw).palette.accent
+        // Since build 93 the hand grows without a cap; the name keeps to
+        // 21, its largest before, whose line (≈ 1.62×) fits the 36pt foot.
         let name = Text("— \(page.writer.displayName)")
-            .font(.custom(layout.font.fontName, fixedSize: layout.headSize))
+            .font(.custom(layout.font.fontName, fixedSize: min(layout.headSize, 21)))
             .foregroundStyle(Ink.black.color.opacity(0.62))
             .lineLimit(1)
         if page.mine {

@@ -47,54 +47,87 @@ struct LandingRow: Identifiable, Hashable {
 /// large in the hand; and at the right, the book's name, which opens the
 /// covers. Since build 90 the date opens this book's month as a calendar.
 struct LandingHeader: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The date and the book's name: Caption 1, 12 at the default size and
+    /// growing with it as far as 24 (build 93; they were 11, fixed).
+    @ScaledMetric(relativeTo: .caption) private var scaled: CGFloat = 12
     let bookName: String
     let showCovers: () -> Void
     var showMonth: () -> Void = {}
 
+    private var label: CGFloat { min(scaled, 24) }
+
     var body: some View {
-        HStack(alignment: .bottom, spacing: 12) {
-            Button(action: showMonth) {
-                VStack(alignment: .leading, spacing: 0) {
-                    HStack(spacing: 5) {
-                        Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
-                            .font(.system(size: 11, weight: .semibold))
-                            .tracking(2.2)
-                        Image(systemName: "calendar")
-                            .font(.system(size: 10, weight: .semibold))
-                    }
-                    .foregroundStyle(TextTone.label)
-                    Text(Date.now.formatted(.dateTime.weekday(.wide)))
-                        .font(.hand(32, relativeTo: .largeTitle))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.6)
-                }
-                .contentShape(Rectangle())
+        // At the accessibility sizes the day has the width to itself, and
+        // the book's name goes under it.
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                day
+                book
             }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
-            .accessibilityValue(MonthGrid.showMonth)
-            .accessibilityHint(MonthGrid.showMonthHint)
-            .accessibilityAddTraits([.isHeader, .isButton])
-            Spacer(minLength: 8)
-            Button(action: showCovers) {
-                HStack(spacing: 5) {
-                    Text(bookName.uppercased())
-                        .font(.system(size: 11, weight: .semibold))
-                        .tracking(1.6)
+        } else {
+            HStack(alignment: .bottom, spacing: 12) {
+                day
+                Spacer(minLength: 8)
+                book
+            }
+        }
+    }
+
+    private var day: some View {
+        Button(action: showMonth) {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: label * 0.45) {
+                    Text(Date.now.formatted(.dateTime.month(.wide).day()).uppercased())
+                        .font(.system(size: label, weight: .semibold))
+                        .tracking(label * 0.2)
                         .lineLimit(1)
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 9, weight: .bold))
+                        .minimumScaleFactor(0.9)
+                    Image(systemName: "calendar")
+                        .font(.system(size: label * 0.9, weight: .semibold))
                 }
                 .foregroundStyle(TextTone.label)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
+                Text(Date.now.formatted(.dateTime.weekday(.wide)))
+                    .font(.hand(32, relativeTo: .largeTitle))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(bookName)
-            .accessibilityHint("Shows the covers of your journals")
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Date.now.formatted(.dateTime.weekday(.wide).month(.wide).day()))
+        .accessibilityValue(MonthGrid.showMonth)
+        .accessibilityHint(MonthGrid.showMonthHint)
+        .accessibilityAddTraits([.isHeader, .isButton])
+    }
+
+    private var book: some View {
+        Button(action: showCovers) {
+            HStack(spacing: label * 0.45) {
+                Text(bookName.uppercased())
+                    .font(.system(size: label, weight: .semibold))
+                    .tracking(label * 0.14)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: label * 0.8, weight: .bold))
+            }
+            .foregroundStyle(TextTone.label)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(bookName)
+        .accessibilityHint("Shows the covers of your journals")
+    }
+
+    /// How tall the day is at the default size and the larger ones short of
+    /// the accessibility sizes, where the landing fits one screen: 56 at
+    /// the default, growing as Large Title does, as the weekday does.
+    static func height() -> CGFloat {
+        (56 * UIFontMetrics(forTextStyle: .largeTitle).scaledValue(for: 34) / 34).rounded()
     }
 }
 
@@ -103,6 +136,7 @@ struct LandingHeader: View {
 /// The row of books under the page: yours first, then one for each circle.
 /// The one shown is ringed, never bigger.
 struct LandingBooks: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let journals: [CoverJournal]
     let selected: String
     let unread: Set<String>
@@ -110,7 +144,12 @@ struct LandingBooks: View {
     let select: (CoverJournal) -> Void
     let showCovers: (CoverJournal) -> Void
 
-    static let height: CGFloat = 62
+    /// A card's height: 62 at the default size, growing with its name
+    /// (Headline) to 124, room for a name of two lines at the
+    /// accessibility sizes (build 93; it was 62 at every size).
+    static func height() -> CGFloat {
+        min(124, UIFontMetrics(forTextStyle: .headline).scaledValue(for: 62)).rounded()
+    }
     private static let spacing: CGFloat = 10
     private static let least: CGFloat = 104
 
@@ -140,7 +179,7 @@ struct LandingBooks: View {
                     .scrollClipDisabled()
             }
         }
-        .frame(width: width + 8, height: Self.height + 8)
+        .frame(width: width + 8, height: Self.height() + 8)
         .padding(-4)
     }
 }
@@ -148,6 +187,7 @@ struct LandingBooks: View {
 private struct LandingBookCard: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("stanley.atmosphere") private var raw = "auto"
     let journal: CoverJournal
     let selected: Bool
@@ -164,15 +204,18 @@ private struct LandingBookCard: View {
             if journal.cover != nil {
                 LinearGradient(colors: [.clear, CoverTone.scrimFoot], startPoint: .top, endPoint: .bottom)
             }
+            // As far as AX2, where it may take two lines; the card has
+            // grown to hold them (`LandingBooks.height`).
             Text(journal.name)
                 .font(.hand(18, relativeTo: .headline))
                 .foregroundStyle(nameInk == .light ? TextTone.onPhoto : CoverTone.fieldInk)
-                .lineLimit(1)
+                .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.6)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 7)
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
         }
-        .frame(height: LandingBooks.height)
+        .frame(height: LandingBooks.height())
         .clipShape(shape)
         .overlay(shape.strokeBorder(.white.opacity(colorScheme == .dark ? 0.12 : 0.3), lineWidth: 0.5))
         .overlay(alignment: .topTrailing) {
@@ -249,36 +292,53 @@ private struct LandingBookCard: View {
 /// What's come since you last looked, a row each: who wrote where, a letter
 /// ready, today's question. Each row goes straight to it.
 struct LandingStrip: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The glyphs and faces at the start of a row, and the chevron at its
+    /// end, grow with the words, within bounds (build 93; they were fixed).
+    @ScaledMetric(relativeTo: .body) private var glyph: CGFloat = 16
+    @ScaledMetric(relativeTo: .body) private var face: CGFloat = 24
+    @ScaledMetric(relativeTo: .caption) private var chevron: CGFloat = 12
     let rows: [LandingRow]
     let tap: (LandingRow) -> Void
 
-    static let rowHeight: CGFloat = 48
+    /// A row's height: 48 at the default size, growing as Body does, to 72.
+    /// At the accessibility sizes it's the least a row is: the words wrap,
+    /// whole, and the landing scrolls (build 93: Body, a list row's; it was
+    /// Subheadline on one line, shrinking to fit).
+    static func rowHeight() -> CGFloat {
+        min(72, UIFontMetrics(forTextStyle: .body).scaledValue(for: 48)).rounded()
+    }
+
+    private var lead: CGFloat { 32 * min(face, 40) / 24 }
 
     var body: some View {
+        let wraps = typeSize.isAccessibilitySize
         VStack(spacing: 0) {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 {
                     Rectangle()
                         .fill(Color.primary.opacity(0.1))
                         .frame(height: 0.5)
-                        .padding(.leading, 54)
+                        .padding(.leading, 14 + lead + 8)
                 }
                 Button { tap(row) } label: {
                     HStack(spacing: 10) {
                         leading(row)
-                            .frame(minWidth: 32, alignment: .leading)
+                            .frame(minWidth: lead, alignment: .leading)
                         Text(row.text)
-                            .font(.subheadline)
+                            .font(.body)
                             .foregroundStyle(.primary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.75)
+                            .lineLimit(wraps ? nil : 1)
+                            .minimumScaleFactor(wraps ? 1 : 0.75)
+                            .fixedSize(horizontal: false, vertical: wraps)
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: min(chevron, 20), weight: .semibold))
                             .foregroundStyle(TextTone.secondary)
                     }
                     .padding(.horizontal, 14)
-                    .frame(height: Self.rowHeight)
+                    .padding(.vertical, wraps ? 10 : 0)
+                    .frame(minHeight: Self.rowHeight(), maxHeight: wraps ? nil : Self.rowHeight())
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -297,17 +357,17 @@ struct LandingStrip: View {
                 faces: row.faces.prefix(4).enumerated().map { index, face in
                     (id: face.id ?? "\(index)", url: face.avatarUrl, name: face.displayName)
                 },
-                size: 24
+                size: min(face, 40)
             )
             .accessibilityHidden(true)
         case .letter:
             Image(systemName: "envelope")
-                .font(.system(size: 16, weight: .regular))
+                .font(.system(size: min(glyph, 30), weight: .regular))
                 .foregroundStyle(TextTone.label)
                 .accessibilityHidden(true)
         case .question:
             Image(systemName: "questionmark.bubble")
-                .font(.system(size: 16, weight: .regular))
+                .font(.system(size: min(glyph, 30), weight: .regular))
                 .foregroundStyle(TextTone.label)
                 .accessibilityHidden(true)
         }
