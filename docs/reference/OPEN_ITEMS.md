@@ -132,6 +132,17 @@
   runbook); a one-time scheduled task (`stanley-r2-reconcile-and-delete-local`,
   November 20, 7:20 Bloomington) runs `reconcile --confirm`, `verify`,
   reads the logs, and only if all are clean `delete-local --confirm`.
+- **Build 90** (0.2.0): a book's month as a calendar, no day with
+  something in it inert (a past photo day with no page opens its entry,
+  `GET /photos/{id}`), FEATURES.md. Server to Fly as v47, then v48 with
+  the entry route (`main` as of `b3497eb`, 864 passing; `/health` 200).
+  Carries build 89. Archived and uploaded November 30, 2026 ("Upload
+  succeeded"); the first archive caught a compile error the unit tests
+  can't (they don't build the views), fixed in `b3497eb`. Added to Pilot
+  Testers and Friends with a What to Test note, straight to Testing, 9
+  invitations. The new taps (a past
+  photo day, a day with only a mark) are covered by `MonthGridTests`
+  but not yet tried on a simulator or a real phone.
 - **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
   the November 30 Privacy Policy and its change notice (FEATURES.md).
   Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;
