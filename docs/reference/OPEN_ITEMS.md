@@ -197,6 +197,14 @@
   ("Upload succeeded"), added to Pilot Testers and Friends with a What
   to Test note, straight to Testing. Measured on a Mac and built for the
   simulator; not opened on a simulator or a real phone.
+- **Build 96** (0.2.0, `8d7e8ef`): the page as an object on cool white
+  paper, and rapid logging (FEATURES.md). Archived and uploaded December
+  1, 2026 ("Upload succeeded"). The server changed (`PagePiece.log`):
+  v49 ignored the unknown key, so a log mark would have been dropped on
+  save; Fly went to v50 on December 2, `/health` 200, before the build
+  reached Friends. Added to Pilot Testers and Friends with a What to
+  Test note, straight to Testing. Checked on the iPhone 17 Pro and Duo
+  simulators, light and dark; not on a real phone.
 - **No suggestion over a new page at AX3 to AX5: a deliberate loss**
   (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
   At the three largest text sizes the editor offers no suggestion. The
