@@ -190,6 +190,13 @@
   note, straight to Testing, 9 invitations. Checked on the iPhone 17 Pro
   simulator only; the offline path (a queued entry of several photos)
   wasn't tried.
+- **Build 95** (0.2.0, `4245f93`): every suggestion over a new page
+  fits its line at the default text size (the forty shortened, and a
+  test that holds them to it; FEATURES.md). The server didn't change, so
+  Fly stays on v49 (889 passing). Archived and uploaded December 1, 2026
+  ("Upload succeeded"), added to Pilot Testers and Friends with a What
+  to Test note, straight to Testing. Measured on a Mac and built for the
+  simulator; not opened on a simulator or a real phone.
 - **No suggestion over a new page at AX3 to AX5: a deliberate loss**
   (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
   At the three largest text sizes the editor offers no suggestion. The
