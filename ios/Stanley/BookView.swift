@@ -26,7 +26,7 @@ private final class PageHost: UIHostingController<AnyView> {
         // The page lays itself out to the screen's safe edges by hand
         // (`BookLayout`); the host adds none of its own.
         safeAreaRegions = []
-        view.backgroundColor = BookPaper.pageUI
+        view.backgroundColor = PagePaper.pageUI
     }
 
     @available(*, unavailable)
@@ -60,7 +60,7 @@ private final class TurnerHost: UIViewController {
         sheet.clipsToBounds = true
         // Past the first and last page, what shows under the page pulled
         // aside: more paper, the book's own.
-        sheet.backgroundColor = BookPaper.pageUI
+        sheet.backgroundColor = PagePaper.pageUI
         view.addSubview(sheet)
         NSLayoutConstraint.activate([
             sheet.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -208,6 +208,9 @@ private struct PageTurner: UIViewControllerRepresentable {
         init(_ parent: PageTurner) { self.parent = parent }
 
         func start(at index: Int) {
+            #if DEBUG
+            benchIfAsked()
+            #endif
             guard parent.ids.indices.contains(index) else { return }
             shownID = parent.ids[index]
             rebuild(fresh: true)
@@ -276,7 +279,8 @@ private struct PageTurner: UIViewControllerRepresentable {
             made.didMove(toParent: host)
             made.view.isHidden = true
             let layer = made.view.layer
-            layer.shadowColor = UIColor.black.cgColor
+            // Cool, as every shadow on the page (build 96).
+            layer.shadowColor = PagePaper.shadowUI.resolvedColor(with: host.traitCollection).cgColor
             layer.shadowRadius = 10
             layer.shadowOffset = .zero
             hosts[id] = made
@@ -349,7 +353,8 @@ private struct PageTurner: UIViewControllerRepresentable {
             if layer.shadowPath?.boundingBox.size != bounds.size {
                 layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: bounds.size)).cgPath
             }
-            layer.shadowOpacity = abs(shift(offset)) < 0.5 ? 0 : (dark ? 0.5 : 0.14)
+            layer.shadowColor = PagePaper.shadowUI.resolvedColor(with: host?.traitCollection ?? .current).cgColor
+            layer.shadowOpacity = abs(shift(offset)) < 0.5 ? 0 : (dark ? 0.5 : 0.2)
         }
 
         // MARK: the page in hand
@@ -542,6 +547,115 @@ private struct PageTurner: UIViewControllerRepresentable {
         }
     }
 }
+
+#if DEBUG
+// A page-turn bench for measuring frame time (build 96). Launched with
+// `-StanleyTurnBench`, the first turner on screen turns its pages by
+// itself, as a hand would: drawn across over a third of a second, then let
+// go to the spring, twenty times, back and forth. Every frame while a page
+// is moving is timed, with the main thread's own CPU time, and the numbers
+// are written to Documents/turnbench.txt. Debug builds only.
+extension PageTurner.Coordinator {
+    private static var benched = false
+
+    func benchIfAsked() {
+        guard ProcessInfo.processInfo.arguments.contains("-StanleyTurnBench"), !Self.benched else { return }
+        // Every turner that starts asks; the first still on screen five
+        // seconds later is the one benched (a book that loads rebuilds its
+        // turner, and the first one is gone by then).
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
+            guard let self, !Self.benched, self.host?.viewIfLoaded?.window != nil else { return }
+            Self.benched = true
+            let meter = TurnMeter { self.turning }
+            meter.start()
+            self.benchTurn(left: 20, forward: false, meter: meter)
+        }
+    }
+
+    private func benchTurn(left: Int, forward: Bool, meter: TurnMeter) {
+        guard left > 0 else { meter.finish(); return }
+        var forward = forward
+        if forward, next == nil { forward = false }
+        if !forward, previous == nil { forward = true }
+        let sign: CGFloat = forward ? -1 : 1
+        catchPage()
+        askedAtGrab = parent.current
+        grabbed = offset
+        finger = offset
+        follow()
+        let began = CACurrentMediaTime()
+        let width = self.width
+        Timer.scheduledTimer(withTimeInterval: 1.0 / 240, repeats: true) { [weak self] timer in
+            guard let self else { timer.invalidate(); return }
+            let t = min(1, (CACurrentMediaTime() - began) / 0.33)
+            self.finger = sign * width * 0.55 * CGFloat(t * (2 - t))
+            guard t >= 1 else { return }
+            timer.invalidate()
+            self.link?.invalidate()
+            self.link = nil
+            self.settle(forward ? -1 : 1, velocity: sign * 1400, byHand: true)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.1) {
+                self.benchTurn(left: left - 1, forward: forward, meter: meter)
+            }
+        }
+    }
+}
+
+/// Frame intervals and main-thread CPU per frame while a page moves.
+final class TurnMeter: NSObject {
+    private let moving: () -> Bool
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var lastCPU: UInt64 = 0
+    private var intervals: [Double] = []
+    private var cpu: [Double] = []
+
+    init(moving: @escaping () -> Bool) { self.moving = moving }
+
+    func start() {
+        let link = CADisplayLink(target: self, selector: #selector(frame(_:)))
+        link.preferredFrameRateRange = CAFrameRateRange(minimum: 60, maximum: 120, preferred: 120)
+        link.add(to: .main, forMode: .common)
+        self.link = link
+    }
+
+    @objc private func frame(_ link: CADisplayLink) {
+        let now = link.timestamp
+        let used = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        if moving(), last > 0 {
+            intervals.append((now - last) * 1000)
+            cpu.append(Double(used - lastCPU) / 1_000_000)
+        }
+        last = now
+        lastCPU = used
+    }
+
+    @MainActor func finish() {
+        link?.invalidate()
+        link = nil
+        func pct(_ xs: [Double], _ p: Double) -> Double {
+            let s = xs.sorted()
+            return s.isEmpty ? 0 : s[min(s.count - 1, Int(Double(s.count - 1) * p))]
+        }
+        let budget = pct(intervals, 0.5)
+        let hitches = intervals.filter { $0 > budget * 1.5 }
+        let total = intervals.reduce(0, +)
+        let hitchMS = hitches.reduce(0) { $0 + ($1 - budget) }
+        let lines = [
+            "frames \(intervals.count)",
+            String(format: "interval ms  p50 %.2f  p95 %.2f  p99 %.2f  max %.2f", budget, pct(intervals, 0.95), pct(intervals, 0.99), intervals.max() ?? 0),
+            String(format: "hitches %d  hitch ms/s %.2f", hitches.count, total > 0 ? hitchMS / (total / 1000) : 0),
+            String(format: "main CPU ms/frame  mean %.3f  p95 %.3f  max %.3f", cpu.isEmpty ? 0 : cpu.reduce(0, +) / Double(cpu.count), pct(cpu, 0.95), cpu.max() ?? 0),
+            String(format: "paper rasters %d  ms each mean %.2f  max %.2f", PagePaper.drawn.count, PagePaper.drawn.isEmpty ? 0 : PagePaper.drawn.reduce(0, +) / Double(PagePaper.drawn.count), PagePaper.drawn.max() ?? 0),
+            "paper drawn " + PagePaper.drawnKeys.joined(separator: " "),
+        ]
+        let text = lines.joined(separator: "\n") + "\n"
+        let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("turnbench.txt")
+        try? text.write(to: url, atomically: true, encoding: .utf8)
+        print("TURNBENCH\n" + text)
+    }
+}
+#endif
 
 // MARK: - The journal
 
@@ -1288,12 +1402,19 @@ struct BookView: View {
             )
             .id("landing-\(reduceMotion)-\(selectedBook)")
             if book.pages.isEmpty {
-                BookSheet(layout: layout, lined: true)
+                BookSheet(layout: layout, lined: true, lifted: true)
             }
         }
         .frame(width: layout.width, height: layout.height)
-        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-        .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+        .clipShape(PagePaper.shape)
+        // The page as an object (build 96): the sheets under it, the block
+        // of pages down its right, its shadow on the desk, one image that
+        // stays put while the page turns over it. It reaches past the page
+        // by `PagePaper.reach`, which the page was made smaller by.
+        .background(alignment: .topLeading) {
+            PaperStack(size: CGSize(width: layout.width, height: layout.height))
+        }
+        .frame(width: layout.width + PagePaper.reach.width, height: layout.height + PagePaper.reach.height, alignment: .topLeading)
     }
 
     /// From the landing into the whole book, at once, and then something
@@ -1902,23 +2023,12 @@ private struct BookFoot: View {
     let floor: Color
 
     var body: some View {
-        let dark = colorScheme == .dark
         HStack(spacing: 0) {
+            // The page's own paper, run on under the bar (build 96).
+            PaperSheet(size: CGSize(width: layout.width, height: height), lifted: false)
             ZStack(alignment: .leading) {
-                BookPaper.page
-                Image(uiImage: PaperGrain.tile)
-                    .resizable(resizingMode: .tile)
-                    .opacity(dark ? 0.16 : 0.3)
-                    .blendMode(dark ? .screen : .normal)
-                LinearGradient(
-                    colors: [.black.opacity(dark ? 0.4 : 0.07), .clear], startPoint: .leading, endPoint: .trailing
-                )
-                .frame(width: 26)
-            }
-            .frame(width: layout.width)
-            ZStack(alignment: .leading) {
-                BookPaper.edge
-                BookPaper.next.frame(width: 2)
+                EdgeStripes()
+                PagePaper.next.frame(width: 2)
             }
             .frame(width: BookLayout.edge)
             floor.frame(width: beyond)
@@ -1926,6 +2036,22 @@ private struct BookFoot: View {
         .frame(height: height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The block of pages in cross-section: a stripe a sheet (build 96).
+private struct EdgeStripes: View {
+    var body: some View {
+        Canvas { context, size in
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(PagePaper.blockDarkUI)))
+            var stripes = Path()
+            var x: CGFloat = 1
+            while x < size.width {
+                stripes.addRect(CGRect(x: x, y: 0, width: 1, height: size.height))
+                x += 2
+            }
+            context.fill(stripes, with: .color(Color(PagePaper.blockLightUI)))
+        }
     }
 }
 
@@ -1992,25 +2118,33 @@ private struct BookEdge: View {
         let at = y(index)
         ZStack(alignment: .topLeading) {
             Canvas { context, size in
-                // Every page behind this one, edge-on.
+                // Every page behind this one, edge-on: the block in
+                // cross-section, a stripe a sheet (build 96).
                 context.fill(
-                    Path(CGRect(x: x0, y: 0, width: wide, height: size.height)), with: .color(BookPaper.edge)
+                    Path(CGRect(x: x0, y: 0, width: wide, height: size.height)), with: .color(Color(PagePaper.blockDarkUI))
                 )
+                var stripes = Path()
+                var x = x0 + 2
+                while x < x0 + wide {
+                    stripes.addRect(CGRect(x: x, y: 0, width: 1, height: size.height))
+                    x += 2
+                }
+                context.fill(stripes, with: .color(Color(PagePaper.blockLightUI)))
                 // The very next page: a sliver of it shows past this one.
-                context.fill(Path(CGRect(x: x0, y: 0, width: 2, height: size.height)), with: .color(BookPaper.next))
-                let line = Color.black.opacity(dark ? 0.5 : 0.10)
+                context.fill(Path(CGRect(x: x0, y: 0, width: 2, height: size.height)), with: .color(PagePaper.next))
+                let line = Color(PagePaper.shadowUI).opacity(dark ? 0.5 : 0.12)
                 context.fill(Path(CGRect(x: x0, y: 0, width: 0.5, height: size.height)), with: .color(line))
                 context.fill(Path(CGRect(x: x0 + 2, y: 0, width: 0.5, height: size.height)), with: .color(line))
                 // This page's shadow on what's under it.
                 context.fill(
                     Path(CGRect(x: x0 + 2.5, y: 0, width: 6, height: size.height)),
                     with: .linearGradient(
-                        Gradient(colors: [.black.opacity(dark ? 0.35 : 0.07), .clear]),
+                        Gradient(colors: [Color(PagePaper.shadowUI).opacity(dark ? 0.35 : 0.10), .clear]),
                         startPoint: CGPoint(x: x0 + 2.5, y: 0), endPoint: CGPoint(x: x0 + 8.5, y: 0)
                     )
                 )
                 // The months, marked as a thumb index marks its letters.
-                let quiet = BookPaper.quiet
+                let quiet = PagePaper.secondary
                 for mark in marks {
                     context.fill(
                         Path(CGRect(x: x0 + 4, y: mark.y.rounded(), width: wide - 10, height: 0.5)),
@@ -2061,7 +2195,7 @@ private struct BookEdge: View {
             // Where you are on the ribbon.
             Circle()
                 .fill(accent)
-                .overlay(Circle().strokeBorder(BookPaper.edge, lineWidth: 1.5))
+                .overlay(Circle().strokeBorder(PagePaper.next, lineWidth: 1.5))
                 .frame(width: scrubbing ? 13 : 9, height: scrubbing ? 13 : 9)
                 .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
                 .position(x: x0 + wide - 4.5, y: at)
@@ -2074,13 +2208,13 @@ private struct BookEdge: View {
                 let page = book.pages[index]
                 Text(page.heading ?? page.name)
                     .font(.system(.footnote, design: .rounded).weight(.medium))
-                    .foregroundStyle(Ink.black.color)
+                    .foregroundStyle(Ink.black.pageColor)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background {
                         Capsule()
-                            .fill(BookPaper.page)
-                            .overlay(Capsule().strokeBorder(BookPaper.quiet.opacity(0.35), lineWidth: 0.5))
+                            .fill(PagePaper.page)
+                            .overlay(Capsule().strokeBorder(PagePaper.secondary.opacity(0.35), lineWidth: 0.5))
                             .shadow(color: .black.opacity(dark ? 0.5 : 0.14), radius: 6, y: 2)
                     }
                     .frame(width: x0 - 14, alignment: .trailing)
@@ -2273,7 +2407,12 @@ private struct LandingFrame {
             let probe = BookLayout(size: CGSize(width: width, height: 1000), safeTop: 0)
             let least = probe.contentTop + 4 * probe.pitch + BookLayout.foot
             let under = room.height - top - head - 44 - 6 - 12
-            page = BookLayout(size: CGSize(width: width, height: max(least, under)), safeTop: 0)
+            // The page as an object reaches past itself (the sheets under
+            // it, its block of pages): it's that much smaller (build 96).
+            page = BookLayout(
+                size: CGSize(width: width - PagePaper.reach.width, height: max(least, under) - PagePaper.reach.height),
+                safeTop: 0
+            )
             return
         }
         let books = LandingBooks.height()
@@ -2283,6 +2422,9 @@ private struct LandingFrame {
         let least = min(300, available * 0.55)
         rows = min(wanted, max(1, Int((available - least) / row)))
         let strip = wanted == 0 ? quiet : CGFloat(rows) * row
-        page = BookLayout(size: CGSize(width: width, height: max(200, available - strip)), safeTop: 0)
+        page = BookLayout(
+            size: CGSize(width: width - PagePaper.reach.width, height: max(200, available - strip) - PagePaper.reach.height),
+            safeTop: 0
+        )
     }
 }

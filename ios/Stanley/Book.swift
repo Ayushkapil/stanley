@@ -543,7 +543,7 @@ enum BookType {
 
     /// A week's reflection: the words. Its week is at the head of the page.
     static func reflection(_ reflection: Reflection, layout: BookLayout) -> NSAttributedString {
-        NSAttributedString(string: reflection.body, attributes: writing(layout, ink: Ink.black.ui))
+        NSAttributedString(string: reflection.body, attributes: writing(layout, ink: Ink.black.pageUI))
     }
 
     /// A day's question and what each person said: the question in bold,
@@ -552,20 +552,20 @@ enum BookType {
     static func question(_ day: QuestionDay, layout: BookLayout) -> NSAttributedString {
         let text = NSMutableAttributedString(
             string: day.question.text + "\n",
-            attributes: writing(layout, ink: Ink.black.ui, bold: true)
+            attributes: writing(layout, ink: Ink.black.pageUI, bold: true)
         )
         for answer in day.answers {
             text.append(NSAttributedString(
                 string: "\n" + answer.author.displayName.uppercased() + "\n",
-                attributes: printed(layout, color: BookPaper.quietUI)
+                attributes: printed(layout, color: PagePaper.secondaryUI)
             ))
-            text.append(NSAttributedString(string: answer.body + "\n", attributes: writing(layout, ink: Ink.black.ui)))
+            text.append(NSAttributedString(string: answer.body + "\n", attributes: writing(layout, ink: Ink.black.pageUI)))
         }
         if day.isPending {
             // Answered, and the day hasn't opened: yours alone, until it does.
             text.append(NSAttributedString(
                 string: "\nOPENS WHEN EVERYONE HAS ANSWERED, OR WHEN THE DAY IS OVER\n",
-                attributes: printed(layout, color: BookPaper.quietUI)
+                attributes: printed(layout, color: PagePaper.secondaryUI)
             ))
         }
         return text

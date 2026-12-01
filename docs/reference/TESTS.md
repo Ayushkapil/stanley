@@ -199,6 +199,15 @@ over; and the server's pieces, opened and saved untouched, twice, change
 nothing. On the server, those pieces store as the fixture's body, marks
 and photo offsets, over the same characters; pieces cut mid-word and left
 decomposed store the same; and saving what came back changes nothing.
+`tests/test_rapid_logging.py` (build 96, nine) holds the three
+marks of rapid logging: each kind stored as a whole line's range and
+read back, a mark on part of a line taking the whole line, one to a line
+and each line its own, a mark beside a heading and a highlight, an
+unknown kind refused, no state stored or carried (a stray "done" is
+ignored), an old phone's rewrite dropping them, the circle reading a
+shared page's marks, and a range starting on a line break marking the
+line after it. The shared fixture gained a logged page, read the same
+by the phone's `PageFormatTests`.
 `tests/test_books_apart.py` (build 87) holds the books apart: no
 private page in any response anyone else is sent, nor in a circle
 response its writer is sent; paging through either book never crossing;

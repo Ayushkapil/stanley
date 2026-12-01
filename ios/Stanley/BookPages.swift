@@ -121,25 +121,19 @@ struct InkText: UIViewRepresentable {
     }
 }
 
-/// The paper of a page: its color, its grain, the rules if it's a written
-/// page, the shade where it meets the spine and where it falls away at its
-/// outer edge.
+/// The paper of a page (build 96: cool white, `PagePaper`): one image of
+/// its tooth, its bow, the gutter and the lifted corner, and the rules over
+/// it if it's a written page.
 struct BookSheet: View {
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage(RuledPaper.key) private var ruled = false
     let layout: BookLayout
     let lined: Bool
+    /// Its corner lifted: where the whole page lies on the desk.
+    var lifted = false
 
     var body: some View {
-        let dark = colorScheme == .dark
         ZStack(alignment: .topLeading) {
-            BookPaper.page
-            // The paper's tooth: specks in daylight; in the dark the same
-            // specks barely catching the light.
-            Image(uiImage: PaperGrain.tile)
-                .resizable(resizingMode: .tile)
-                .opacity(dark ? 0.16 : 0.3)
-                .blendMode(dark ? .screen : .normal)
+            PaperSheet(size: CGSize(width: layout.width, height: layout.height), lifted: lifted)
             if lined && ruled {
                 Canvas { context, size in
                     var path = Path()
@@ -148,25 +142,9 @@ struct BookSheet: View {
                         path.move(to: CGPoint(x: 0, y: y))
                         path.addLine(to: CGPoint(x: size.width, y: y))
                     }
-                    context.stroke(path, with: .color(BookPaper.rule), lineWidth: 0.5)
+                    context.stroke(path, with: .color(PagePaper.rule), lineWidth: 0.5)
                 }
             }
-            // Where the page curves down into the spine. Always the left:
-            // on a phone one page shows at a time, and every page turns on
-            // its left edge.
-            LinearGradient(
-                colors: [.black.opacity(dark ? 0.4 : 0.07), .clear],
-                startPoint: .leading, endPoint: .trailing
-            )
-            .frame(width: 26)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            // And the other side, where it falls away to the pages under it.
-            LinearGradient(
-                colors: [.clear, .black.opacity(dark ? 0.22 : 0.035)],
-                startPoint: .leading, endPoint: .trailing
-            )
-            .frame(width: 7)
-            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .frame(width: layout.width, height: layout.height)
         .allowsHitTesting(false)
@@ -196,7 +174,7 @@ struct PageHeading: View {
             .font(.system(size: layout.headLabel, weight: .semibold))
             .tracking(layout.headLabel * 0.11)
             .textCase(.uppercase)
-            .foregroundStyle(BookPaper.quiet)
+            .foregroundStyle(PagePaper.secondary)
             .lineLimit(1)
             .minimumScaleFactor(0.9)
             .frame(width: width, alignment: .leading)
@@ -211,7 +189,7 @@ struct PageHeading: View {
 /// 9.5 and fixed until build 93's type scale report.
 struct PageTag: View {
     let text: String
-    var color: Color = BookPaper.quiet
+    var color: Color = PagePaper.secondary
     let layout: BookLayout
 
     var body: some View {
@@ -270,7 +248,7 @@ struct BookPageView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            BookSheet(layout: layout, lined: page.lined)
+            BookSheet(layout: layout, lined: page.lined, lifted: landing != nil)
             // Read in the page's order (build 67): its date, where it's
             // shared, what's on it, its number. Left to the stack, the
             // date came after the words.
@@ -326,7 +304,7 @@ struct BookPageView: View {
                 }
                 Text("\(number)")
                     .font(.footnote.monospacedDigit())
-                    .foregroundStyle(BookPaper.quiet)
+                    .foregroundStyle(PagePaper.secondary)
                     // Furniture, like the date: it stops growing at AX2,
                     // where it would otherwise outgrow the foot.
                     .dynamicTypeSize(...DynamicTypeSize.accessibility2)
@@ -339,7 +317,7 @@ struct BookPageView: View {
         default:
             Text("\(number)")
                 .font(.footnote.monospacedDigit())
-                .foregroundStyle(BookPaper.quiet)
+                .foregroundStyle(PagePaper.secondary)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
                 .position(x: layout.middle, y: layout.numberY)
                 .accessibilityLabel("Page \(number)")
@@ -386,15 +364,15 @@ struct BookPageView: View {
         VStack(spacing: 14) {
             Text(page.date.formatted(.dateTime.month(.wide)))
                 .font(.custom(BookHand.font(44, bold: true).fontName, size: 44, relativeTo: .largeTitle))
-                .foregroundStyle(Ink.black.color)
+                .foregroundStyle(Ink.black.pageColor)
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Rectangle()
-                .fill(BookPaper.quiet.opacity(0.5))
+                .fill(PagePaper.secondary.opacity(0.5))
                 .frame(width: 44, height: 0.5)
             Text(page.date.formatted(.dateTime.year()))
                 .font(.custom(BookHand.font(22).fontName, size: 22, relativeTo: .title3))
-                .foregroundStyle(BookPaper.quiet)
+                .foregroundStyle(PagePaper.secondary)
         }
         .frame(width: layout.textWidth)
         .position(x: layout.middle, y: layout.height * 0.44)
@@ -442,7 +420,7 @@ struct BookPageView: View {
     /// (`TodayTap`); this is the same thing for VoiceOver.
     private var blank: some View {
         ZStack(alignment: .topLeading) {
-            WaitingCaret(color: Ink.named(inkRaw).color, height: layout.pitch - 7, blinks: live)
+            WaitingCaret(color: Ink.named(inkRaw).pageColor, height: layout.pitch - 7, blinks: live)
                 .offset(x: layout.left, y: layout.contentTop + 4)
             // A faint line in the hand, where the first words will go
             // (build 88): the page says what it's for until it's written.
@@ -453,7 +431,7 @@ struct BookPageView: View {
             Text("What happened today?")
                 .font(Font(layout.font))
                 .lineSpacing(gap)
-                .foregroundStyle(BookPaper.quiet.opacity(0.55))
+                .foregroundStyle(PagePaper.secondary.opacity(0.55))
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .padding(.top, gap / 2)
@@ -521,18 +499,18 @@ struct BookPageView: View {
                 if let caption = memory.caption, !caption.isEmpty {
                     Text(caption)
                         .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
-                        .foregroundStyle(Ink.black.color)
+                        .foregroundStyle(Ink.black.pageColor)
                         .lineLimit(3)
                 }
                 Text(photoLine(held, mine: mine))
                     .font(.footnote)
-                    .foregroundStyle(BookPaper.quiet)
+                    .foregroundStyle(PagePaper.secondary)
                     .lineLimit(2)
                 // What you wrote about the day on your own photo.
                 if let words = memory.journal, !words.isEmpty {
                     Text(words)
                         .font(.custom(layout.font.fontName, fixedSize: layout.fontSize - 2))
-                        .foregroundStyle(Ink.black.color.opacity(0.85))
+                        .foregroundStyle(Ink.black.pageColor.opacity(0.85))
                         .lineLimit(5)
                         .padding(.top, 6)
                 }
@@ -551,7 +529,7 @@ struct BookPageView: View {
                 SignedImage(url: picture.flatMap { state.api.absoluteURL($0.image) }) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
-                    Rectangle().fill(BookPaper.quiet.opacity(0.15))
+                    Rectangle().fill(PagePaper.secondary.opacity(0.15))
                 }
             }
             .clipped()
@@ -570,12 +548,12 @@ struct BookPageView: View {
         return VStack(spacing: 6) {
             Text("A memory was here")
                 .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
-                .foregroundStyle(BookPaper.quiet)
+                .foregroundStyle(PagePaper.secondary)
         }
         .frame(width: width, height: width / PhotoShape.aspect)
         .overlay {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(BookPaper.quiet.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .strokeBorder(PagePaper.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
         .rotationEffect(.degrees(number.isMultiple(of: 2) ? 0.8 : -0.8))
         .padding(.top, 28)
@@ -681,9 +659,9 @@ private struct PageMenu: ViewModifier {
                     Button { actions.changeInk(written, ink) } label: {
                         // Ticked only where the whole page is in it.
                         if written.stretches.count == 1, Ink.named(written.ink) == ink {
-                            Label(ink.name, systemImage: "checkmark")
+                            Label(ink.pageName, systemImage: "checkmark")
                         } else {
-                            Text(ink.name)
+                            Text(ink.pageName)
                         }
                     }
                 }
@@ -855,7 +833,7 @@ struct SpreadView: View {
                 .offset(y: top)
                 // The thin rule between the two pages.
                 Rectangle()
-                    .fill(BookPaper.quiet.opacity(0.45))
+                    .fill(PagePaper.secondary.opacity(0.45))
                     .frame(width: layout.textWidth, height: 0.5)
                     .offset(x: layout.left, y: top + size.height + gap / 2)
                     .accessibilityHidden(true)
@@ -922,7 +900,7 @@ private struct SharedHalf: View {
                 path.move(to: CGPoint(x: 0, y: y))
                 path.addLine(to: CGPoint(x: canvas.width, y: y))
             }
-            context.stroke(path, with: .color(BookPaper.rule), lineWidth: 0.5)
+            context.stroke(path, with: .color(PagePaper.rule), lineWidth: 0.5)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -970,7 +948,7 @@ private struct SharedHalf: View {
                 if let note {
                     Text(note)
                         .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
-                        .foregroundStyle(BookPaper.quiet.opacity(0.85))
+                        .foregroundStyle(PagePaper.secondary.opacity(0.85))
                         .lineSpacing(layout.pitch - layout.font.lineHeight)
                         .frame(width: column, alignment: .leading)
                         .offset(x: leading, y: (layout.pitch - layout.font.lineHeight) / 2)
@@ -987,7 +965,7 @@ private struct SharedHalf: View {
         // 21, its largest before, whose line (≈ 1.62×) fits the 36pt foot.
         let name = Text("— \(page.writer.displayName)")
             .font(.custom(layout.font.fontName, fixedSize: min(layout.headSize, 21)))
-            .foregroundStyle(Ink.black.color.opacity(0.62))
+            .foregroundStyle(Ink.black.pageColor.opacity(0.62))
             .lineLimit(1)
         if page.mine {
             // Your own page: who left a heart, as faces. Nobody else is
@@ -1004,7 +982,7 @@ private struct SharedHalf: View {
                     HStack(spacing: -7) {
                         ForEach(faces.prefix(8), id: \.id) { face in
                             AvatarView(url: face.avatarUrl, name: face.displayName, size: 20, circular: true)
-                                .overlay(Circle().stroke(BookPaper.page, lineWidth: 1.5))
+                                .overlay(Circle().stroke(PagePaper.page, lineWidth: 1.5))
                         }
                     }
                     .accessibilityElement(children: .ignore)
@@ -1019,7 +997,7 @@ private struct SharedHalf: View {
                     Spacer(minLength: 8)
                     Image(systemName: page.hearted ? "heart.fill" : "heart")
                         .font(.system(size: 15, weight: .light))
-                        .foregroundStyle(page.hearted ? accent : BookPaper.quiet)
+                        .foregroundStyle(page.hearted ? accent : PagePaper.secondary)
                         .frame(width: 24)
                 }
                 .frame(maxWidth: .infinity, minHeight: Self.foot)
@@ -1106,12 +1084,12 @@ struct BookThumb: View {
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(BookPaper.quiet.opacity(0.35), lineWidth: 0.5)
+                    .strokeBorder(PagePaper.secondary.opacity(0.35), lineWidth: 0.5)
             }
             .overlay(alignment: .bottom) {
                 Text("\(number)")
                     .font(.caption2.monospacedDigit())
-                    .foregroundStyle(BookPaper.quiet)
+                    .foregroundStyle(PagePaper.secondary)
                     .padding(6)
             }
     }
@@ -1166,7 +1144,7 @@ struct PagePrints: View {
                 SignedImage(url: state.api.absoluteURL(photo.url)) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
-                    Rectangle().fill(BookPaper.quiet.opacity(0.15))
+                    Rectangle().fill(PagePaper.secondary.opacity(0.15))
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))

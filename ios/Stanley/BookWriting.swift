@@ -96,8 +96,10 @@ private struct RuledEditor: UIViewRepresentable {
         func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
             if text.isEmpty, let view = textView as? RuledTextView, view.backOverPhoto(range) { return false }
             let fits = (textView.text as NSString).length - range.length + (text as NSString).length <= parent.limit
-            if fits, text.isEmpty { (textView as? RuledTextView)?.deleting(range) }
-            return fits
+            guard fits, let view = textView as? RuledTextView else { return fits }
+            if !view.logging(range, text) { return false }
+            if text.isEmpty { view.deleting(range) }
+            return true
         }
     }
 }
@@ -121,6 +123,16 @@ final class RuledTextView: UITextView {
     /// that starts at `headingLine`, and no other.
     private var headingNext = false
     private var headingLine = 0
+    /// A logging mark (build 96) begun on an empty line, before its first
+    /// word, as a heading is: the line that starts at `logLine`.
+    private var logNext: PageLog?
+    private var logLine = 0
+    /// A mark just made by typing its character and a space: the delete
+    /// key straight after gives them back, as autocorrect's does.
+    private var typedMark: (line: Int, typed: String)?
+    /// A mark begun on an empty line, shown before there's a word for the
+    /// layout to draw it beside.
+    private let pendingMark = LogMarkView()
     /// A photo put on a page that has its two.
     var full: () -> Void = {}
     /// Photos put on while writing, not yet sent, by their markers.
@@ -157,6 +169,8 @@ final class RuledTextView: UITextView {
         autocapitalizationType = .sentences
         rules.isUserInteractionEnabled = false
         insertSubview(rules, at: 0)
+        pendingMark.isHidden = true
+        addSubview(pendingMark)
         accessibilityLabel = "Today's page"
         // The three marks ride on the keyboard, and go with it.
         bar.view = self
@@ -231,14 +245,17 @@ final class RuledTextView: UITextView {
     func deleting(_ range: NSRange) {
         let ns = textStorage.string as NSString
         guard range.length > 0, NSMaxRange(range) <= ns.length else { return }
-        if range.length == ns.length { headingNext = false; return }
+        if range.length == ns.length { headingNext = false; logNext = nil; return }
         var line = ns.paragraphRange(for: NSRange(location: range.location, length: 0))
         while line.length > 0, [0x0A, 0x0D, 0x2029].contains(ns.character(at: NSMaxRange(line) - 1)) {
             line.length -= 1
         }
-        guard line.length > 0, NSEqualRanges(line, range), !isPhoto(at: line.location),
-              textStorage.attribute(.pageHeading, at: line.location, effectiveRange: nil) != nil
-        else { return }
+        guard line.length > 0, NSEqualRanges(line, range), !isPhoto(at: line.location) else { return }
+        if let raw = textStorage.attribute(.pageLog, at: line.location, effectiveRange: nil) as? String {
+            logNext = PageLog(rawValue: raw)
+            logLine = line.location
+        }
+        guard textStorage.attribute(.pageHeading, at: line.location, effectiveRange: nil) != nil else { return }
         headingNext = true
         headingLine = line.location
     }
@@ -264,9 +281,12 @@ final class RuledTextView: UITextView {
     }
 
     /// What's written next: the ink and marks in hand.
-    private func pen(heading: Bool) -> [NSAttributedString.Key: Any] {
-        PageMarks.attributes(fontSize: fontSize, pitch: pitch, ink: ink, bold: bold, highlight: highlight, heading: heading)
+    private func pen(heading: Bool, log: PageLog? = nil) -> [NSAttributedString.Key: Any] {
+        PageMarks.attributes(fontSize: fontSize, pitch: pitch, ink: ink, bold: bold, highlight: highlight, heading: heading, log: log)
     }
+
+    /// What's written next where the cursor is.
+    private var penHere: [NSAttributedString.Key: Any] { pen(heading: headingHere, log: logHere) }
 
     /// The page's words, without its photos: whether there's anything written.
     var words: String { textStorage.string.replacingOccurrences(of: "\u{FFFC}", with: "") }
@@ -280,7 +300,7 @@ final class RuledTextView: UITextView {
         )
         ink = pen
         typingAttributes = self.pen(heading: false)
-        tintColor = pen.ui
+        tintColor = pen.pageUI
         layRules()
         refreshBar()
     }
@@ -295,8 +315,8 @@ final class RuledTextView: UITextView {
         if selection.length > 0 {
             restyle(selection) { $0.ink = ink.rawValue }
         }
-        typingAttributes = pen(heading: headingHere)
-        tintColor = ink.ui
+        typingAttributes = penHere
+        tintColor = ink.pageUI
     }
 
     /// The pen in hand is what writes next, wherever the cursor is.
@@ -308,7 +328,9 @@ final class RuledTextView: UITextView {
         // words, or the cursor is on another, it's done with.
         let line = paragraphHere() ?? NSRange(location: 0, length: 0)
         if line.length > 0 || line.location != headingLine { headingNext = false }
-        typingAttributes = pen(heading: headingHere)
+        if line.length > 0 || line.location != logLine { logNext = nil }
+        if let typedMark, typedMark.line != line.location || selectedRange.length > 0 { self.typedMark = nil }
+        typingAttributes = penHere
         refreshBar()
     }
 
@@ -339,6 +361,14 @@ final class RuledTextView: UITextView {
         return textStorage.attribute(.pageHeading, at: line.location, effectiveRange: nil) != nil
     }
 
+    /// The logging mark the cursor's line begins with: by its first word,
+    /// or, on an empty line, by whether one has been begun.
+    private var logHere: PageLog? {
+        guard let line = paragraphHere(), line.length > 0 else { return logNext }
+        guard !isPhoto(at: line.location) else { return nil }
+        return (textStorage.attribute(.pageLog, at: line.location, effectiveRange: nil) as? String).flatMap(PageLog.init(rawValue:))
+    }
+
     /// Go over some of the page again, its marks changed and its words
     /// kept. Photos, and the breaks around them, are left as they are.
     private func restyle(_ range: NSRange, _ change: (inout PageWords) -> Void) {
@@ -350,12 +380,13 @@ final class RuledTextView: UITextView {
                 ink: (attributes[.ink] as? String) ?? ink.rawValue, text: "",
                 bold: attributes[.pageBold] != nil,
                 highlight: attributes[.pageHighlight] != nil,
-                heading: attributes[.pageHeading] != nil
+                heading: attributes[.pageHeading] != nil,
+                log: (attributes[.pageLog] as? String).flatMap(PageLog.init(rawValue:))
             )
             change(&words)
             textStorage.setAttributes(PageMarks.attributes(
                 fontSize: fontSize, pitch: pitch, ink: Ink.named(words.ink),
-                bold: words.bold, highlight: words.highlight, heading: words.heading
+                bold: words.bold, highlight: words.highlight, heading: words.heading, log: words.log
             ), range: run)
         }
         textStorage.endEditing()
@@ -414,7 +445,7 @@ final class RuledTextView: UITextView {
             // An empty line: the heading is begun, and its words will be one.
             headingNext.toggle()
             headingLine = paragraphHere()?.location ?? 0
-            typingAttributes = pen(heading: headingNext)
+            typingAttributes = penHere
             refreshBar()
             return
         }
@@ -426,8 +457,150 @@ final class RuledTextView: UITextView {
     // Bold from a keyboard's ⌘B.
     override func toggleBoldface(_ sender: Any?) { toggleBold() }
 
+    // MARK: rapid logging (build 96)
+
+    /// The lines a selection touches, without their breaks.
+    private func linesTouched() -> [NSRange] {
+        let ns = textStorage.string as NSString
+        guard ns.length > 0 else { return [] }
+        var lines: [NSRange] = []
+        let span = ns.paragraphRange(for: NSRange(location: min(selectedRange.location, ns.length), length: selectedRange.length))
+        ns.enumerateSubstrings(in: span, options: [.byParagraphs, .substringNotRequired]) { _, line, _, _ in
+            lines.append(line)
+        }
+        return lines
+    }
+
+    /// Begin every line the selection touches with a mark, or with none.
+    /// On an empty line the mark is begun, and its words will carry it.
+    func mark(_ log: PageLog?) {
+        typedMark = nil
+        let worded = linesTouched().filter { $0.length > 0 && !isPhoto(at: $0.location) }
+        if worded.isEmpty {
+            logNext = log
+            logLine = paragraphHere()?.location ?? 0
+            typingAttributes = penHere
+            refreshBar()
+            return
+        }
+        for line in worded { restyle(line) { $0.log = log } }
+        takeUpPen()
+    }
+
+    /// An edit about to be made, seen first for the marks: a mark's
+    /// character and a space at a line's start make the mark; the delete
+    /// key at a marked line's start takes the mark off, not the line
+    /// break; return on a marked line begins the next with the same mark,
+    /// and on an empty marked line ends the marks. False when it's been
+    /// done here instead.
+    func logging(_ range: NSRange, _ text: String) -> Bool {
+        guard markedTextRange == nil else { return true }
+        let ns = textStorage.string as NSString
+        let line = paragraphHere() ?? NSRange(location: 0, length: 0)
+        let atStart = range.length == 0 && range.location == line.location
+
+        // The delete key at the start of a marked line.
+        if text.isEmpty, range.length == 1, range.location + 1 == line.location || (line.location == 0 && range.location == 0 && line.length == 0),
+           selectedRange.length == 0, selectedRange.location == line.location, let here = logHere {
+            if let typedMark, typedMark.line == line.location {
+                // Straight after it was typed: the characters come back.
+                self.typedMark = nil
+                clearLog(line)
+                let back = NSAttributedString(string: typedMark.typed + " ", attributes: penHere)
+                textStorage.insert(back, at: line.location)
+                selectedRange = NSRange(location: line.location + back.length, length: 0)
+                delegate?.textViewDidChange?(self)
+                return false
+            }
+            _ = here
+            clearLog(line)
+            return false
+        }
+
+        // A mark's character, then a space, at the start of a line.
+        if text == " ", range.length == 0, logHere == nil, range.location == line.location + 1 {
+            let typed = ns.substring(with: NSRange(location: line.location, length: 1))
+            if let log = PageLog.typed(typed), !isPhoto(at: line.location) {
+                textStorage.deleteCharacters(in: NSRange(location: line.location, length: 1))
+                selectedRange = NSRange(location: line.location, length: 0)
+                let rest = paragraphHere() ?? NSRange(location: line.location, length: 0)
+                if rest.length > 0 {
+                    restyle(rest) { $0.log = log }
+                    selectedRange = NSRange(location: line.location, length: 0)
+                } else {
+                    logNext = log
+                    logLine = line.location
+                }
+                typedMark = (line.location, typed)
+                typingAttributes = penHere
+                delegate?.textViewDidChange?(self)
+                return false
+            }
+        }
+
+        // Return on a marked line.
+        if text == "\n", let log = logHere {
+            typedMark = nil
+            if line.length == 0 {
+                // An empty marked line: the marks end here.
+                logNext = nil
+                typingAttributes = penHere
+                refreshBar()
+                showPendingMark()
+                return false
+            }
+            // The break itself carries no mark; the next line begins with one.
+            let plainBreak = NSAttributedString(string: "\n", attributes: pen(heading: false))
+            textStorage.replaceCharacters(in: range, with: plainBreak)
+            let next = range.location + 1
+            selectedRange = NSRange(location: next, length: 0)
+            let after = paragraphHere() ?? NSRange(location: next, length: 0)
+            if after.length > 0 {
+                restyle(after) { $0.log = log }
+                selectedRange = NSRange(location: next, length: 0)
+            } else {
+                logNext = log
+                logLine = next
+            }
+            typingAttributes = penHere
+            delegate?.textViewDidChange?(self)
+            scrollRangeToVisible(selectedRange)
+            return false
+        }
+        if !atStart || !text.isEmpty { typedMark = nil }
+        return true
+    }
+
+    private func clearLog(_ line: NSRange) {
+        if line.length > 0, !isPhoto(at: line.location) {
+            restyle(line) { $0.log = nil }
+            selectedRange = NSRange(location: line.location, length: 0)
+        }
+        logNext = nil
+        typingAttributes = penHere
+        delegate?.textViewDidChange?(self)
+    }
+
+    /// The mark begun on an empty line, drawn where its words will start.
+    private func showPendingMark() {
+        guard let log = logNext, let line = paragraphHere(), line.length == 0, line.location == logLine,
+              let position = selectedTextRange?.start
+        else {
+            pendingMark.isHidden = true
+            return
+        }
+        let caret = caretRect(for: position)
+        guard caret.height > 0, caret.minY.isFinite else { pendingMark.isHidden = true; return }
+        let font = BookHand.font(fontSize)
+        let width = PageMarks.logIndent(fontSize)
+        pendingMark.frame = CGRect(x: textContainerInset.left, y: caret.minY - 6, width: width, height: caret.height + 12)
+        pendingMark.set(log, baseline: caret.maxY + font.descender - pendingMark.frame.minY, font: font, color: ink.pageUI)
+        pendingMark.isHidden = false
+    }
+
     func refreshBar() {
-        bar.show(heading: headingHere, bold: bold, highlight: highlight, blank: blank)
+        bar.show(heading: headingHere, bold: bold, highlight: highlight, log: logHere, blank: blank)
+        showPendingMark()
     }
 
     // MARK: photos in the words
@@ -553,7 +726,7 @@ final class RuledTextView: UITextView {
         if let tile { return tile }
         let size = CGSize(width: 8, height: pitch)
         let rise = max(0, -hand.descender - 3)
-        let color = BookPaper.ruleUI.resolvedColor(with: traitCollection)
+        let color = PagePaper.ruleUI.resolvedColor(with: traitCollection)
         let made = UIGraphicsImageRenderer(size: size).image { context in
             color.setFill()
             // Where `BookSheet` rules the page, to the half point.
@@ -587,6 +760,9 @@ final class MarkBar: UIView {
     private let bold = UIButton(type: .custom)
     private let highlight = UIButton(type: .custom)
     private let shape = UIButton(type: .custom)
+    /// The three logging marks (build 96), chosen rather than typed.
+    private let log = UIButton(type: .custom)
+    private var shownLog: PageLog?? = .none
 
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 54))
@@ -598,7 +774,7 @@ final class MarkBar: UIView {
         glass.clipsToBounds = true
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)
-        let stack = UIStackView(arrangedSubviews: [heading, bold, highlight, shape])
+        let stack = UIStackView(arrangedSubviews: [heading, bold, highlight, log, shape])
         stack.spacing = 2
         // The symbols grow with the text as far as a 44pt button holds
         // them (16 at the default, 22 at most; they were 16, fixed, until
@@ -612,6 +788,7 @@ final class MarkBar: UIView {
             (heading, "textformat.size", "Heading", #selector(tapHeading)),
             (bold, "bold", "Bold", #selector(tapBold)),
             (highlight, "highlighter", "Highlight", #selector(tapHighlight)),
+            (log, "list.bullet", "Line mark", nil),
             (shape, "doc.plaintext", "Shape", nil),
         ] as [(UIButton, String, String, Selector?)] {
             var config = UIButton.Configuration.plain()
@@ -648,6 +825,10 @@ final class MarkBar: UIView {
         // The shapes, in the brief's order, top to bottom wherever the
         // menu opens; the blank page, which it is until one is chosen,
         // checked.
+        log.accessibilityHint = "Begins the line with a dot for a task, a ring for an event, or a dash for a note"
+        log.showsMenuAsPrimaryAction = true
+        log.preferredMenuElementOrder = .fixed
+        log.menu = logMenu()
         shape.accessibilityHint = "Puts a few headings on the blank page"
         shape.showsMenuAsPrimaryAction = true
         shape.preferredMenuElementOrder = .fixed
@@ -663,8 +844,13 @@ final class MarkBar: UIView {
 
     override var intrinsicContentSize: CGSize { CGSize(width: UIView.noIntrinsicMetric, height: 54) }
 
-    func show(heading: Bool, bold: Bool, highlight: Bool, blank: Bool) {
+    func show(heading: Bool, bold: Bool, highlight: Bool, log: PageLog?, blank: Bool) {
         if self.heading.isSelected != heading { self.heading.isSelected = heading }
+        if shownLog != log {
+            shownLog = log
+            self.log.isSelected = log != nil
+            self.log.menu = logMenu()
+        }
         if self.bold.isSelected != bold { self.bold.isSelected = bold }
         if self.highlight.isSelected != highlight { self.highlight.isSelected = highlight }
         guard shape.isHidden == blank else { return }
@@ -674,6 +860,20 @@ final class MarkBar: UIView {
         } else {
             UIView.animate(withDuration: 0.2, delay: 0, options: [.curveEaseOut, .allowUserInteraction], animations: change)
         }
+    }
+
+    /// Task, Event, Note, and None: the line's mark checked.
+    private func logMenu() -> UIMenu {
+        let current = shownLog ?? nil
+        var items: [UIMenuElement] = PageLog.allCases.map { choice in
+            UIAction(title: choice.title, image: LogMarkView.image(choice), state: current == choice ? .on : .off) { [weak self] _ in
+                self?.view?.mark(choice)
+            }
+        }
+        items.append(UIAction(title: "None", state: current == nil ? .on : .off) { [weak self] _ in
+            self?.view?.mark(nil)
+        })
+        return UIMenu(children: items)
     }
 
     @objc private func tapHeading() { view?.toggleHeading() }
@@ -691,18 +891,18 @@ struct InkPicker: View {
             ForEach(Ink.allCases) { choice in
                 Button { ink = choice } label: {
                     Circle()
-                        .fill(choice.color)
+                        .fill(choice.pageColor)
                         .frame(width: 20, height: 20)
                         .padding(4)
                         .overlay {
                             Circle()
-                                .strokeBorder(choice.color.opacity(ink == choice ? 0.9 : 0), lineWidth: 1.5)
+                                .strokeBorder(choice.pageColor.opacity(ink == choice ? 0.9 : 0), lineWidth: 1.5)
                         }
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(choice.name) ink")
+                .accessibilityLabel("\(choice.pageName) ink")
                 .accessibilityAddTraits(ink == choice ? .isSelected : [])
             }
         }
@@ -866,7 +1066,7 @@ struct PageWriting: View {
                 } label: {
                     PageTag(
                         text: (sharing.map { "Shared with \($0)" } ?? "Private") + "  ▾",
-                        color: sharing == nil ? BookPaper.quiet : accent, layout: head
+                        color: sharing == nil ? PagePaper.secondary : accent, layout: head
                     )
                     .contentShape(Rectangle())
                 }
@@ -875,7 +1075,7 @@ struct PageWriting: View {
             } else {
                 PageTag(
                     text: sharing.map { "Shared with \($0)" } ?? "Private",
-                    color: sharing == nil ? BookPaper.quiet : accent, layout: head
+                    color: sharing == nil ? PagePaper.secondary : accent, layout: head
                 )
             }
             writingButtons(bar: bar, accent: accent)
@@ -895,7 +1095,7 @@ struct PageWriting: View {
                     .contentShape(Rectangle())
             }
             .wordButton(.body, bold: false)
-            .foregroundStyle(BookPaper.quiet)
+            .foregroundStyle(PagePaper.secondary)
             .accessibilityShowsLargeContentViewer()
             Button { done() } label: {
                 Text(saving ? "Keeping…" : "Done")
@@ -1242,7 +1442,7 @@ struct PromptLine: View {
             Button(action: take) {
                 Text(words)
                     .font(Font(font))
-                    .foregroundStyle(BookPaper.quiet.opacity(0.8))
+                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
                     .lineLimit(lines)
                     .minimumScaleFactor(lines == 1 ? Self.least : 1)
                     // A line every pitch, as the page's rules are.
@@ -1259,7 +1459,7 @@ struct PromptLine: View {
             Button(action: another) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: min(glyph, 24), weight: .light))
-                    .foregroundStyle(BookPaper.quiet.opacity(0.8))
+                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
                     .frame(width: WritingPrompt.arrow, height: max(WritingPrompt.arrow, layout.pitch))
                     .contentShape(Rectangle())
             }
@@ -1269,5 +1469,47 @@ struct PromptLine: View {
         // Centred on its line: what's over 44 to the finger stands out
         // above and below it evenly.
         .frame(width: layout.textWidth, height: layout.pitch * CGFloat(lines))
+    }
+}
+
+/// One logging mark drawn on its own (build 96): over an empty line where
+/// one has been begun, and in the mark menu.
+final class LogMarkView: UIView {
+    private var log: PageLog?
+    private var baseline: CGFloat = 0
+    private var font = BookHand.font(17)
+    private var color = UIColor.label
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = false
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func set(_ log: PageLog, baseline: CGFloat, font: UIFont, color: UIColor) {
+        self.log = log
+        self.baseline = baseline
+        self.font = font
+        self.color = color
+        setNeedsDisplay()
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let log else { return }
+        PageMarks.drawLog(log, x: 0, baseline: baseline, font: font, color: color)
+    }
+
+    /// The mark as a small template image, for a menu.
+    static func image(_ log: PageLog) -> UIImage {
+        let font = BookHand.font(22)
+        let size = CGSize(width: 18, height: 18)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            PageMarks.drawLog(log, x: 9 - (22 * 0.32).rounded(), baseline: 9 + font.xHeight * 0.5, font: font, color: .black)
+        }.withRenderingMode(.alwaysTemplate)
     }
 }

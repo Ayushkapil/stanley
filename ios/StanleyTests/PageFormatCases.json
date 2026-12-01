@@ -346,6 +346,103 @@
     }
    ],
    "body": "\ud83c\udf27\ufe0f\u00e9\ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\nend"
+  },
+  {
+   "name": "the three logging marks, each on a line of its own",
+   "written": [
+    {
+     "ink": "black",
+     "text": "Rain \ud83c\udf27\ufe0f walk",
+     "log": "dot"
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "blue",
+     "text": "Cafe\u0301",
+     "log": "ring",
+     "hl": true
+    },
+    {
+     "ink": "blue",
+     "text": " with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "log": "ring"
+    },
+    {
+     "ink": "red",
+     "text": "\nthe light was low",
+     "log": "dash"
+    },
+    {
+     "ink": "red",
+     "text": "\nunmarked"
+    }
+   ],
+   "marks": [
+    [
+     "dot",
+     0,
+     12,
+     "Rain \ud83c\udf27\ufe0f walk"
+    ],
+    [
+     "hl",
+     13,
+     17,
+     "Caf\u00e9"
+    ],
+    [
+     "ring",
+     13,
+     28,
+     "Caf\u00e9 with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67"
+    ],
+    [
+     "dash",
+     29,
+     46,
+     "the light was low"
+    ]
+   ],
+   "photos": {},
+   "pieces": [
+    {
+     "ink": "black",
+     "text": "Rain \ud83c\udf27\ufe0f walk",
+     "log": "dot"
+    },
+    {
+     "ink": "black",
+     "text": "\n"
+    },
+    {
+     "ink": "blue",
+     "text": "Caf\u00e9",
+     "log": "ring",
+     "hl": true
+    },
+    {
+     "ink": "blue",
+     "text": " with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67",
+     "log": "ring"
+    },
+    {
+     "ink": "red",
+     "text": "\n"
+    },
+    {
+     "ink": "red",
+     "text": "the light was low",
+     "log": "dash"
+    },
+    {
+     "ink": "red",
+     "text": "\nunmarked"
+    }
+   ],
+   "body": "Rain \ud83c\udf27\ufe0f walk\nCaf\u00e9 with \ud83d\udc68\u200d\ud83d\udc69\u200d\ud83d\udc67\nthe light was low\nunmarked"
   }
  ]
 }

@@ -659,16 +659,53 @@ struct InkRun: Codable, Hashable {
 }
 
 /// Words on a page that are alike all through (build 91): one ink, and
-/// pressed hard, highlighted or set as a heading, or not.
+/// pressed hard, highlighted or set as a heading, or not; and since build
+/// 96 on a line begun with one of the three logging marks, or not.
 struct PageWords: Hashable {
     var ink: String
     var text: String
     var bold = false
     var highlight = false
     var heading = false
+    var log: PageLog? = nil
 
     func alike(_ other: PageWords) -> Bool {
         ink == other.ink && bold == other.bold && highlight == other.highlight && heading == other.heading
+            && log == other.log
+    }
+
+    /// The same marks over other words.
+    func with(_ text: String) -> PageWords {
+        var out = self
+        out.text = text
+        return out
+    }
+}
+
+/// Rapid logging (build 96): a mark at the start of a line, typed or
+/// chosen. A filled dot for a task, an open ring for an event, a dash for
+/// a note. Writing, not a system: no checkbox, nothing carried to another
+/// day, no state beyond the mark itself.
+enum PageLog: String, CaseIterable, Hashable {
+    case dot, ring, dash
+
+    var title: String {
+        switch self {
+        case .dot: "Task"
+        case .ring: "Event"
+        case .dash: "Note"
+        }
+    }
+
+    /// What's typed at a line's start, then a space, to begin it with
+    /// this mark.
+    static func typed(_ character: String) -> PageLog? {
+        switch character {
+        case "*", "\u{2022}": .dot
+        case "o", "O", "\u{25CB}", "\u{25E6}": .ring
+        case "-", "\u{2013}", "\u{2014}": .dash
+        default: nil
+        }
     }
 }
 
@@ -681,7 +718,7 @@ enum PagePiece: Codable, Hashable {
     case words(PageWords)
     case photo(String)
 
-    private enum Key: String, CodingKey { case ink, text, b, hl, h, photo }
+    private enum Key: String, CodingKey { case ink, text, b, hl, h, log, photo }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: Key.self)
@@ -694,7 +731,9 @@ enum PagePiece: Codable, Hashable {
             text: try c.decodeIfPresent(String.self, forKey: .text) ?? "",
             bold: try c.decodeIfPresent(Bool.self, forKey: .b) ?? false,
             highlight: try c.decodeIfPresent(Bool.self, forKey: .hl) ?? false,
-            heading: try c.decodeIfPresent(Bool.self, forKey: .h) ?? false
+            heading: try c.decodeIfPresent(Bool.self, forKey: .h) ?? false,
+            // A mark this phone doesn't know is left off, not refused.
+            log: (try? c.decodeIfPresent(String.self, forKey: .log)).flatMap { $0.flatMap(PageLog.init(rawValue:)) }
         ))
     }
 
@@ -708,6 +747,7 @@ enum PagePiece: Codable, Hashable {
             if w.bold { try c.encode(true, forKey: .b) }
             if w.highlight { try c.encode(true, forKey: .hl) }
             if w.heading { try c.encode(true, forKey: .h) }
+            if let log = w.log { try c.encode(log.rawValue, forKey: .log) }
         }
     }
 
@@ -720,6 +760,7 @@ enum PagePiece: Codable, Hashable {
             if w.bold { out["b"] = true }
             if w.highlight { out["hl"] = true }
             if w.heading { out["h"] = true }
+            if let log = w.log { out["log"] = log.rawValue }
             return out
         }
     }
@@ -743,23 +784,24 @@ enum PagePiece: Codable, Hashable {
     /// composed. Two cuts of the same page come out equal.
     static func canonical(_ pieces: [PagePiece]) -> [PagePiece] {
         var split: [PagePiece] = []
-        // A heading is the line's words, not the break after them.
+        // A heading, or a logging mark, is the line's words, not the
+        // break after them.
         for piece in pieces {
-            guard case .words(let w) = piece, w.heading, w.text.contains("\n") else {
+            guard case .words(let w) = piece, w.heading || w.log != nil, w.text.contains("\n") else {
                 split.append(piece)
                 continue
             }
             var line = ""
             for ch in w.text {
                 if ch == "\n" {
-                    if !line.isEmpty { split.append(.words(PageWords(ink: w.ink, text: line, bold: w.bold, highlight: w.highlight, heading: true))) }
+                    if !line.isEmpty { split.append(.words(w.with(line))) }
                     split.append(.words(PageWords(ink: w.ink, text: "\n", bold: w.bold, highlight: w.highlight)))
                     line = ""
                 } else {
                     line.append(ch)
                 }
             }
-            if !line.isEmpty { split.append(.words(PageWords(ink: w.ink, text: line, bold: w.bold, highlight: w.highlight, heading: true))) }
+            if !line.isEmpty { split.append(.words(w.with(line))) }
         }
         // Words on both sides of a photo with no break between them would
         // run together as plain text (the export, search, a printed book)
@@ -795,7 +837,7 @@ enum PagePiece: Codable, Hashable {
             if case .words(let w) = piece {
                 if w.text.isEmpty { continue }
                 if case .words(let last)? = out.last, last.alike(w) {
-                    out[out.count - 1] = .words(PageWords(ink: w.ink, text: last.text + w.text, bold: w.bold, highlight: w.highlight, heading: w.heading))
+                    out[out.count - 1] = .words(w.with(last.text + w.text))
                     continue
                 }
             }

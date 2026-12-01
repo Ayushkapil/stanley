@@ -19,6 +19,11 @@ extension NSAttributedString.Key {
     static let pageHighlight = NSAttributedString.Key("stanley.hl")
     /// The line set larger and heavier: a heading, the whole line.
     static let pageHeading = NSAttributedString.Key("stanley.h")
+    /// Rapid logging (build 96): the mark the line begins with, a
+    /// `PageLog`'s raw value, on every word of the line. The mark is drawn
+    /// in the margin it opens (`HighlightLayoutManager`); it's never a
+    /// character in the words.
+    static let pageLog = NSAttributedString.Key("stanley.log")
     /// A line break put in only so a photo stands on a line of its own.
     /// It isn't the writer's: it's never kept.
     static let pageSeam = NSAttributedString.Key("stanley.seam")
@@ -35,12 +40,18 @@ enum PageMarks {
             : UIColor(red: 250 / 255, green: 214 / 255, blue: 100 / 255, alpha: 0.55)
     }
 
-    static func lineStyle(_ pitch: CGFloat) -> NSParagraphStyle {
+    static func lineStyle(_ pitch: CGFloat, indent: CGFloat = 0) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()
         style.minimumLineHeight = pitch
         style.maximumLineHeight = pitch
+        style.firstLineHeadIndent = indent
+        style.headIndent = indent
         return style
     }
+
+    /// How far a logged line's words stand in from the margin: room for
+    /// the mark and a space after it, by the hand's size.
+    static func logIndent(_ fontSize: CGFloat) -> CGFloat { (fontSize * 1.05).rounded() }
 
     /// What a stretch of a page's words carries: the hand in its ink, a
     /// line exactly as tall as the rules are apart, and its marks. A
@@ -48,14 +59,15 @@ enum PageMarks {
     /// lowered so it sits on the rule like the rest.
     static func attributes(
         fontSize: CGFloat, pitch: CGFloat, ink: Ink, color: UIColor? = nil,
-        bold: Bool = false, highlight: Bool = false, heading: Bool = false
+        bold: Bool = false, highlight: Bool = false, heading: Bool = false, log: PageLog? = nil
     ) -> [NSAttributedString.Key: Any] {
         let hand = BookHand.font(fontSize)
         var out: [NSAttributedString.Key: Any] = [
-            .foregroundColor: color ?? ink.ui,
-            .paragraphStyle: lineStyle(pitch),
+            .foregroundColor: color ?? ink.pageUI,
+            .paragraphStyle: lineStyle(pitch, indent: log == nil ? 0 : logIndent(fontSize)),
             .ink: ink.rawValue,
         ]
+        if let log { out[.pageLog] = log.rawValue }
         if heading {
             let head = BookHand.font((fontSize * headingScale).rounded(), bold: true)
             out[.font] = head
@@ -105,6 +117,75 @@ final class HighlightLayoutManager: NSLayoutManager {
             UIBezierPath(roundedRect: band, cornerRadius: 2).fill()
         }
         context.restoreGState()
+    }
+
+    /// The logging marks (build 96): each logged line's mark in the margin
+    /// its indent opens, on the line's first row only.
+    override func drawGlyphs(forGlyphRange glyphsToShow: NSRange, at origin: CGPoint) {
+        super.drawGlyphs(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, storage.length > 0 else { return }
+        let chars = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        let ns = storage.string as NSString
+        storage.enumerateAttribute(.pageLog, in: chars) { value, range, _ in
+            guard let raw = value as? String, let log = PageLog(rawValue: raw) else { return }
+            // Each line in the run that begins in it.
+            var at = range.location
+            while at < NSMaxRange(range) {
+                if at == 0 || [0x0A, 0x0D, 0x2029].contains(ns.character(at: at - 1)) {
+                    draw(log, at: at, storage: storage, origin: origin)
+                }
+                let next = ns.range(of: "\n", options: [], range: NSRange(location: at, length: NSMaxRange(range) - at))
+                if next.location == NSNotFound { break }
+                at = next.location + 1
+            }
+        }
+    }
+
+    private func draw(_ log: PageLog, at index: Int, storage: NSTextStorage, origin: CGPoint) {
+        let glyph = glyphIndexForCharacter(at: index)
+        guard glyph < numberOfGlyphs else { return }
+        let fragment = lineFragmentRect(forGlyphAt: glyph, effectiveRange: nil)
+        let font = (storage.attribute(.font, at: index, effectiveRange: nil) as? UIFont) ?? BookHand.font(17)
+        let color = (storage.attribute(.foregroundColor, at: index, effectiveRange: nil) as? UIColor) ?? .label
+        let baseline = fragment.minY + location(forGlyphAt: glyph).y
+        // A heading's mark is the hand's size, not the heading's.
+        let size = (font.pointSize / (storage.attribute(.pageHeading, at: index, effectiveRange: nil) != nil ? PageMarks.headingScale : 1))
+        PageMarks.drawLog(
+            log, x: origin.x + fragment.minX, baseline: origin.y + baseline,
+            font: BookHand.font(size.rounded()), color: color
+        )
+    }
+}
+
+// MARK: - The logging marks
+
+extension PageMarks {
+    /// One of the three marks, drawn in a line's margin: `x` where its
+    /// margin begins, `baseline` the line's, in the line's ink and hand.
+    static func drawLog(_ log: PageLog, x: CGFloat, baseline: CGFloat, font: UIFont, color: UIColor) {
+        // Centred where a lowercase letter's middle is, a little in from
+        // the margin; sized by the hand, as a pen would make it.
+        let size = font.pointSize
+        let center = CGPoint(x: x + (size * 0.32).rounded(), y: baseline - font.xHeight * 0.5)
+        color.set()
+        switch log {
+        case .dot:
+            let r = max(2, size * 0.13)
+            UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2)).fill()
+        case .ring:
+            let r = max(2.4, size * 0.16)
+            let ring = UIBezierPath(ovalIn: CGRect(x: center.x - r, y: center.y - r, width: r * 2, height: r * 2))
+            ring.lineWidth = max(1, size * 0.07)
+            ring.stroke()
+        case .dash:
+            let half = max(3, size * 0.22)
+            let dash = UIBezierPath()
+            dash.move(to: CGPoint(x: center.x - half, y: center.y))
+            dash.addLine(to: CGPoint(x: center.x + half, y: center.y))
+            dash.lineWidth = max(1.1, size * 0.08)
+            dash.lineCapStyle = .round
+            dash.stroke()
+        }
     }
 }
 
@@ -312,7 +393,7 @@ enum PageText {
             case .words(let w):
                 out.append(NSAttributedString(string: w.text, attributes: PageMarks.attributes(
                     fontSize: fontSize, pitch: pitch, ink: Ink.named(w.ink),
-                    bold: w.bold, highlight: w.highlight, heading: w.heading
+                    bold: w.bold, highlight: w.highlight, heading: w.heading, log: w.log
                 )))
             case .photo(let id):
                 let attachment: PagePrint
@@ -440,7 +521,8 @@ enum PageText {
                 ink: ink.rawValue, text: words,
                 bold: attributes[.pageBold] != nil,
                 highlight: attributes[.pageHighlight] != nil,
-                heading: attributes[.pageHeading] != nil
+                heading: attributes[.pageHeading] != nil,
+                log: (attributes[.pageLog] as? String).flatMap(PageLog.init(rawValue:))
             )))
         }
         return out

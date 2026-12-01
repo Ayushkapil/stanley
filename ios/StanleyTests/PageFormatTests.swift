@@ -55,7 +55,7 @@ final class PageFormatTests: XCTestCase {
             case .photo(let id): return "photo \(id)"
             case .words(let w):
                 let scalars = w.text.unicodeScalars.map { String($0.value, radix: 16) }.joined(separator: " ")
-                return "\(w.ink) b\(w.bold ? 1 : 0) hl\(w.highlight ? 1 : 0) h\(w.heading ? 1 : 0) [\(scalars)]"
+                return "\(w.ink) b\(w.bold ? 1 : 0) hl\(w.highlight ? 1 : 0) h\(w.heading ? 1 : 0) log:\(w.log?.rawValue ?? "-") [\(scalars)]"
             }
         }
     }
@@ -155,10 +155,24 @@ final class PageFormatTests: XCTestCase {
                     for (on, kind) in [(w.heading, "h"), (w.bold, "b"), (w.highlight, "hl")] where on {
                         marks.append((kind, body.count, body.count + s.count))
                     }
+                    // Build 96: a logging mark is the line's, so the pieces
+                    // the phone saves already hold it to whole lines.
+                    if let log = w.log { marks.append((log.rawValue, body.count, body.count + s.count)) }
                     body += s
                 }
             }
             XCTAssertEqual(body, scalars(c.body), c.name)
+            // Same-kind ranges that touch are one, as the server keeps them
+            // (a mark carried across two pieces cut by another mark).
+            var joined: [(String, Int, Int)] = []
+            for m in marks.sorted(by: { ($0.0, $0.1) < ($1.0, $1.1) }) {
+                if let last = joined.last, last.0 == m.0, last.2 >= m.1 {
+                    joined[joined.count - 1].2 = max(last.2, m.2)
+                } else {
+                    joined.append(m)
+                }
+            }
+            marks = joined
             marks.sort { ($0.1, $0.0) < ($1.1, $1.0) }
             XCTAssertEqual(marks.map { "\($0.0) \($0.1) \($0.2)" }, c.marks.map { "\($0.0) \($0.1) \($0.2)" }, c.name)
             for (kind, start, end, covered) in c.marks {

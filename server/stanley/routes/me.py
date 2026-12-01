@@ -457,7 +457,8 @@ def export_memories(
             {"day": page.day.isoformat(), "ink": page.ink, "page": page.body}
             | ({"inks": json.loads(page.inks)} if page.inks else {})
             # (`marks`, build 91: [kind, start, end] for a heading line "h", bold
-            # "b" or highlight "hl"; offsets are Unicode code points into `page`.)
+            # "b" or highlight "hl"; offsets are Unicode code points into `page`.
+            # Build 96: a line's mark "dot", "ring" or "dash".)
             | ({"marks": json.loads(page.marks)} if page.marks else {})
             # (`photos`, build 87: the photos you put on the page, as files
             # in the archive.)

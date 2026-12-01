@@ -573,6 +573,74 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The page as an object, on cool white paper, and rapid logging**
+  (build 96, December 1, 2026, from Ayush's brief "Rebuild the journal
+  page with depth and a new paper"; board P2 on the design canvas). Only
+  the page view and the writing view changed: Atmosphere, the covers,
+  Today and the chrome didn't, so the room around the page won't match
+  it until the polish pass (the brief expects that).
+  - **The paper is cool white** (`PagePaper.swift`, the page's own
+    palette, not Atmosphere's). Light: page #FCFCFE; the desk behind it
+    #FFFFFF to #F5F6F8 to #DFE1E5 to #C7CAD1 on #DEE0E4; ink #21242C,
+    secondary #656972; the second pen violet #75679C (still stored as
+    "blue"), the third a softer red #B55A4B; shadows rgba(50,54,64,…).
+    Dark (not in the brief, chosen to match): page #18191D, ink
+    #E6E8EE, secondary #9A9EA8, violet #A89BD4, red #D98877, rules white
+    at 6%, black shadows, sheets #141518, #1A1B1F, #202126, block
+    #2A2C32 and #121317. `BookPaper` and `Ink` are unchanged, so the
+    widget, the month, the moods and letters keep the cream.
+  - **The page is an object.** Three sheets behind it, down and right
+    (#F1F2F6, #E3E5EB, #D3D6DD); a 9pt page block down the right edge,
+    striped #FDFDFF and #D5D8DF; the sheet bowed (darker at the gutter,
+    brightest about a quarter across, falling off at the outer edge); a
+    1.5pt highlight down the leading edge and a sunk gutter shadow; a
+    soft cast shadow under the stack; the bottom-right corner lifted
+    slightly, catching light and casting back (not a curl). On the
+    Journal's landing the page is the whole object, shrunk by
+    `PagePaper.reach` to make room for the stack. The opened book is
+    full-bleed with the stack and block but no lift (`BookEdge` is now
+    the striped block; `BookFoot` draws a `PaperSheet` with `lifted:
+    false`), and the writing view matches it.
+  - **Rasterized.** The sheet's bow, grain, edges and lift, and the
+    stack, are drawn once into images (`PagePaper` caches them by size
+    and appearance, never by the landing's height, which changes as the
+    strip under it loads) and laid under the words. Frame time, a page
+    turned under a finger on the iPhone 17 Pro simulator (60 Hz), main
+    thread CPU per frame, three runs each:
+    - before: mean 0.47 / 0.54 / 0.55 ms, p95 1.47 / 1.44 / 1.48 ms;
+    - after: mean 0.58 / 0.60 / 0.53 ms, p95 1.55 / 1.55 / 1.57 ms, max
+      3.0 to 4.2 ms; frames stayed at 16.67 ms. One hitch (170 ms) in
+      one run after, and one in one run before.
+    - the cost is about 0.05 to 0.1 ms a frame, and about 35 ms of
+      drawing a run (five rasters, the largest 17 ms, which includes the
+      paper's tooth), all when a size is first seen, none during the
+      turn. A first version that drew the tooth with Core Graphics
+      tiling cost about 160 ms a run. The render server's own time
+      isn't measured by this.
+  - **Rapid logging** (`PageLog` in `Models.swift`, `PageMarks.swift`,
+    `BookWriting.swift`). Three marks at the start of a line: a filled
+    dot (a task), an open circle (an event), a dash (a note). Typed (`* `
+    or `• ` for a dot; `o `, `O `, `○ ` or `◦ ` for a circle; `- `, `– `
+    or `— ` for a dash) or chosen from the list button in the bar over
+    the keyboard (Task, Event, Note, None). Return carries the mark to
+    the next line; Return on an empty marked line ends them; backspace
+    straight after a typed shortcut gives back what was typed, and at a
+    marked line's start takes the mark off. The mark takes its line's
+    ink and indents the words. **They are writing, not a system**: no
+    checkbox, no state but the mark, nothing carried to tomorrow,
+    nothing counted. Stored in the page's marks as ranges like the
+    others (`dot`, `ring`, `dash`; `LOG_KINDS` in `routes/journal.py`),
+    each taken out to its whole line, one to a line (a later kind on a
+    line wins), and a range over several lines marks each. A phone
+    before 96 shows the words without the marks, and rewriting the page
+    there drops them, as it does the other marks.
+  - Fixed on the way, caught by the shared page fixture: a dash piece
+    beginning with a new line wrote over the line before's mark.
+  - Checked in light and dark on the iPhone 17 Pro (landing, opened
+    book, writing, the menu) and the Duo's cover. The inner panel can't
+    be shown on the simulator, and the iPad mini that stands in for it
+    opened only as a compact window under iPadOS 26's windowing.
+
 - **Every suggestion fits its line** (build 95, December 1, 2026,
   from Ayush's "Two follow-ups to build 93"). The suggestion over a new
   page (build 63) is one line, and one that didn't fit beside the arrow

@@ -9,6 +9,7 @@ from __future__ import annotations
 import base64
 import binascii
 import json
+from typing import Literal
 from datetime import date, datetime, timedelta
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, Query, UploadFile
@@ -70,6 +71,9 @@ class PagePiece(BaseModel):
     b: bool | None = None
     hl: bool | None = None
     h: bool | None = None
+    # Build 96: the line's rapid-logging mark, "dot" (a task), "ring" (an
+    # event) or "dash" (a note). Writing, not a system: it has no state.
+    log: Literal["dot", "ring", "dash"] | None = None
     photo: str | None = Field(default=None, max_length=64)
 
     @model_validator(mode="after")
@@ -428,7 +432,12 @@ BOOK_PAGE = 100
 BOOK_PAGE_MAX = 200
 
 
-MARK_KINDS = ("h", "b", "hl")
+# Build 96: the three rapid-logging marks are line marks, as "h" is: a
+# filled dot (a task), an open ring (an event), a dash (a note). They're
+# writing, not a system: nothing reads them, nothing carries them to
+# another day, and they have no state beyond being there.
+LOG_KINDS = ("dot", "ring", "dash")
+MARK_KINDS = ("h", "b", "hl") + LOG_KINDS
 
 
 def page_runs(row: JournalPage) -> list[dict] | None:
@@ -493,6 +502,9 @@ def page_pieces(db: Session, row: JournalPage) -> list[dict]:
         for kind, key in (("b", "b"), ("hl", "hl"), ("h", "h")):
             if any(k == kind and a <= p0 < b for k, a, b in marks):
                 piece[key] = True
+        log = [k for k, a, b in marks if k in LOG_KINDS and a <= p0 < b]
+        if log:
+            piece["log"] = log[-1]
         out.append(piece)
     out += [{"photo": p.id} for p in photos if where[p.id] == n]
     return out
@@ -615,14 +627,31 @@ def _inked(runs: list[InkRun]) -> tuple[str, str, str | None]:
 
 
 def _canonical_marks(ranges: list[tuple[str, int, int]], body: str) -> str | None:
-    """Marks in their one form: clamped to the words, a heading taken out
-    to whole lines, empty ranges gone, same-kind ranges that overlap or
-    touch made one, sorted by start then kind. JSON, or None for none."""
+    """Marks in their one form: clamped to the words, a heading or a
+    logging mark taken out to whole lines, empty ranges gone, same-kind
+    ranges that overlap or touch made one, sorted by start then kind. A
+    line has at most one logging mark, each line its own range; where two
+    were sent for one line, the later wins. JSON, or None for none."""
     n = len(body)
     by_kind: dict[str, list[list[int]]] = {}
+    logged: dict[int, tuple[str, int]] = {}  # line start -> kind, line end
     for kind, start, end in ranges:
         start, end = min(max(start, 0), n), min(max(end, 0), n)
         if end <= start:
+            continue
+        if kind in LOG_KINDS:
+            # Each line the range has a character of, taken out to the whole
+            # line: a range that starts on a line break marks the line after
+            # it, not the one before (the phone cuts its pieces there too).
+            at = start
+            while at < end:
+                nl = body.find("\n", at)
+                stop = end if nl == -1 or nl >= end else nl
+                if stop > at:
+                    line = body.rfind("\n", 0, at) + 1
+                    close = body.find("\n", at)
+                    logged[line] = (kind, n if close == -1 else close)
+                at = stop + 1
             continue
         if kind == "h":
             start = body.rfind("\n", 0, start) + 1
@@ -630,6 +659,8 @@ def _canonical_marks(ranges: list[tuple[str, int, int]], body: str) -> str | Non
             end = n if nl == -1 else nl
             if end <= start:
                 continue
+        by_kind.setdefault(kind, []).append([start, end])
+    for start, (kind, end) in logged.items():
         by_kind.setdefault(kind, []).append([start, end])
     out: list[list] = []
     for kind, spans in by_kind.items():
@@ -654,28 +685,28 @@ def _pieced(pieces: list[PagePiece]):
     # Neighbouring words alike are one stretch before they're cleaned, as
     # the phone joins them (`PagePiece.canonical`), so NFC composes across
     # a cut that marks nothing, the same on both sides.
-    runs: list[list] = []  # photo id, or [ink, b, hl, h, text]
+    runs: list[list] = []  # photo id, or [ink, b, hl, h, log, text]
     for piece in pieces:
         if piece.photo is not None:
             runs.append(piece.photo)
             continue
-        key = [_ink(piece.ink), bool(piece.b), bool(piece.hl), bool(piece.h)]
-        if runs and isinstance(runs[-1], list) and runs[-1][:4] == key:
-            runs[-1][4] += piece.text
+        key = [_ink(piece.ink), bool(piece.b), bool(piece.hl), bool(piece.h), piece.log]
+        if runs and isinstance(runs[-1], list) and runs[-1][:5] == key:
+            runs[-1][5] += piece.text
         else:
             runs.append(key + [piece.text])
-    text_parts: list[tuple[str, str, int, bool, bool, bool]] = []  # ink, words, start, b, hl, h
+    text_parts: list[tuple] = []  # ink, words, start, b, hl, h, log
     markers: list[tuple[str, int]] = []
     full, at = [], 0
     for run in runs:
         if isinstance(run, str):
             markers.append((run, at))
             continue
-        ink, b, hl, h, raw = run
+        ink, b, hl, h, log, raw = run
         words = clean(raw, multiline=True, trim=False)
         if not words:
             continue
-        text_parts.append((ink, words, at, b, hl, h))
+        text_parts.append((ink, words, at, b, hl, h, log))
         full.append(words)
         at += len(words)
     joined = "".join(full)
@@ -692,7 +723,7 @@ def _pieced(pieces: list[PagePiece]):
 
     ink_runs: list[list] = []
     ranges: list[tuple[str, int, int]] = []
-    for ink, words, start, b, hl, h in text_parts:
+    for ink, words, start, b, hl, h, log in text_parts:
         a, z = shift(start), shift(start + len(words))
         if z <= a:
             continue
@@ -703,6 +734,8 @@ def _pieced(pieces: list[PagePiece]):
         for flag, kind in ((b, "b"), (hl, "hl"), (h, "h")):
             if flag:
                 ranges.append((kind, a, z))
+        if log:
+            ranges.append((log, a, z))
     inks = json.dumps(ink_runs) if len(ink_runs) > 1 else None
     offsets: dict[str, int] = {}
     for pid, off in markers:

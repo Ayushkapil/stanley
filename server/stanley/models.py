@@ -511,7 +511,9 @@ class JournalPage(Base):
     # Build 91: marks on the words, kept beside the plain `body` and never
     # in it. JSON, [[kind, start, end], ...]: kind "h" (a heading line), "b"
     # (bold) or "hl" (highlight); offsets are code points into `body`,
-    # half-open. Null for a page with none.
+    # half-open. Null for a page with none. Build 96 adds the rapid-logging
+    # line marks "dot" (a task), "ring" (an event) and "dash" (a note), one
+    # range to a line, with no state beyond the mark.
     marks: Mapped[str | None] = mapped_column(Text, nullable=True)
     # Build 51: a page its writer has put in a circle's shared journal, and
     # which circle's. Until then (and again if they take it back) nobody
