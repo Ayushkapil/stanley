@@ -573,7 +573,7 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
-- **Every suggestion fits its line** (for build 95, December 1, 2026,
+- **Every suggestion fits its line** (build 95, December 1, 2026,
   from Ayush's "Two follow-ups to build 93"). The suggestion over a new
   page (build 63) is one line, and one that didn't fit beside the arrow
   wasn't offered. Build 93's type scale report found that at the default
@@ -607,7 +607,8 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     has room for about one line, and that line is for writing. Between
     Large and AX3 a suggestion may still shrink, or be passed over at
     xxxL on a narrow phone (OPEN_ITEMS.md).
-  - The build number isn't bumped yet: it ships with the next upload.
+  - Shipped as build 95 (0.2.0). The server didn't change, so Fly stays
+    on v49.
 
 - **Several photos at once** (build 94, December 1, 2026, from Ayush's
   brief: "multi-select in the photo picker, up to the remaining space in
