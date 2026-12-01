@@ -176,6 +176,13 @@
   uploaded November 30, 2026, added to Pilot Testers and Friends with a
   What to Test note, straight to Testing. Not yet tried on a real phone,
   where the crash was seen.
+- **Build 93** (0.2.0, `44b04a0`): shapes to begin a page in, and the
+  type scale and Dynamic Type fixed (FEATURES.md,
+  `docs/type-scale-build93/`). The server didn't change, so Fly stays on
+  v49 (891 passing). Archived and uploaded December 1, 2026 ("Upload
+  succeeded"), added to Pilot Testers and Friends with a What to Test
+  note, straight to Testing, 9 invitations. The larger text sizes were
+  checked on the iPhone 17 Pro simulator only, not on a real phone.
 - **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
   the November 30 Privacy Policy and its change notice (FEATURES.md).
   Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;
