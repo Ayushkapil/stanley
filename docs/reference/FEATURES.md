@@ -573,6 +573,42 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **Every suggestion fits its line** (for build 95, December 1, 2026,
+  from Ayush's "Two follow-ups to build 93"). The suggestion over a new
+  page (build 63) is one line, and one that didn't fit beside the arrow
+  wasn't offered. Build 93's type scale report found that at the default
+  text size 22 of the forty didn't fit, even on an iPhone 17 Pro.
+  - **The forty are shortened**, each keeping its meaning, in the same
+    order (`WritingPrompt.all`): "What's something you believed at the
+    start of this week that you're not sure about anymore?" is "What are
+    you less sure of now?". The
+    widest is about 245pt in the hand at 16, and the narrowest iPhone's
+    line has 251 beside the arrow.
+  - **They are the app's own now.** Until now they were the circle's
+    weekly questions (`journal.QUESTIONS`) word for word, held so by
+    `tests/test_writing_prompts.py`. That test is deleted, and the
+    server's forty are unchanged, since the weeks circles answered them
+    in are still read.
+  - **One measure for the page and the test.** The suggestion's hand
+    (the page's, less 3), the arrow (44) and the gap (6) are
+    `WritingPrompt.font(hand:)`, `arrow`, `gap` and `across(_:)`.
+    `PromptLine` and the editor's `promptLines` draw and measure with
+    them. The hand's default size is `BookHand.size` (19), and
+    `BookLayout` scales from it.
+  - **`testEverySuggestionFitsOneLineAtTheDefaultSize`** measures each
+    suggestion at full size (no shrink) on the narrowest iPhone's line,
+    `WritingPrompt.narrowestLine`: 375 less the fore-edge and two
+    margins, 301. A suggestion that doesn't fit fails it.
+    `testTheMeasureRefusesWhatWouldNotFit` checks that the measure
+    still refuses a long one.
+  - **At AX3 to AX5 there is still no suggestion: a deliberate loss**,
+    and the reasons are in OPEN_ITEMS.md. The person's own size there
+    needs two to four lines of 73 to 96pt. With the keyboard up the page
+    has room for about one line, and that line is for writing. Between
+    Large and AX3 a suggestion may still shrink, or be passed over at
+    xxxL on a narrow phone (OPEN_ITEMS.md).
+  - The build number isn't bumped yet: it ships with the next upload.
+
 - **Several photos at once** (build 94, December 1, 2026, from Ayush's
   brief: "multi-select in the photo picker, up to the remaining space in
   today's entry, posted together"). The data model is build 81's,
@@ -2065,10 +2101,12 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
     where the kept page will have them. Not on a page already written,
     an older page, or once taken or written past. Never stored or
     tracked; nothing counts it.
-  - **The words are the circle's forty questions of the week**, mirrored
+  - **The words were the circle's forty questions of the week**, mirrored
     from `journal.QUESTIONS` into `WritingPrompt.all`
-    (`tests/test_writing_prompts.py` fails if they drift, as
-    `test_legal.py` does for the Terms). The questions, their weekly
+    (`tests/test_writing_prompts.py` failed if they drifted, as
+    `test_legal.py` does for the Terms). Since build 95 they're the app's
+    own, each shortened to fit its line, and that test is gone (the
+    entry "Every suggestion fits its line"). The questions, their weekly
     turn for the circle and `DailyPrompt` (the capture's whisper) are
     kept as they were. **The turn**: the day's first suggestion is fixed
     for the day (days counted on the phone's own calendar), the arrow

@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// The suggestion over a new page (build 63): which one, and which next.
@@ -39,7 +40,8 @@ final class WritingPromptTests: XCTestCase {
     }
 
     func testOnlyWhatFitsOnItsLine() {
-        let fits: (String) -> Bool = { $0.count <= 45 }
+        // Some of the forty are longer than this, so some are passed over.
+        let fits: (String) -> Bool = { $0.count <= 34 }
         let first = WritingPrompt.first(on: day("2026-11-15"), calendar: calendar, fits: fits)!
         XCTAssertTrue(fits(WritingPrompt.all[first]))
         var at = first
@@ -66,5 +68,28 @@ final class WritingPromptTests: XCTestCase {
             XCTAssertFalse(words.contains("\n"))
             XCTAssertNil(words.rangeOfCharacter(from: .decimalDigits), "no number in a suggestion: \(words)")
         }
+    }
+
+    /// Every suggestion fits its one line at the default text size, at
+    /// its full size, on the narrowest iPhone (build 95). Until then 22 of
+    /// the forty didn't, even on an iPhone 17 Pro, and were never offered.
+    /// Measured as the page measures it: the hand, the arrow, the gap.
+    func testEverySuggestionFitsOneLineAtTheDefaultSize() {
+        XCTAssertNotNil(UIFont(name: "Noteworthy-Light", size: BookHand.size - 3),
+                        "the hand is there to measure with")
+        let across = WritingPrompt.across(WritingPrompt.narrowestLine)
+        XCTAssertGreaterThan(across, 200)
+        for words in WritingPrompt.all {
+            let width = WritingPrompt.width(words, hand: BookHand.size)
+            XCTAssertLessThanOrEqual(width, across, "too long for its line: \(words) (\(Int(width.rounded())) of \(Int(across)))")
+        }
+    }
+
+    /// And the measure is the page's, not one of its own: on the iPhone
+    /// 17 Pro's line a longer suggestion is refused as the page refuses it.
+    func testTheMeasureRefusesWhatWouldNotFit() {
+        let long = "What did you notice this week that nobody else seemed to?"
+        XCTAssertGreaterThan(WritingPrompt.width(long, hand: BookHand.size),
+                             WritingPrompt.across(402 - 18 - 28 * 2))
     }
 }

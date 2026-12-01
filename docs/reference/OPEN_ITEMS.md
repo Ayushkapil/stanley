@@ -190,6 +190,41 @@
   note, straight to Testing, 9 invitations. Checked on the iPhone 17 Pro
   simulator only; the offline path (a queued entry of several photos)
   wasn't tried.
+- **No suggestion over a new page at AX3 to AX5: a deliberate loss**
+  (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
+  At the three largest text sizes the editor offers no suggestion. The
+  other choice was a bar above the keyboard, and it was turned down.
+  The reason is the numbers on an iPhone 17 Pro:
+  - A suggestion is drawn in the person's own hand at their own size,
+    about 42 to 56pt here. At that size it takes two to four lines of 73
+    to 96pt, even shortened.
+  - With the keyboard up, the page above the inks has about 175pt at AX5,
+    room for one ruled line and a little more.
+  - A bar above the keyboard would take that same space. It would cover
+    the one line there is to write on, or shrink the suggestion below the
+    size the person chose. Either is worse than no suggestion.
+
+  A suggestion is optional and goes at the first word, so losing it costs
+  little. Losing the line to write on costs the page. If it should come
+  back, two ways that don't take the writing line:
+  - open the editor at AX3 and above with the keyboard down, the
+    suggestion over the page until the first tap;
+  - add a "Suggestion" item to the formatting bar that opens a system
+    menu, which scales and wraps by itself.
+
+  **Not fixed either:** between Large and AX3 some suggestions still
+  don't fit. The test holds only the default size, on the narrowest
+  iPhone (375pt). Above it the hand may shrink to 80% to keep a
+  suggestion on its line, and what still doesn't fit isn't offered.
+  Measured with the hand on a Mac, not on a phone:
+
+  | Text size | iPhone 17 Pro | 375pt iPhone |
+  |---|---|---|
+  | xL and xxL | all shown, some shrunk | all shown, some shrunk |
+  | xxxL | 5 of 40 not shown | 25 of 40 not shown |
+
+  Letting a suggestion take two lines at xxxL would bring them back, as
+  AX1 and AX2 already do.
 - **Build 89** (0.2.0): Quiet This Circle, the strip naming two at most,
   the November 30 Privacy Policy and its change notice (FEATURES.md).
   Server to Fly as v46 with it (`main` as of `d7a24fe`, 848 passing;

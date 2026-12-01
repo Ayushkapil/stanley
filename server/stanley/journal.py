@@ -24,8 +24,10 @@ None of them counts anything, and none sends a notification.
 
 Since build 85 the circle's question is a daily one (`DAILY_QUESTIONS`,
 and who answers and when in `questions.py`); the weekly questions above
-are kept so the weeks already answered stay readable, and as the journal's
-writing prompts (build 63), which the app carries a copy of.
+are kept so the weeks already answered stay readable. The journal's
+writing prompts (build 63) began as a copy of them; since build 95 the app's
+are its own, each shortened to fit one line (`ios/Stanley/WritingPrompts.swift`),
+and nothing here needs changing with them.
 """
 from __future__ import annotations
 

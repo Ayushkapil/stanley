@@ -85,6 +85,11 @@ enum BookPaper {
 /// out with TextKit so the words sit on the ruled lines, and breaks a long
 /// day across pages the same way it draws them.
 enum BookHand {
+    /// The hand's size on a page at the default text size (Large), where
+    /// Apple's body is 17; it follows Dynamic Type from here
+    /// (`BookLayout.fontSize`).
+    static let size: CGFloat = 19
+
     static func font(_ size: CGFloat, bold: Bool = false) -> UIFont {
         UIFont(name: bold ? "Noteworthy-Bold" : "Noteworthy-Light", size: size)
             ?? .systemFont(ofSize: size, weight: bold ? .semibold : .regular)

@@ -96,7 +96,7 @@ struct BookLayout: Hashable {
         self.safeBottom = safeBottom
         self.safeLeading = safeLeading
         self.safeTrailing = safeTrailing
-        fontSize = max(17, UIFontMetrics(forTextStyle: .body).scaledValue(for: 19).rounded())
+        fontSize = max(17, UIFontMetrics(forTextStyle: .body).scaledValue(for: BookHand.size).rounded())
         headScale = min(Self.labelMost, UIFontMetrics(forTextStyle: .caption2).scaledValue(for: Self.label)) / Self.label
     }
 
@@ -142,6 +142,7 @@ struct BookLayout: Hashable {
     /// The page's side margin, inside the screen's safe sides. On a wide
     /// screen the column stops at a readable width and the margins take
     /// the rest.
+    /// (`WritingPrompt.narrowestLine` counts on the 28, and on `edge`.)
     var margin: CGFloat { max(28, (width - safeLeading - safeTrailing - 520) / 2) }
     /// Where the writing starts and ends, from the page's left edge.
     var left: CGFloat { safeLeading + margin }

@@ -1073,8 +1073,8 @@ struct PageWriting: View {
     /// full size.
     private func promptLines(_ words: String) -> Int? {
         let font = PromptLine.font(layout)
-        let across = layout.textWidth - PromptLine.arrow - 6
-        let width = (words as NSString).size(withAttributes: [.font: font]).width
+        let across = WritingPrompt.across(layout.textWidth)
+        let width = WritingPrompt.width(words, hand: layout.fontSize)
         let one = width * PromptLine.least <= across
         guard typeSize.isAccessibilitySize else { return one ? 1 : nil }
         let most = promptRoom
@@ -1221,14 +1221,16 @@ struct PromptLine: View {
     /// accessibility sizes: elsewhere it's one.
     var lines: Int = 1
 
-    /// The arrow's target, square; and the words', at least as tall.
-    static let arrow: CGFloat = 44
-    /// How far a long suggestion's hand may shrink to stay on its one line.
+    /// How far a long suggestion's hand may shrink to stay on its one
+    /// line. At the default size none needs to (`WritingPromptTests`);
+    /// at xL to xxxL, on a narrow phone, a long one may.
     static let least: CGFloat = 0.8
     /// The most lines a suggestion takes, at the accessibility sizes.
     static let most = 3
 
-    static func font(_ layout: BookLayout) -> UIFont { BookHand.font(layout.fontSize - 3) }
+    /// Its hand and the arrow beside it are `WritingPrompt`'s, so the test
+    /// that every suggestion fits measures what the page draws.
+    static func font(_ layout: BookLayout) -> UIFont { WritingPrompt.font(hand: layout.fontSize) }
 
     /// The arrow grows with the text, from 12 (it was 12, fixed, until
     /// build 93's type scale report) to twice that.
@@ -1236,7 +1238,7 @@ struct PromptLine: View {
 
     var body: some View {
         let font = Self.font(layout)
-        HStack(alignment: .top, spacing: 6) {
+        HStack(alignment: .top, spacing: WritingPrompt.gap) {
             Button(action: take) {
                 Text(words)
                     .font(Font(font))
@@ -1248,7 +1250,7 @@ struct PromptLine: View {
                     .frame(maxWidth: .infinity, minHeight: layout.pitch * CGFloat(lines), alignment: .leading)
                     // At least 44 tall to the finger, the extra above and
                     // below the line, where the arrow's has always been.
-                    .frame(minHeight: Self.arrow)
+                    .frame(minHeight: WritingPrompt.arrow)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -1258,7 +1260,7 @@ struct PromptLine: View {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: min(glyph, 24), weight: .light))
                     .foregroundStyle(BookPaper.quiet.opacity(0.8))
-                    .frame(width: Self.arrow, height: max(Self.arrow, layout.pitch))
+                    .frame(width: WritingPrompt.arrow, height: max(WritingPrompt.arrow, layout.pitch))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

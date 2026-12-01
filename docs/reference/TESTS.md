@@ -155,7 +155,11 @@ build 93 the shapes a blank page can begin in, `PageShapeTests`, six:
 offered in the brief's order with the blank page last, a shape as
 headings and the breaks under them and nothing else, nothing kept that
 says which shape (the JSON holds `ink`, `text` and `h` alone), read back
-from the editor as laid, and the cursor where the writing starts).
+from the editor as laid, and the cursor where the writing starts; since
+build 95, in `WritingPromptTests`, two more: every suggestion fits its
+one line at the default size, at its full size, on the narrowest iPhone
+(measured with the hand, the arrow and the gap the page draws), and the
+measure refuses a suggestion that wouldn't fit).
 `tests/test_month_build90.py` (build 90, sixteen): each day's
 photograph as the reader can still see it (public life or held, never
 deleted, never across a block), a circle's newest, writers as faces as
@@ -209,8 +213,10 @@ kept, never a cover, never fading, gone with the page, the photo or the
 account, in the export, counted by the R2 move. `tests/test_entries_build81.py` (build 81) holds the day's entry: a second entry refused, a third photo taken and a fourth refused, adding and removing within the day and both refused the next, the only photo not removable, the first's removal moving the next up, nobody else adding, `editable_today` the owner's alone, an old-shaped response still one photo in `urls`, no count on an entry, hearts and keeps on the entry and not a photo, every photo kept through purge or gone with the entry, the redo untouched by a removal, and the R2 reconcile naming every photo. `tests/test_day_photos_build84.py` (build 84) holds the mosaic's tile as the whole day: every photo of the entry in `images`, in order, the first again `thumb`/`image`, and no key on a tile that counts anything. `tests/test_moods.py` (build 65) holds
 the mark on a day: today only, the person's own, in no shared response. `tests/test_local_days.py`
 (build 64) holds every day a person lives as theirs in Bloomington, Delhi
-and across a clock change. `tests/test_writing_prompts.py` (build 63) holds the
-app's suggestions to the circle's questions, word for word.
+and across a clock change. (`tests/test_writing_prompts.py`, build 63,
+held the app's suggestions to the circle's questions word for word until
+build 95 shortened them; it's deleted, and `WritingPromptTests` holds
+them now.)
 Untested by nature: real-device SIWA,
 live APNs, concurrency under real load.
 

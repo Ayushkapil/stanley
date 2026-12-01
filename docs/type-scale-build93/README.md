@@ -158,7 +158,8 @@ changed. The hand is still Noteworthy, and every colour is as it was.
   writing it numbers.
 - **The suggestion over a new page.** At Large nothing changed: one line,
   and a suggestion that doesn't fit one line isn't offered (22 of the 40
-  don't). At the accessibility sizes it may take up to three lines, but
+  didn't; since build 95 all forty are shortened to fit, and a test holds
+  them to it). At the accessibility sizes it may take up to three lines, but
   only as many as leave a line to write on above the inks and the keyboard.
   So it's chosen once the page has settled with the keyboard up. On an
   iPhone 17 Pro with the keyboard up:
