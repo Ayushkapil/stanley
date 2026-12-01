@@ -71,6 +71,10 @@ struct Photo: Codable, Identifiable, Hashable {
         guard let urls else { return [] }
         return [PhotoImage(id: id, image: urls.image, thumb: urls.thumb)]
     }
+
+    /// The most an entry holds (`physics.PHOTOS_PER_ENTRY`): only for
+    /// deciding what to offer, never shown.
+    static let picturesPerEntry = 3
 }
 
 /// One picture of an entry. Likes, holds and stories belong to the entry,

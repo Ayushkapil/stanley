@@ -1033,12 +1033,15 @@ final class AppState {
     /// the tab is come to; `journalDay`'s, when its widget asks.
     var journalAsked = 0
 
-    /// Post today's photo. True when it's up; false when there was no signal
-    /// and it's kept on the phone to go up later.
+    /// Post today's photo. The entry when it's up; nil when there was no
+    /// signal and it's kept on the phone to go up later. `more` is the rest
+    /// of the day's photos chosen with it (build 94): only kept with it for
+    /// later here; while there's signal the capture sheet adds them itself,
+    /// so it can hold on to any that don't go.
     @discardableResult
     func capture(
-        jpeg: Data, caption: String?, location: String?, tagged: [String]
-    ) async throws -> Bool {
+        jpeg: Data, caption: String?, location: String?, tagged: [String], more: [Data] = []
+    ) async throws -> Photo? {
         let circleId = circle?.id
         // The day is already spoken for by something waiting to go up. The
         // law holds offline too, so this is refused here, not at the server.
@@ -1062,7 +1065,7 @@ final class AppState {
                 feedItems.insert(FeedItem(kind: "photo", photo: posted, location: nil, members: nil, photos: nil), at: 0)
             }
             Task { await refreshToday() }
-            return true
+            return posted
         } catch APIError.server(code: "not_in_circle", status: let status) {
             await lostCircle()
             throw APIError.server(code: "not_in_circle", status: status)
@@ -1078,11 +1081,11 @@ final class AppState {
             // No signal: keep the moment, claim the day, send it later.
             queue.enqueue(
                 jpeg: jpeg, caption: caption, location: location, tagged: tagged,
-                circleId: circleId
+                circleId: circleId, more: more
             )
             Trail.note(.keptPhotoForLater)
             flash = "Saved. It'll go up when you're back online."
-            return false
+            return nil
         }
     }
 
@@ -1094,13 +1097,25 @@ final class AppState {
         flushing = true
         defer { flushing = false }
         var sent = false
+        var short = false
         for item in queue.mine where item.rejection == nil {
             guard let jpeg = queue.jpeg(item) else { continue }
             do {
-                _ = try await api.uploadPhoto(
+                let posted = try await api.uploadPhoto(
                     jpeg: jpeg, caption: item.caption, location: item.location, tagged: item.tagged,
                     filter: item.filter, circleId: item.circleId
                 )
+                // The rest of the day's photos join it, in order. They were
+                // chosen from the library, so one that doesn't go is still
+                // there to add by hand; the entry is up either way.
+                for extra in queue.extraJPEGs(item) {
+                    do {
+                        _ = try await api.addImage(to: posted.id, jpeg: extra, circleId: item.circleId)
+                    } catch {
+                        short = true
+                        break
+                    }
+                }
                 queue.clear(item)
                 sent = true
             } catch let error as APIError {
@@ -1128,7 +1143,9 @@ final class AppState {
             }
         }
         if sent {
-            flash = "Your photo went up."
+            flash = short
+                ? "Your photo went up, but not the rest. They're still in your library."
+                : "Your photo went up."
             await refreshToday()
         }
     }
@@ -2241,11 +2258,14 @@ final class AppState {
     }
 
     /// Add a photo to today's entry. Needs the network: nothing is queued.
-    /// Throws, so the capture sheet can keep the frame on a failure.
-    func addImage(to photo: Photo, jpeg: Data) async throws {
+    /// Throws, so the capture sheet can keep the frame on a failure. The
+    /// entry as it is now, with the photo in it.
+    @discardableResult
+    func addImage(to photo: Photo, jpeg: Data) async throws -> Photo {
         let updated = try await api.addImage(to: photo.id, jpeg: jpeg, circleId: circle?.id)
         replace(updated)
         Trail.note(.postedPhoto)
+        return updated
     }
 
     /// Take one photo off today's entry (never the only one).

@@ -51,7 +51,7 @@ struct PhotoMenuItems: View {
             // Only while the day lasts and there's room: its absence when
             // full is the only signal.
             if photo.editableToday == true {
-                if photo.pictures.count < 3 {
+                if photo.pictures.count < Photo.picturesPerEntry {
                     Button { action = .addPhoto } label: {
                         Label("Add a Photo", systemImage: "plus.square.on.square")
                     }

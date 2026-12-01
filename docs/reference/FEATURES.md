@@ -573,6 +573,55 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **Several photos at once** (build 94, December 1, 2026, from Ayush's
+  brief: "multi-select in the photo picker, up to the remaining space in
+  today's entry, posted together"). The data model is build 81's,
+  unchanged: the server still takes the entry's first photo with `POST
+  /photos` and each further one with `POST /photos/{id}/images`. Only the
+  phone changed (`CaptureView.swift`):
+  - **The library picks several**, in the order chosen
+    (`maxSelectionCount`, `.ordered`), up to the room left in the day's
+    entry: three for a new day, two with one up, one with two. A choice
+    past the room (the picker stops there, so it shouldn't happen) keeps
+    what fits and says the server's own "That day's full." The camera
+    still gives one shot.
+  - **Each is framed on its own.** Under the photo on show, a row of
+    small prints, each cut as it's framed now: a tap frames that one, a
+    long press (or the accessibility action) leaves it out. It's only
+    there with more than one, and nothing in it says how many
+    (VoiceOver reads each as "A photo you chose").
+  - **Post sends them together**, in order: the first makes the entry
+    (with the place, caption and who-was-there), the rest join it. If
+    one of the rest fails, what didn't go stays framed and the sheet
+    turns into "Add to today's" for a retry; `entry_full` or `day_over`
+    close it.
+  - **The sheet from Today adds to the day's entry while it has room**
+    (`joining`, fixed when the sheet opens), the way the photo menu's
+    "Add a Photo" already did, instead of saying "Come back tomorrow."
+    with space left. Full, or once the day is over, it says that as
+    before.
+  - **Offline**, the queued capture keeps the rest beside the first
+    (`PendingCapture.extras`, file names in the phone's own queue, nil
+    for one photo and for older builds). The flush posts the first and
+    adds the rest. If one of the rest fails there, it's dropped: it came
+    from the library and is still there, and the flash says so ("Your
+    photo went up, but not the rest. They're still in your library.").
+  - Copy: the empty sheet's "One photo. This is today's." is now "Once a
+    day. This is today's."; the discard alert says "these photos" /
+    "They haven't been posted." with more than one.
+  - `Photo.picturesPerEntry` (3, `physics.PHOTOS_PER_ENTRY`) replaces the
+    menu's bare 3; it decides what's offered and is never shown.
+  - **The picker's own words are iOS's**: "Select up to 2 photos.", the
+    numbered badges `.ordered` draws on each choice, and "2 Photos" at
+    its foot. They count a selection, not an entry, and Stanley can't
+    change them; at the limit the picker dims the rest, so a third is
+    refused there and Stanley's "That day's full." isn't reached.
+  - Checked on the iPhone 17 Pro simulator against the dev server: three
+    chosen for a new day, each framed, posted as one entry of three
+    placed prints; then, with two taken out, Add a Photo offered "up to
+    2", ignored a third tap, and posted the two into the entry. The
+    offline path wasn't tried.
+
 - **Shapes to begin a page in** (build 93, December 1, 2026, from Ayush's
   brief "Add writing shapes to the page editor, and check the type scale
   against Apple's", part 1). Four, offered while a page is blank (no

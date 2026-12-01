@@ -29,8 +29,14 @@ struct PendingCapture: Codable, Equatable, Identifiable {
     /// it will never upload, and the one honest thing left is to let its owner
     /// keep a copy.
     var rejection: String?
+    /// The rest of the day's photos when several were chosen together
+    /// (build 94), in order, as file names beside the first. They're added
+    /// to the entry once the first is up. Nil for a single photo, and for
+    /// anything queued by a build before 94.
+    var extras: [String]? = nil
 
     var jpegURL: URL { OfflineQueue.directory.appendingPathComponent("\(id).jpg") }
+    var extraURLs: [URL] { (extras ?? []).map { OfflineQueue.directory.appendingPathComponent($0) } }
 }
 
 /// One photo a day in each circle, even with no signal.
@@ -113,10 +119,12 @@ final class OfflineQueue {
     @discardableResult
     func enqueue(
         jpeg: Data, caption: String?, location: String?, tagged: [String], filter: String? = nil,
-        circleId: String?
+        circleId: String?, more: [Data] = []
     ) -> PendingCapture {
-        let item = PendingCapture(
-            id: UUID().uuidString,
+        let id = UUID().uuidString
+        let extras = more.indices.map { "\(id)-\($0 + 1).jpg" }
+        var item = PendingCapture(
+            id: id,
             caption: caption?.isEmpty == true ? nil : caption,
             location: location?.isEmpty == true ? nil : location,
             tagged: tagged,
@@ -127,7 +135,11 @@ final class OfflineQueue {
             ownerId: owner,
             rejection: nil
         )
+        if !extras.isEmpty { item.extras = extras }
         try? jpeg.write(to: item.jpegURL, options: .atomic)
+        for (data, url) in zip(more, item.extraURLs) {
+            try? data.write(to: url, options: .atomic)
+        }
         items.append(item)
         persist()
         return item
@@ -135,6 +147,12 @@ final class OfflineQueue {
 
     func jpeg(_ item: PendingCapture) -> Data? {
         try? Data(contentsOf: item.jpegURL)
+    }
+
+    /// The rest of the day's photos, in order; any that can't be read are
+    /// left out.
+    func extraJPEGs(_ item: PendingCapture) -> [Data] {
+        item.extraURLs.compactMap { try? Data(contentsOf: $0) }
     }
 
     /// The server refused the slot — another device got there first. The photo
@@ -148,6 +166,7 @@ final class OfflineQueue {
     /// It went up, or its owner let it go.
     func clear(_ item: PendingCapture) {
         try? FileManager.default.removeItem(at: item.jpegURL)
+        for url in item.extraURLs { try? FileManager.default.removeItem(at: url) }
         items.removeAll { $0.id == item.id }
         persist()
     }
