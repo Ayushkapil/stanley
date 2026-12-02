@@ -211,13 +211,16 @@
   Pilot Testers and Friends with a What to Test note, straight to
   Testing. Checked on the iPhone 17 Pro simulator, light and dark; not
   on the Duo or a real phone.
-- **Build 98** (0.2.0): the Quiet Warmth palette (FEATURES.md).
-  Committed and pushed, **not uploaded**. The server changed (ink "blue"
-  renamed "violet", existing pages migrated on startup; builds before
-  98 still get "blue"): **deploy it to Fly before uploading build 98**,
-  or a 98 phone would write "violet" to a server that refuses it. Five
-  contrast failures are reported, not fixed (FEATURES.md,
-  `docs/palette-build98/contrast.txt`).
+- **Build 98** (0.2.0, `6320976`): the Quiet Warmth palette
+  (FEATURES.md). The server changed (ink "blue" renamed "violet",
+  existing pages migrated on startup; builds before 98 still get
+  "blue"), so it went to Fly first, as v51 (`/health` 200), then the
+  build was archived and uploaded December 2, 2026 ("Upload
+  succeeded"). Added to Pilot Testers and Friends with a What to Test
+  note, straight to Testing. Checked on the iPhone 17 Pro and the Duo's
+  cover, light and dark; the Duo's inner display can't be captured; not
+  on a real phone. Five contrast failures are reported, not fixed
+  (FEATURES.md, `docs/palette-build98/contrast.txt`).
 - **No suggestion over a new page at AX3 to AX5: a deliberate loss**
   (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
   At the three largest text sizes the editor offers no suggestion. The
