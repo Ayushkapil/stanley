@@ -182,7 +182,7 @@ struct JournalTimeline: TimelineProvider {
         return JournalWidgetSnapshot(
             writtenAt: .now, signedIn: true,
             days: [
-                .init(day: today, text: "Rain all morning, then the lawn after, everything rinsed and bright.", ink: "blue", page: 24),
+                .init(day: today, text: "Rain all morning, then the lawn after, everything rinsed and bright.", ink: "violet", page: 24),
                 .init(day: yesterday, text: "Stayed up too late talking on the stairs. Worth it.", ink: "black", page: 23),
             ],
             nextPage: 25

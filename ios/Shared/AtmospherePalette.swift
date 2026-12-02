@@ -3,9 +3,10 @@ import UIKit
 
 /// The atmosphere: the room Stanley is in. Since the Quiet Warmth pass
 /// (build 44) there are two palettes and three looks. The plain one is
-/// Stanley's own: warm white (#FAFAF7), white cards edged in a warm
-/// hairline, a warm charcoal accent in daylight; true black with a warm
-/// white accent in the dark, the gallery. Rain is the one mood pilot users
+/// Stanley's own, and since build 98 it is the design system's tokens
+/// (`Tokens`): a cool white room (surface-paper), whiter sheets on it
+/// (surface-page) edged in the hairline, the ink for an accent; at night
+/// a cooled near-black, with the night's ink for the accent. Rain is the one mood pilot users
 /// kept: fog on a window, a muted blue-gray, in light and dark both.
 /// Settings offers Light, Dark and Rain (`Look`, in the app), or matching
 /// the phone, which is the default. Spring, Warm, Fall and Cool are gone;
@@ -55,18 +56,23 @@ enum Atmosphere: String, Identifiable {
 }
 
 extension Atmosphere.Palette {
-    /// One step up from black, for the rows of a grouped list in the dark.
+    /// One step up from black, for the rows of a grouped list in Rain's dark.
     private static let darkRow = UIColor(hex: 0x1A1A1A)
 
-    /// Light and Dark: warm white and white cards; true black.
+    /// Light and Dark, from the tokens (build 98): the room is
+    /// surface-paper, a card or a row is a sheet of surface-page on it (at
+    /// night there are no cards, so the card is the room again), the edge
+    /// is the hairline, and the accent is the ink. The switch at night
+    /// stays the system's green: the night's ink is near white and would
+    /// hide its knob, and the tokens have nothing for it.
     static let plain = Self(
-        accent: adaptive(light: UIColor(hex: 0x5C5550), dark: UIColor(hex: 0xF0EBE3)),
-        ink: adaptive(light: UIColor(hex: 0xFAFAF7), dark: UIColor(hex: 0x141414)),
-        floor: adaptive(light: UIColor(hex: 0xFAFAF7), dark: .black),
-        card: adaptive(light: .white, dark: .black),
-        edge: adaptive(light: UIColor(hex: 0xE8E5E0), dark: UIColor.white.withAlphaComponent(0.10)),
-        row: adaptive(light: .white, dark: darkRow),
-        toggle: adaptive(light: UIColor(hex: 0x5C5550), dark: .systemGreen)
+        accent: adaptive(light: Tokens.ink.resolved(dark: false), dark: Tokens.ink.resolved(dark: true)),
+        ink: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePage.resolved(dark: true)),
+        floor: adaptive(light: Tokens.surfacePaper.resolved(dark: false), dark: Tokens.surfacePaper.resolved(dark: true)),
+        card: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePaper.resolved(dark: true)),
+        edge: adaptive(light: Tokens.hairline.resolved(dark: false), dark: Tokens.hairline.resolved(dark: true)),
+        row: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePage.resolved(dark: true)),
+        toggle: adaptive(light: Tokens.ink.resolved(dark: false), dark: .systemGreen)
     )
 
     /// Rain: fog on a window. A muted blue-gray page with paler cards in

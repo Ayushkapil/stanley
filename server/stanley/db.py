@@ -202,6 +202,26 @@ _LATER_INDEXES = [
 _LEGACY_TABLES = ["warmth", "news_cache"]
 
 
+def _rename_ink_blue(conn) -> None:
+    import json
+
+    from sqlalchemy import text
+
+    conn.execute(text("UPDATE journal_pages SET ink = 'violet' WHERE ink = 'blue'"))
+    rows = conn.execute(text("SELECT id, inks FROM journal_pages WHERE inks LIKE '%blue%'")).all()
+    for page_id, inks in rows:
+        try:
+            kept = json.loads(inks)
+            changed = [["violet" if ink == "blue" else ink, n] for ink, n in kept]
+        except (ValueError, TypeError):
+            continue  # a record that doesn't parse was never read either
+        if changed != kept:
+            conn.execute(
+                text("UPDATE journal_pages SET inks = :inks WHERE id = :id"),
+                {"inks": json.dumps(changed), "id": page_id},
+            )
+
+
 def ensure_schema(engine) -> list[str]:
     """Tiny forward-only migration: add missing late columns + indexes, bump
     legacy circle caps, drop renamed legacy tables. Returns the columns added."""
@@ -242,6 +262,10 @@ def ensure_schema(engine) -> list[str]:
             )
             if result.rowcount:
                 log.info("ensure_schema: raised cap to %d on %d circle(s)", CIRCLE_CAP, result.rowcount)
+        # Build 98: the ink "blue" became "violet". Names only; every run's
+        # length and the order stay exactly as they were. Idempotent.
+        if "journal_pages" in tables:
+            _rename_ink_blue(conn)
         for table in _LEGACY_TABLES:
             if table in tables:
                 conn.execute(text(f"DROP TABLE {table}"))

@@ -1,0 +1,61 @@
+light | ink                                  | surface-paper (floor)                                | 13.71 | pass 
+light | ink                                  | surface-page (page, row, board note)                 | 15.14 | pass 
+light | ink                                  | card (page by day, paper at night)                   | 15.14 | pass 
+light | ink                                  | glass over surface-paper                             | 14.54 | pass 
+light | ink                                  | glass over surface-page                              | 15.20 | pass 
+light | ink                                  | backdrop veil (card 95%) over a black photo          | 13.56 | pass 
+light | ink                                  | cover glow (journal colour 9% over card), worst      | 13.58 | pass 
+light | inkMuted                             | surface-paper (floor)                                |  4.86 | pass 
+light | inkMuted                             | surface-page (page, row, board note)                 |  5.37 | pass 
+light | inkMuted                             | card (page by day, paper at night)                   |  5.37 | pass 
+light | inkMuted                             | glass over surface-paper                             |  5.16 | pass 
+light | inkMuted                             | glass over surface-page                              |  5.39 | pass 
+light | inkMuted                             | backdrop veil (card 95%) over a black photo          |  4.81 | pass 
+light | inkMuted                             | cover glow (journal colour 9% over card), worst      |  4.82 | pass 
+light | inkFaint                             | surface-paper (floor)                                |  1.99 | exception 
+light | inkFaint                             | surface-page (page, row, board note)                 |  2.19 | exception 
+light | inkFaint                             | card (page by day, paper at night)                   |  2.19 | exception 
+light | inkFaint                             | glass over surface-paper                             |  2.11 | exception 
+light | inkFaint                             | glass over surface-page                              |  2.20 | exception 
+light | inkFaint                             | backdrop veil (card 95%) over a black photo          |  1.96 | exception 
+light | inkFaint                             | cover glow (journal colour 9% over card), worst      |  1.97 | exception 
+light | penBlack                             | surface-page                                         | 16.62 | pass 
+light | penViolet                            | surface-page                                         |  4.91 | pass 
+light | penRed                               | surface-page                                         |  4.53 | pass 
+light | countdown (ink-muted→signal-kept)    | surface-paper                                        |  4.10 | FAIL worst at warmth 1.00
+light | signal-kept (countdown at full)      | surface-paper                                        |  4.10 | FAIL 
+light | ink (light) on Cream / note          | surface-page                                         | 15.14 | pass 
+light | cover title (chosen ink)             | generated cover field, worst                         |  5.31 | pass large text: 3:1 bar
+light | cover labels (chosen ink 85%)        | generated cover field, worst                         |  2.78 | FAIL 
+dark  | ink                                  | surface-paper (floor)                                | 16.08 | pass 
+dark  | ink                                  | surface-page (page, row, board note)                 | 15.03 | pass 
+dark  | ink                                  | card (page by day, paper at night)                   | 16.08 | pass 
+dark  | ink                                  | glass over surface-paper                             | 13.32 | pass 
+dark  | ink                                  | glass over surface-page                              | 12.11 | pass 
+dark  | ink                                  | backdrop veil (sunk 78%) over a white photo          |  9.82 | pass 
+dark  | ink                                  | cover glow (journal colour 30% over card), worst     |  8.47 | pass 
+dark  | inkMuted                             | surface-paper (floor)                                |  7.97 | pass 
+dark  | inkMuted                             | surface-page (page, row, board note)                 |  7.45 | pass 
+dark  | inkMuted                             | card (page by day, paper at night)                   |  7.97 | pass 
+dark  | inkMuted                             | glass over surface-paper                             |  6.60 | pass 
+dark  | inkMuted                             | glass over surface-page                              |  6.00 | pass 
+dark  | inkMuted                             | backdrop veil (sunk 78%) over a white photo          |  4.87 | pass 
+dark  | inkMuted                             | cover glow (journal colour 30% over card), worst     |  4.20 | FAIL 
+dark  | inkFaint                             | surface-paper (floor)                                |  3.54 | exception 
+dark  | inkFaint                             | surface-page (page, row, board note)                 |  3.31 | exception 
+dark  | inkFaint                             | card (page by day, paper at night)                   |  3.54 | exception 
+dark  | inkFaint                             | glass over surface-paper                             |  2.94 | exception 
+dark  | inkFaint                             | glass over surface-page                              |  2.67 | exception 
+dark  | inkFaint                             | backdrop veil (sunk 78%) over a white photo          |  2.16 | exception 
+dark  | inkFaint                             | cover glow (journal colour 30% over card), worst     |  1.87 | exception 
+dark  | penBlack                             | surface-page                                         | 14.76 | pass 
+dark  | penViolet                            | surface-page                                         |  7.26 | pass 
+dark  | penRed                               | surface-page                                         |  5.73 | pass 
+dark  | countdown (ink-muted→signal-kept)    | surface-paper                                        |  6.29 | pass worst at warmth 1.00
+dark  | signal-kept (countdown at full)      | surface-paper                                        |  6.29 | pass 
+dark  | ink (light) on Cream / note          | stack-3 light (lamp)                                 | 10.66 | pass 
+dark  | cover title (chosen ink)             | generated cover field, worst                         |  3.77 | pass large text: 3:1 bar
+dark  | cover labels (chosen ink 85%)        | generated cover field, worst                         |  2.16 | FAIL 
+
+From CoverFieldTests (iOS), a chosen swatch's small labels by day:
+light | cover labels (near-black #21242C at 85%) | Caramel, Terracotta, Rose, Olive swatches | 4.13-4.50 | FAIL (expected failure in the test, reported, not tuned)

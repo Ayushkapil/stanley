@@ -6,59 +6,40 @@ import UIKit
 // colors (build 57), and how the app lays the palette on its own screens.
 // Shared with the widget since build 57, so its words are the same inks.
 
-/// The words' colors, everywhere (build 57, from the brief of 2026-11-14):
-/// warm and ink-like in both rooms. In daylight a near black and a warm
-/// gray, as they were; at night the same idea inverted, a warm off-white
-/// and a warm gray, so nothing is ever #FFFFFF. Every screen takes them
-/// through `darkRoomInk()` at its root; `DarkRoom.ink`, `.quiet` and
-/// `.quietest` are these.
+/// The words' colors, everywhere (build 57; since build 98 the design
+/// system's tokens, `Tokens`): ink-like in both rooms, never pure black and
+/// never pure white. Every screen takes them through `darkRoomInk()` at its
+/// root; `DarkRoom.ink`, `.quiet` and `.quietest` are these.
 enum TextTone {
-    private static func tone(_ light: UInt32, _ dark: UInt32) -> Color {
-        Color(UIColor { $0.userInterfaceStyle == .dark ? rgb(dark) : rgb(light) })
-    }
+    static func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> UIColor { Tokens.rgb(hex, alpha: alpha) }
 
-    static func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> UIColor {
-        UIColor(
-            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: alpha
-        )
-    }
-
-    /// The words: #1A1A1A by day, #F2EADC at night.
-    static let primary = tone(0x1A1A1A, 0xF2EADC)
-    /// The quieter words: #6F6A65 by day, #ABA294 at night. (By day it was
-    /// the brief's #8A8580 until build 67, about 3.5:1 on the page; the
-    /// accessibility audit failed every dateline on it. #6F6A65 is the same
-    /// warm gray at 4.5:1 or more on every daylight paper: 5.0 on the
-    /// book's page, 5.1 on the floor, 5.4 on a card, 4.5 on Rain's floor.
-    /// At night #ABA294 is 8.3:1 on black and was never short.)
-    static let secondaryDay: UInt32 = 0x6F6A65
-    static let secondaryNight: UInt32 = 0xABA294
-    static let secondaryUI = UIColor { $0.userInterfaceStyle == .dark ? rgb(secondaryNight) : rgb(secondaryDay) }
+    /// The words: the `ink` token, #21242C by day, #E9EBF0 at night.
+    static let primary = Tokens.ink.color
+    /// The quieter words: `ink-muted`, #656972 by day, #A3A7B2 at night.
+    /// (Build 67 set the floor this keeps: 4.5:1 on every paper it's on.)
+    static let secondaryDay: UInt32 = Tokens.inkMuted.light
+    static let secondaryNight: UInt32 = Tokens.inkMuted.dark
+    static let secondaryUI = Tokens.inkMuted.ui
     static let secondary = Color(secondaryUI)
-    /// Quieter still, a placeholder or a hint: #B5B1AC by day, #6E675D at
-    /// night.
-    static let tertiary = tone(0xB5B1AC, 0x6E675D)
-    /// Small capitals and labels set over the room: the words at 70% at
-    /// night, the quieter words by day.
-    static let label = Color(UIColor {
-        $0.userInterfaceStyle == .dark ? rgb(0xF2EADC, alpha: 0.7) : rgb(secondaryDay)
-    })
+    /// Quieter still: `ink-faint`, #A9ADB6 by day, #666A74 at night. A
+    /// mark, not words: it's below 4.5:1 on purpose.
+    static let tertiary = Tokens.inkFaint.color
+    /// Small capitals and labels set over the room: `ink-muted`.
+    static let label = Tokens.inkMuted.color
     /// Words laid on a photograph, in either room (the cover's title, a
-    /// held photo's caption): the warm off-white, never pure white.
-    static let onPhoto = Color(rgb(0xF2EADC))
+    /// held photo's caption): the night's ink, #E9EBF0, never pure white.
+    static let onPhoto = Tokens.ink.color(dark: true)
 }
 
 /// The countdown's strip as it warms (build 74): the quieter words' gray
-/// a week out, turning toward a terracotta as the trip comes, all the way
-/// once it's begun. By day #A84A24, 5.5:1 on the floor and 4.8 on Rain's;
-/// at night #E8A36B, 9.9:1 on black. Every step between keeps 4.5:1, since
-/// both ends do and so does each mix of them in either room.
+/// a week out, turning toward the red as the trip comes, all the way once
+/// it's begun. The red is `signal-kept` (build 98; it was its own
+/// terracotta, #A84A24 and #E8A36B), the one colour the chrome may use.
 enum CountdownTone {
-    static let warmDay: UInt32 = 0xA84A24
-    static let warmNight: UInt32 = 0xE8A36B
+    static let warmDay: UInt32 = Tokens.signalKept.light
+    static let warmNight: UInt32 = Tokens.signalKept.dark
 
-    /// The ink at a warmth from 0 (the secondary) to 1 (the terracotta).
+    /// The ink at a warmth from 0 (the secondary) to 1 (the red).
     static func ink(_ warmth: Double) -> Color {
         let t = CGFloat(min(1, max(0, warmth)))
         return Color(UIColor { traits in
@@ -94,7 +75,7 @@ enum CoverTone {
     /// `CoverField.ink`): the near-black, its small capitals and foot line
     /// at 85%, its hairline at 35%. Fixed, not the room's: it's the
     /// field's light that decides, not the screen's.
-    static let fieldInk = Color(TextTone.rgb(0x1A1A1A))
+    static let fieldInk = Color(TextTone.rgb(CoverField.nearBlackHex))
     static let fieldLabel = fieldInk.opacity(CoverField.darkLabel)
     static let fieldHairline = fieldInk.opacity(0.35)
     /// Round each letter of the slab's small capitals (build 71): a tight
@@ -108,16 +89,19 @@ enum CoverTone {
     static func ground(_ scheme: ColorScheme, swatch: CoverField.Swatch? = nil) -> Color {
         Color(TextTone.rgb(CoverField.ground(dark: scheme == .dark, swatch: swatch)))
     }
-    static func light(_ scheme: ColorScheme) -> Color {
-        Color(TextTone.rgb(CoverField.lightTone)).opacity(CoverField.lightAlpha(dark: scheme == .dark))
+    static func light(_ scheme: ColorScheme, swatch: CoverField.Swatch? = nil) -> Color {
+        Color(TextTone.rgb(CoverField.lightTone(swatch: swatch))).opacity(CoverField.lightAlpha(dark: scheme == .dark))
     }
-    static func deep(_ scheme: ColorScheme) -> Color {
-        Color(TextTone.rgb(CoverField.deepTone)).opacity(CoverField.deepAlpha(dark: scheme == .dark))
+    static func deep(_ scheme: ColorScheme, swatch: CoverField.Swatch? = nil) -> Color {
+        Color(TextTone.rgb(CoverField.deepTone(swatch: swatch))).opacity(CoverField.deepAlpha(dark: scheme == .dark))
     }
     /// How much of the journal's warmth is laid over that ground.
     static func accentWash(_ scheme: ColorScheme) -> Double { CoverField.wash(dark: scheme == .dark) }
-    /// The card's shadow.
-    static func shadow(_ scheme: ColorScheme) -> Color { .black.opacity(scheme == .dark ? 0.5 : 0.22) }
+    /// The card's shadow: the tokens' cool shadow (rgb 26,30,40), black at
+    /// night, at the strength it had.
+    static func shadow(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? .black.opacity(0.5) : Color(Tokens.rgb(Tokens.shadowCard.rgb)).opacity(0.22)
+    }
 
     // The room behind the cards (build 58): the cover photo, blurred and
     // laid under everything, or a glow of the journal's own warm colour.
@@ -127,13 +111,13 @@ enum CoverTone {
     /// What's laid over the blurred photo, evenly, so the words in the room
     /// read with nothing behind them of their own (build 71; build 68 gave
     /// each a soft shadow, which at night showed as a dark smudge). Set so
-    /// the secondary keeps 4.5:1 whatever the photo is. At night black at
-    /// 78%, leaving the photo at 22% of its brightness (4.6:1 over a white
-    /// one). By day the palette's card at 95%, leaving a tint of the photo
+    /// the secondary keeps 4.5:1 whatever the photo is. At night
+    /// surface-sunk (black) at 78%, leaving the photo at 22% of its
+    /// brightness (4.87:1 over a white one, build 98). By day the palette's card at 95%, leaving a tint of the photo
     /// (4.8:1 over a black one in plain, 4.55 in Rain, whose floor alone
     /// is only just 4.5).
     static func backdropVeil(_ scheme: ColorScheme, card: Color) -> Color {
-        scheme == .dark ? .black.opacity(0.78) : card.opacity(0.95)
+        scheme == .dark ? Tokens.surfaceSunk.color(dark: true).opacity(0.78) : card.opacity(0.95)
     }
     /// The two glows of a journal with no photo yet: top left, bottom right.
     /// By day under a third as strong, over the card (build 71): at full
@@ -142,11 +126,11 @@ enum CoverTone {
     /// generator makes, even at the glow's very centre.
     static func glowNear(_ scheme: ColorScheme) -> Double { scheme == .dark ? 0.30 : 0.09 }
     static func glowFar(_ scheme: ColorScheme) -> Double { scheme == .dark ? 0.18 : 0.06 }
-    /// A journal's own warm colour, the same every time for the same
-    /// journal (`CoverField.warmth`: a stable hash of its id, kept to reds,
-    /// oranges and ambers).
-    static func warmth(_ id: String) -> Color {
-        let c = CoverField.warmth(id)
+    /// A journal's own colour, the same every time for the same journal
+    /// (`CoverField.warmth`: a stable hash of its id; cool and desaturated
+    /// since build 98).
+    static func warmth(_ id: String, swatch: CoverField.Swatch? = nil) -> Color {
+        let c = CoverField.warmth(id, swatch: swatch)
         return Color(.sRGB, red: c.r, green: c.g, blue: c.b)
     }
 }

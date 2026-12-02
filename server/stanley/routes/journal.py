@@ -454,7 +454,7 @@ def page_runs(row: JournalPage) -> list[dict] | None:
         return None
     runs, at = [], 0
     for ink, n in kept:
-        runs.append({"ink": ink, "text": row.body[at : at + n]})
+        runs.append({"ink": journal.ink_out(ink), "text": row.body[at : at + n]})
         at += n
     return runs
 
@@ -478,7 +478,7 @@ def page_pieces(db: Session, row: JournalPage) -> list[dict]:
     mark or a photo changes, each photo a marker where it sits (the
     unplaced ones first). The text pieces join to `body` exactly."""
     n = len(row.body)
-    runs = page_runs(row) or [{"ink": row.ink, "text": row.body}]
+    runs = page_runs(row) or [{"ink": journal.ink_out(row.ink), "text": row.body}]
     ink_at, at = [], 0
     for run in runs:
         ink_at.append((at, run["ink"]))
@@ -547,7 +547,7 @@ def _page_payload(db: Session, row: JournalPage, settings=None, now: datetime | 
         "id": row.id,
         "day": row.day.isoformat(),
         "body": row.body,
-        "ink": row.ink,
+        "ink": journal.ink_out(row.ink),
         "runs": page_runs(row),
         "pieces": page_pieces(db, row),
         "shared": bool(row.shared),
@@ -582,6 +582,7 @@ def _destination(db: Session, user: User, active: str | None, recipient_id: str 
 
 
 def _ink(value: str) -> str:
+    value = journal.ink_in(value)
     if value not in journal.INKS:
         raise HTTPException(400, {"code": "bad_ink"})
     return value
@@ -1061,7 +1062,7 @@ def _shared_payload(
         "id": row.id,
         "day": row.day.isoformat(),
         "body": row.body,
-        "ink": row.ink,
+        "ink": journal.ink_out(row.ink),
         "runs": page_runs(row),
         "pieces": page_pieces(db, row),
         "writer": user_brief(db, row.owner_id, settings, now),

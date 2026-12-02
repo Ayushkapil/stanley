@@ -902,7 +902,7 @@ struct InkPicker: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .accessibilityLabel("\(choice.pageName) ink")
+                .accessibilityLabel("\(choice.name) ink")
                 .accessibilityAddTraits(ink == choice ? .isSelected : [])
             }
         }

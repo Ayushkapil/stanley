@@ -469,8 +469,8 @@ enum Paginator {
 // MARK: - Setting words in their hand
 
 enum BookType {
-    /// Ink on the cream of a letter's own paper, whatever the room.
-    static let letterInk = UIColor(red: 0.16, green: 0.14, blue: 0.11, alpha: 1)
+    /// Ink on a letter's own paper, whatever the room: ink, by day.
+    static let letterInk = Tokens.ink.resolved(dark: false)
 
     static func paragraph(_ pitch: CGFloat, alignment: NSTextAlignment = .natural) -> NSParagraphStyle {
         let style = NSMutableParagraphStyle()

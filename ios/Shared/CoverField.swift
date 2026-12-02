@@ -1,10 +1,16 @@
 import Foundation
 
-/// The warm field a journal with no cover photo is drawn on, worked out as
+/// The field a journal with no cover photo is drawn on, worked out as
 /// numbers (build 69), so the words on it can take the ink the field asks
-/// for: near-black on a light field, the warm off-white on a dark one. The
+/// for: near-black on a light field, the off-white on a dark one. The
 /// title on a light field was always the off-white until now, and on the
 /// caramel field by day it was about 1.4:1.
+///
+/// Since build 98 (the Quiet Warmth palette) a generated field is cool
+/// and desaturated, to sit with the paper: the design system's
+/// `board-default` for its ground, a slate wash from the journal's id,
+/// a cool light and a cool deep. A swatch a person chose (build 76) keeps
+/// its own warm ground, wash and light, as chosen.
 ///
 /// Foundation only, so the unit tests compile it alone. `CoverTone` (in
 /// `Atmosphere.swift`) draws the field from these same numbers, and
@@ -58,8 +64,9 @@ enum CoverField {
 
     // The field's layers, bottom to top, as `CoverCard` draws them.
 
-    /// The ground: a caramel by day, a brown at night.
-    static func ground(dark: Bool) -> UInt32 { dark ? 0x402B1F : 0xCC946B }
+    /// The ground of a generated field: the design system's
+    /// `board-default` (`Tokens.boardDefault`), a slate by day and by night.
+    static func ground(dark: Bool) -> UInt32 { dark ? 0x5A6176 : 0x4E5668 }
 
     /// The warm fields a journal with no photo can be given instead of its
     /// own (build 76): a few, not a colour picker, each a ground by day and
@@ -82,7 +89,7 @@ enum CoverField {
 
         func ground(dark: Bool) -> UInt32 {
             switch self {
-            case .caramel: return CoverField.ground(dark: dark)
+            case .caramel: return dark ? 0x402B1F : 0xCC946B
             case .terracotta: return dark ? 0x47241A : 0xC98466
             case .ochre: return dark ? 0x382812 : 0xD1A35C
             case .rose: return dark ? 0x45282A : 0xC88E86
@@ -93,17 +100,19 @@ enum CoverField {
     }
 
     /// The ground a journal's field is drawn on: its swatch's, or the
-    /// caramel every journal starts with.
+    /// slate every journal starts with.
     static func ground(dark: Bool, swatch: Swatch?) -> UInt32 {
         swatch?.ground(dark: dark) ?? ground(dark: dark)
     }
     /// The journal's own warmth over it, at this much.
     static func wash(dark: Bool) -> Double { dark ? 0.22 : 0.18 }
-    /// Light from the top left, fading to nothing at the bottom right.
-    static let lightTone: UInt32 = 0xFFD199
+    /// Light from the top left, fading to nothing at the bottom right: a
+    /// cool white on a generated field, the old amber on a swatch.
+    static func lightTone(swatch: Swatch?) -> UInt32 { swatch == nil ? 0xE4E9F2 : 0xFFD199 }
     static func lightAlpha(dark: Bool) -> Double { dark ? 0.22 : 0.55 }
-    /// A little deeper from the middle down.
-    static let deepTone: UInt32 = 0x593324
+    /// A little deeper from the middle down: the shadows' slate
+    /// (`shadow-stack`'s 1A1E28) on a generated field, a brown on a swatch.
+    static func deepTone(swatch: Swatch?) -> UInt32 { swatch == nil ? 0x1A1E28 : 0x593324 }
     static func deepAlpha(dark: Bool) -> Double { dark ? 0.35 : 0.3 }
     /// The dark under the words at the card's head and foot, for words in
     /// the off-white: black at this much at the edge, gone this far in.
@@ -118,36 +127,43 @@ enum CoverField {
     static let sheen = 0.4
     static let sheenEnd = (x: 0.45, y: 0.35)
 
-    /// The inks.
-    static let offWhite = RGB(0xF2EADC)
-    static let nearBlack = RGB(0x1A1A1A)
+    /// The inks: `ink` by night and `ink` by day (`Tokens.ink`).
+    static let offWhiteHex: UInt32 = 0xE9EBF0
+    static let nearBlackHex: UInt32 = 0x21242C
+    static let offWhite = RGB(offWhiteHex)
+    static let nearBlack = RGB(nearBlackHex)
     /// Small capitals and the foot's line in near-black: this much of it.
     /// (The off-white's are at 70% over their own shade, `CoverTone`.)
-    /// 0.85 is the least that keeps 4.5:1 on the lightest and the darkest
-    /// field the generator makes.
+    /// 0.85 kept 4.5:1 on every warm field the generator made before
+    /// build 98; on the cool slate it doesn't (the contrast report).
     static let darkLabel = 0.85
 
     /// The card's shape (it's always held to it).
     static let aspect = (width: 290.0, height: 416.0)
 
-    /// A journal's own warmth, the same every time for the same journal: a
+    /// A journal's own tint, the same every time for the same journal: a
     /// stable hash of its id (FNV-1a, never Swift's `hashValue`, which
-    /// changes each launch), kept to reds, oranges and ambers.
-    static func warmthHSB(_ id: String) -> (hue: Double, saturation: Double, brightness: Double) {
+    /// changes each launch). On a generated field (no swatch) a cool,
+    /// desaturated slate, blue-grey to violet-grey (build 98); under a
+    /// swatch the reds, oranges and ambers it always was.
+    static func warmthHSB(_ id: String, swatch: Swatch? = nil) -> (hue: Double, saturation: Double, brightness: Double) {
         var hash: UInt64 = 0xcbf2_9ce4_8422_2325
         for byte in id.utf8 {
             hash ^= UInt64(byte)
             hash = hash &* 0x0000_0100_0000_01b3
         }
-        let hue = 0.03 + Double(hash % 1000) / 1000 * 0.09
-        let saturation = 0.5 + Double((hash >> 16) % 100) / 100 * 0.18
-        let brightness = 0.78 + Double((hash >> 32) % 100) / 100 * 0.12
-        return (hue, saturation, brightness)
+        let (h, s, v) = (Double(hash % 1000) / 1000, Double((hash >> 16) % 100) / 100, Double((hash >> 32) % 100) / 100)
+        if swatch == nil { return (cool.hue + h * cool.hueSpan, cool.saturation + s * cool.saturationSpan, cool.brightness + v * cool.brightnessSpan) }
+        return (0.03 + h * 0.09, 0.5 + s * 0.18, 0.78 + v * 0.12)
     }
 
+    /// The generated field's range: hue, saturation and brightness, each
+    /// from this much across this span.
+    static let cool = (hue: 0.56, hueSpan: 0.12, saturation: 0.08, saturationSpan: 0.12, brightness: 0.55, brightnessSpan: 0.2)
+
     /// The same, as a colour.
-    static func warmth(_ id: String) -> RGB {
-        let (h, s, v) = warmthHSB(id)
+    static func warmth(_ id: String, swatch: Swatch? = nil) -> RGB {
+        let (h, s, v) = warmthHSB(id, swatch: swatch)
         return rgb(hue: h, saturation: s, brightness: v)
     }
 
@@ -177,8 +193,8 @@ enum CoverField {
         // Light from the top left to the bottom right, along the card's
         // diagonal.
         let along = (x * w * w + y * h * h) / (w * w + h * h)
-        c = c.under(RGB(lightTone), lightAlpha(dark: dark) * (1 - min(max(along, 0), 1)))
-        if y > 0.5 { c = c.under(RGB(deepTone), deepAlpha(dark: dark) * (y - 0.5) / 0.5) }
+        c = c.under(RGB(lightTone(swatch: swatch)), lightAlpha(dark: dark) * (1 - min(max(along, 0), 1)))
+        if y > 0.5 { c = c.under(RGB(deepTone(swatch: swatch)), deepAlpha(dark: dark) * (y - 0.5) / 0.5) }
         if scrims {
             if y < scrimHeadReach { c = c.under(RGB(0), scrimHead * (1 - y / scrimHeadReach)) }
             if y > 1 - scrimFootReach { c = c.under(RGB(0), scrimFoot * (y - (1 - scrimFootReach)) / scrimFootReach) }
@@ -207,7 +223,7 @@ enum CoverField {
     /// least: the sheen leaves the very top left light at night, and a
     /// brown field isn't a light one for that corner.
     static func ink(for id: String, dark: Bool, swatch: Swatch? = nil) -> Ink {
-        ink(warmth: warmth(id), dark: dark, swatch: swatch)
+        ink(warmth: warmth(id, swatch: swatch), dark: dark, swatch: swatch)
     }
 
     static func ink(warmth: RGB, dark: Bool, swatch: Swatch? = nil) -> Ink {

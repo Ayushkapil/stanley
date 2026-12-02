@@ -49,13 +49,13 @@ def joined(page):
 def test_an_old_two_ink_page_reads_as_it_did(circle):
     r = circle.ana.client.put(
         "/me/journal/today",
-        json={"body": "x", "runs": [{"ink": "black", "text": "Hello "}, {"ink": "blue", "text": "there"}], "tz": NY},
+        json={"body": "x", "runs": [{"ink": "black", "text": "Hello "}, {"ink": "violet", "text": "there"}], "tz": NY},
         headers=circle.ana.h,
     )
     page = mine(circle.ana)[0]
     assert (page["body"], page["ink"]) == ("Hello there", "black")
-    assert page["runs"] == [{"ink": "black", "text": "Hello "}, {"ink": "blue", "text": "there"}]
-    assert page["pieces"] == [{"ink": "black", "text": "Hello "}, {"ink": "blue", "text": "there"}]
+    assert page["runs"] == [{"ink": "black", "text": "Hello "}, {"ink": "violet", "text": "there"}]
+    assert page["pieces"] == [{"ink": "black", "text": "Hello "}, {"ink": "violet", "text": "there"}]
     assert r.json()["pieces"] == page["pieces"]
 
 
@@ -104,7 +104,7 @@ def test_an_old_database_gains_the_columns_and_keeps_its_pages(tmp_path):
             )"""))
     now = datetime(2026, 6, 9, 15, tzinfo=timezone.utc)
     body = f"{TEXT}\nline two"
-    inks = json.dumps([["black", 6], ["blue", len(body) - 6]])
+    inks = json.dumps([["black", 6], ["violet", len(body) - 6]])
     with Session(engine) as s:
         s.add(User(id="u1", display_name="ana", created_at=now))
         s.commit()
@@ -138,14 +138,14 @@ def test_marks_are_stored_as_code_point_ranges_in_their_canonical_form(circle, d
     r = pieces_put(circle.ana, [
         {"ink": "black", "text": "héllo ", "b": True},
         {"ink": "black", "text": "👋🏽", "b": True, "hl": True},
-        {"ink": "blue", "text": " world", "hl": True},
+        {"ink": "violet", "text": " world", "hl": True},
     ])
     assert r.status_code == 200, r.text
     page = r.json()
     assert page["body"] == TEXT and page["ink"] == "black"
-    assert page["runs"] == [{"ink": "black", "text": "héllo 👋🏽"}, {"ink": "blue", "text": " world"}]
+    assert page["runs"] == [{"ink": "black", "text": "héllo 👋🏽"}, {"ink": "violet", "text": " world"}]
     body, ink, inks, marks = stored(db, page["id"])
-    assert json.loads(inks) == [["black", 8], ["blue", 6]]
+    assert json.loads(inks) == [["black", 8], ["violet", 6]]
     # bold pieces touch and merge; highlight runs from the wave to the end.
     assert json.loads(marks) == [["b", 0, 8], ["hl", 6, 14]]
     assert TEXT[6:8] == "👋🏽" and TEXT[6:] == "👋🏽 world"
@@ -153,7 +153,7 @@ def test_marks_are_stored_as_code_point_ranges_in_their_canonical_form(circle, d
     assert page["pieces"] == [
         {"ink": "black", "text": "héllo ", "b": True},
         {"ink": "black", "text": "👋🏽", "b": True, "hl": True},
-        {"ink": "blue", "text": " world", "hl": True},
+        {"ink": "violet", "text": " world", "hl": True},
     ]
 
 
@@ -222,8 +222,8 @@ def test_photo_markers_place_photos_and_the_rest_come_unplaced(circle, db):
 
 def test_pieces_round_trip(circle):
     pieces = [
-        {"ink": "blue", "text": "Title", "h": True},
-        {"ink": "blue", "text": "\nsome "},
+        {"ink": "violet", "text": "Title", "h": True},
+        {"ink": "violet", "text": "\nsome "},
         {"ink": "black", "text": "bold", "b": True},
         {"ink": "black", "text": " and "},
         {"ink": "black", "text": "lit", "hl": True},
@@ -235,7 +235,7 @@ def test_pieces_round_trip(circle):
 
 
 def test_pieces_take_precedence_and_an_empty_page_or_bad_ink_is_refused(circle):
-    r = pieces_put(circle.ana, [{"ink": "black", "text": "from pieces"}], body="from body", ink="blue")
+    r = pieces_put(circle.ana, [{"ink": "black", "text": "from pieces"}], body="from body", ink="violet")
     assert r.json()["body"] == "from pieces" and r.json()["ink"] == "black"
     r = pieces_put(circle.ana, [{"ink": "black", "text": " \n "}])
     assert r.status_code == 400 and r.json()["detail"]["code"] == "empty_page"
@@ -255,7 +255,7 @@ def test_an_old_client_leaves_marks_and_photos_alone_when_the_words_stand(circle
     marks = stored(db, page["id"])[3]
     assert json.loads(marks) == [["b", 0, 6]] and photo_ats(db, page["id"]) == {photo["id"]: 6}
     # Change Ink: only `ink`.
-    r = circle.ana.client.patch(f"/me/journal/pages/{page['id']}", json={"ink": "blue"}, headers=circle.ana.h)
+    r = circle.ana.client.patch(f"/me/journal/pages/{page['id']}", json={"ink": "violet"}, headers=circle.ana.h)
     assert r.status_code == 200
     assert stored(db, page["id"])[3] == marks and photo_ats(db, page["id"]) == {photo["id"]: 6}
     # The same words rewritten by PUT.
@@ -277,14 +277,14 @@ def test_an_old_client_rewriting_by_put_clears_marks_when_the_words_change(circl
 
 
 def test_the_circle_reads_marks_and_photo_markers(circle):
-    page = pieces_put(circle.ana, [{"ink": "black", "text": "Hi ", "b": True}, {"ink": "blue", "text": "all"}], shared=True).json()
+    page = pieces_put(circle.ana, [{"ink": "black", "text": "Hi ", "b": True}, {"ink": "violet", "text": "all"}], shared=True).json()
     photo = put(circle.ana, page["id"]).json()["photos"][0]
     pieces_patch(circle.ana, page["id"], [
-        {"ink": "black", "text": "Hi ", "b": True}, {"photo": photo["id"]}, {"ink": "blue", "text": "all"},
+        {"ink": "black", "text": "Hi ", "b": True}, {"photo": photo["id"]}, {"ink": "violet", "text": "all"},
     ])
     share(circle.ana, page["id"], shared=True)
     expected = [
-        {"ink": "black", "text": "Hi ", "b": True}, {"photo": photo["id"]}, {"ink": "blue", "text": "all"},
+        {"ink": "black", "text": "Hi ", "b": True}, {"photo": photo["id"]}, {"ink": "violet", "text": "all"},
     ]
     for reader in (circle.ana, circle.ben, circle.cam):
         (day,) = ours(reader, circle.id).json()["days"]

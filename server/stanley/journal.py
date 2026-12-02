@@ -48,7 +48,27 @@ PAGE_MAX = 50_000
 # How many stretches of ink a page may be sent in: far more than a hand
 # changes pens in a day, and a bound on the request.
 RUNS_MAX = 2_000
-INKS = ("black", "blue", "red")
+INKS = ("black", "violet", "red")
+# "blue" was the second ink's name until build 98; a build before it still
+# sends it and only knows it, so it is read as violet and, for those builds,
+# sent back as blue (`ink_out`).
+LEGACY_INKS = {"blue": "violet"}
+
+
+def ink_in(name: str) -> str:
+    """An ink name as sent by any build, in today's name."""
+    return LEGACY_INKS.get(name, name)
+
+
+def ink_out(name):
+    """An ink name as the asking build can read it: a build before 98 knows
+    "blue" and turns any other name it doesn't know into black."""
+    from .builds import client_build
+
+    build = client_build.get()
+    if name == "violet" and build is not None and build < 98:
+        return "blue"
+    return name
 # What a journal may be called: short enough to stay on its cover in the
 # hand (build 76; it was 60).
 TITLE_MAX = 40

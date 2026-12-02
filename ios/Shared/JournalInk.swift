@@ -5,33 +5,44 @@ import UIKit
 // shared by the app and the Journal widget so a page looks the same in both.
 
 /// The ink a page is written in. Chosen per page; the last one used is the
-/// next page's to start with.
+/// next page's to start with. Stored by name, here and on the server:
+/// since build 98 the second pen is violet, and "blue", the name it had,
+/// still reads as violet wherever it's met (a page from an older build,
+/// the last ink a phone remembers, a widget's snapshot), so nobody's
+/// writing changes pen.
 enum Ink: String, CaseIterable, Codable, Identifiable {
-    case black, blue, red
+    case black, violet, red
 
     var id: String { rawValue }
 
-    /// An unknown ink (a newer server's) reads as black.
-    static func named(_ raw: String?) -> Ink { raw.flatMap(Ink.init(rawValue:)) ?? .black }
+    /// An unknown ink (a newer server's) reads as black; "blue" is violet.
+    static func named(_ raw: String?) -> Ink {
+        guard let raw else { return .black }
+        return raw == "blue" ? .violet : Ink(rawValue: raw) ?? .black
+    }
+
+    /// Decoded through `named`, so an older "blue" is violet, not a
+    /// failure to decode.
+    init(from decoder: Decoder) throws {
+        self = Ink.named(try decoder.singleValueContainer().decode(String.self))
+    }
 
     var name: String {
         switch self {
         case .black: "Black"
-        case .blue: "Blue"
+        case .violet: "Violet"
         case .red: "Red"
         }
     }
 
-    /// On the dark page black ink would be lost, so it's the warm white the
-    /// rest of the dark room writes in, and the blue and red are lifted.
+    /// The design system's three pens (`Tokens.penBlack`, `penViolet`,
+    /// `penRed`), each with its night value: black is the night's near
+    /// white there, violet and red are lifted.
     func uiColor(dark: Bool) -> UIColor {
-        switch (self, dark) {
-        case (.black, false): UIColor(red: 0.102, green: 0.102, blue: 0.102, alpha: 1)   // #1A1A1A
-        case (.blue, false): UIColor(red: 0.169, green: 0.298, blue: 0.494, alpha: 1)    // #2B4C7E
-        case (.red, false): UIColor(red: 0.608, green: 0.173, blue: 0.173, alpha: 1)     // #9B2C2C
-        case (.black, true): UIColor(red: 0.949, green: 0.918, blue: 0.863, alpha: 1)    // #F2EADC, `TextTone.primary`
-        case (.blue, true): UIColor(red: 0.482, green: 0.639, blue: 0.851, alpha: 1)     // #7BA3D9
-        case (.red, true): UIColor(red: 0.878, green: 0.522, blue: 0.522, alpha: 1)      // #E08585
+        switch self {
+        case .black: Tokens.penBlack.resolved(dark: dark)
+        case .violet: Tokens.penViolet.resolved(dark: dark)
+        case .red: Tokens.penRed.resolved(dark: dark)
         }
     }
 
@@ -43,21 +54,15 @@ enum Ink: String, CaseIterable, Codable, Identifiable {
     var color: Color { Color(ui) }
 }
 
-/// The book's paper. Warm cream in daylight; in the dark a very dark
-/// charcoal, not the dark room's black, so a page still reads as paper.
+/// The book's paper, from the tokens (build 98; it was a warm cream): a
+/// sheet of surface-page, by day a cool white and at night a near-black a
+/// step up from the room, so a page still reads as paper.
 enum BookPaper {
-    private static let day = UIColor(red: 0.980, green: 0.969, blue: 0.941, alpha: 1)     // #FAF7F0
-    private static let night = UIColor(red: 0.078, green: 0.078, blue: 0.078, alpha: 1)   // #141414
-
-    static let pageUI = UIColor { $0.userInterfaceStyle == .dark ? night : day }
+    static let pageUI = Tokens.surfacePage.ui
     static let page = Color(pageUI)
 
-    /// The ruled lines: very faint in daylight, all but gone in the dark.
-    static let ruleUI = UIColor {
-        $0.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.05)
-            : UIColor(red: 0.16, green: 0.14, blue: 0.11, alpha: 0.10)
-    }
+    /// The ruled lines: the hairline.
+    static let ruleUI = Tokens.hairline.ui
     static let rule = Color(ruleUI)
 
     /// What's printed on the page and isn't the writer's ink: a page
@@ -66,19 +71,12 @@ enum BookPaper {
     static let quietUI = TextTone.secondaryUI
     static let quiet = Color(quietUI)
 
-    /// The page under this one, where its edge shows at the right: a
-    /// shade off the page's own tone.
-    static let next = Color(UIColor {
-        $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0.125, green: 0.122, blue: 0.118, alpha: 1)  // #201F1E
-            : UIColor(red: 0.945, green: 0.925, blue: 0.886, alpha: 1)  // #F1ECE2
-    })
-    /// The rest of the book seen edge-on: every page behind, stacked.
-    static let edge = Color(UIColor {
-        $0.userInterfaceStyle == .dark
-            ? UIColor(red: 0.047, green: 0.047, blue: 0.047, alpha: 1)  // #0C0C0C
-            : UIColor(red: 0.910, green: 0.886, blue: 0.835, alpha: 1)  // #E8E2D5
-    })
+    /// The page under this one, where its edge shows at the right: the
+    /// stack's first sheet.
+    static let next = Tokens.stack1.color
+    /// The rest of the book seen edge-on: every page behind, stacked (the
+    /// block's shadowed stripe).
+    static let edge = Tokens.edgeDark.color
 }
 
 /// The hand a page is written in, as UIKit needs it: the app lays a page

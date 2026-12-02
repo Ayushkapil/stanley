@@ -659,9 +659,9 @@ private struct PageMenu: ViewModifier {
                     Button { actions.changeInk(written, ink) } label: {
                         // Ticked only where the whole page is in it.
                         if written.stretches.count == 1, Ink.named(written.ink) == ink {
-                            Label(ink.pageName, systemImage: "checkmark")
+                            Label(ink.name, systemImage: "checkmark")
                         } else {
-                            Text(ink.pageName)
+                            Text(ink.name)
                         }
                     }
                 }
@@ -1124,11 +1124,10 @@ struct PagePrints: View {
                     photoView(pair.0)
                         .frame(width: pair.1.width, height: pair.1.height)
                         .rotationEffect(.degrees(pair.0.turn))
-                        // shadow-photo: 0 2px 5px, a warm brown at 18%.
+                        // shadow-photo: 0 2px 5px rgba(50,54,64,0.20), by day.
                         .shadow(
-                            color: Color(red: 80 / 255, green: 65 / 255, blue: 40 / 255)
-                                .opacity(colorScheme == .dark ? 0 : 0.18),
-                            radius: 2.5, y: 2
+                            color: colorScheme == .dark ? .clear : Tokens.shadowPhoto.color,
+                            radius: Tokens.shadowPhoto.blur / 2, y: Tokens.shadowPhoto.y
                         )
                         .modifier(PrintOff(photo: pair.0, remove: remove))
                         .offset(x: pair.1.minX, y: pair.1.minY)

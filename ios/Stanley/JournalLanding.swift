@@ -195,7 +195,7 @@ private struct LandingBookCard: View {
     let select: () -> Void
     let showCovers: () -> Void
 
-    private static let unreadInk = Color(TextTone.rgb(0xC9553F))
+    private static let unreadInk = Tokens.signalKept.color
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)

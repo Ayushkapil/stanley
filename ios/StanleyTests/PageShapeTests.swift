@@ -10,7 +10,7 @@ final class PageShapeTests: XCTestCase {
 
     private func text(_ shape: PageShape) -> NSAttributedString {
         PageText.build(
-            shape.pieces(ink: .blue), photos: [], fontSize: fontSize, pitch: pitch, width: 300, most: 600,
+            shape.pieces(ink: .violet), photos: [], fontSize: fontSize, pitch: pitch, width: 300, most: 600,
             url: { _ in nil }, includeUnplaced: false, seed: "2026-12-01"
         )
     }
@@ -30,11 +30,11 @@ final class PageShapeTests: XCTestCase {
     /// photo, and every heading's words on a line of their own.
     func testHeadingsAndNothingElse() {
         for shape in PageShape.allCases where shape != .nothing {
-            let pieces = shape.pieces(ink: .blue)
+            let pieces = shape.pieces(ink: .violet)
             var headings: [String] = []
             for piece in pieces {
                 guard let words = piece.words else { return XCTFail("\(shape): a photo") }
-                XCTAssertEqual(words.ink, Ink.blue.rawValue)
+                XCTAssertEqual(words.ink, Ink.violet.rawValue)
                 XCTAssertFalse(words.bold, "\(shape)")
                 XCTAssertFalse(words.highlight, "\(shape)")
                 if words.heading {
@@ -67,7 +67,7 @@ final class PageShapeTests: XCTestCase {
     func testReadBackAsItWasLaid() {
         for shape in PageShape.allCases where shape != .nothing {
             let read = PageText.pieces(of: text(shape), pen: .black)
-            XCTAssertEqual(PagePiece.canonical(read), PagePiece.canonical(shape.pieces(ink: .blue)), "\(shape)")
+            XCTAssertEqual(PagePiece.canonical(read), PagePiece.canonical(shape.pieces(ink: .violet)), "\(shape)")
         }
     }
 

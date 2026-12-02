@@ -88,7 +88,7 @@ def test_a_private_page_is_only_in_its_writers_book(circle):
 
 
 def test_a_shared_page_is_in_the_circles_book_and_still_in_its_writers(circle):
-    page = write(circle.ana, "For all of us.", shared=True, ink="blue").json()
+    page = write(circle.ana, "For all of us.", shared=True, ink="violet").json()
     assert (page["shared"], page["circle_id"], page["circle_name"]) == (True, circle.id, "floor 3")
     assert [p["id"] for p in mine(circle.ana)] == [page["id"]]
     for reader in (circle.ana, circle.ben, circle.cam):
@@ -97,7 +97,7 @@ def test_a_shared_page_is_in_the_circles_book_and_still_in_its_writers(circle):
         only = got["days"][0]["spreads"]
         # One writer: their page, and nothing facing it.
         assert len(only) == 1 and only[0]["right"] is None
-        assert (only[0]["left"]["body"], only[0]["left"]["ink"]) == ("For all of us.", "blue")
+        assert (only[0]["left"]["body"], only[0]["left"]["ink"]) == ("For all of us.", "violet")
         assert only[0]["left"]["writer"]["display_name"] == "ana"
         assert only[0]["left"]["mine"] is (reader is circle.ana)
     # It's nobody else's page for being read: not in their own books.

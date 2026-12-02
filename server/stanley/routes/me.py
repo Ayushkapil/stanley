@@ -12,7 +12,7 @@ from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.orm import Session
 
-from .. import notifications, physics, questions, sharing, wordfilter
+from .. import journal as journal_rules, notifications, physics, questions, sharing, wordfilter
 from ..decay import TOMBSTONE, delete_comments, enqueue_purge, owner_hash_for, scrub
 from ..deps import event, get_clock, get_current_user, get_db, get_settings, get_storage, refuse_objectionable
 from ..images import BadImage, Busy, process_avatar
@@ -454,8 +454,8 @@ def export_memories(
         manifest["journal"] = [
             # (`inks`, build 50: a page in more than one ink, each ink and
             # how many characters of the page are in it.)
-            {"day": page.day.isoformat(), "ink": page.ink, "page": page.body}
-            | ({"inks": json.loads(page.inks)} if page.inks else {})
+            {"day": page.day.isoformat(), "ink": journal_rules.ink_out(page.ink), "page": page.body}
+            | ({"inks": [[journal_rules.ink_out(i), n] for i, n in json.loads(page.inks)]} if page.inks else {})
             # (`marks`, build 91: [kind, start, end] for a heading line "h", bold
             # "b" or highlight "hl"; offsets are Unicode code points into `page`.
             # Build 96: a line's mark "dot", "ring" or "dash".)

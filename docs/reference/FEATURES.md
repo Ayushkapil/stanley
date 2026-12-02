@@ -573,6 +573,64 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The Quiet Warmth palette** (build 98, December 2, 2026, from Ayush's
+  brief "Move the app to the new palette"). The design system's
+  `tokens.json` is the source of truth now, not Atmosphere.swift. Its
+  values are in `ios/Shared/Tokens.swift` (`Tokens`: a `Pair` per token,
+  light and dark, and the four shadows), and every colour of the app's
+  own chrome and paper is named from there: `TextTone` (ink, ink-muted,
+  ink-faint), `Atmosphere.Palette.plain` (floor surface-paper, rows and
+  cards surface-page, edges the hairline), `CountdownTone`
+  (signal-kept), `CoverTone`, `BookPaper`, `PagePaper` (page, rule,
+  ink, the stack's three sheets stack-1/2/3, the block's edge-light and
+  edge-dark, and the page's fall, shadow-stack), the glass (glass-fill,
+  glass-edge, hairline), `Cream`, `NotePaper`, `PrintStock`, `DarkRoom`'s
+  rule, the photo shadow (shadow-photo) and mount (surface-sunk), and
+  Journal's unread dot (signal-kept). Light moved from warm cream to
+  cool white; dark cooled to match. Kept outside the tokens on purpose:
+  Rain, a person's own colours (mention tones, letter stocks, the
+  sticky note's yellow), the highlighter, the system's status colours,
+  and the night toggle's green. Colour only: no layout, type size or
+  spacing changed.
+  - **The second pen is violet, by name.** Ink is stored *by name*
+    (`journal_pages.ink`, and each piece's ink in `inks`), so "blue"
+    became "violet" everywhere and existing pages were migrated:
+    `db._rename_ink_blue` in `ensure_schema` rewrites both, idempotently.
+    The server takes "blue" from anyone (`journal.ink_in`) and gives
+    builds before 98 "blue" back (`journal.ink_out`, by the build in the
+    User-Agent, `builds.client_build`), so an older phone never meets an
+    ink it doesn't know. On the phone `Ink.named("blue")` and the
+    decoder read it as violet (the widget's snapshot and the stored pen
+    choice). `test_ink_violet.py`. **The server must be on Fly before
+    build 98 reaches anyone.**
+  - **Generated cover fields are cool and desaturated**
+    (`CoverField.warmthHSB`: hue 0.56 to 0.68, saturation 0.08 to 0.20,
+    brightness 0.55 to 0.75 from the journal id's hash; the ground is
+    board-default, #4E5668 / #5A6176; the light #E4E9F2, the deep
+    #1A1E28). A swatch someone chose keeps its warm field. The title's
+    ink is still chosen from the field's luminance (`CoverField.ink`):
+    every generated field now takes the near-black ink, day and night.
+    `CoverFieldTests`.
+  - **The page's fall is shadow-stack** (0 14 26 -16 at 60%), as the
+    brief asked, where build 97 had it at 6% (15% at night). That puts
+    back a good part of the depth build 97 took out; before and after in
+    `docs/palette-build98/`.
+  - **Contrast, measured, not tuned by eye** (every text token on every
+    surface it sits on, both themes, 4.5:1; ink-faint the deliberate
+    exception; `docs/palette-build98/contrast.txt`). Failing:
+    signal-kept on surface-paper by day 4.10 (the countdown at full
+    warmth); the generated cover's small labels, 2.78 by day and 2.16 at
+    night (the title passes as large text, 5.31 and 3.77); ink-muted
+    over a journal's glow at night, 4.20; a chosen swatch's small
+    labels by day, 4.13 to 4.50 (Caramel, Terracotta, Rose, Olive: the
+    near-black ink is now #21242C, not #1A1A1A; `CoverFieldTests` marks
+    it an expected failure rather than moving a swatch). Checked in both
+    themes on the iPhone 17 Pro and the Duo's cover (contact sheets in
+    `docs/palette-build98/`); the Duo's inner display can't be captured
+    by the simulator. The night backdrop veil is
+    surface-sunk (black) at 78%, as it was black before (4.87); over
+    surface-paper it would have failed (4.07).
+
 - **The paper nearly flat** (build 97, December 2, 2026, from Ayush's
   "does the paper shadow look too harsh?" and then "go flat, do dark
   mode too"). Build 96's depth came out, in light and dark alike

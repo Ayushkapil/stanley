@@ -107,10 +107,11 @@ enum PhotoCut {
     static let corner: CGFloat = 8
 }
 
-/// Cream paper, and the ink on it.
+/// Paper, and the ink on it. Still called cream; since build 98 it's the
+/// cool white of surface-page, and under the lamp stack-3.
 enum Cream {
-    private static let day = UIColor(red: 0.992, green: 0.972, blue: 0.925, alpha: 1)   // #FDF8EC
-    private static let lamp = UIColor(red: 0.925, green: 0.895, blue: 0.83, alpha: 1)   // under a lamp
+    private static let day = Tokens.surfacePage.resolved(dark: false)
+    private static let lamp = Tokens.stack3.resolved(dark: false)   // under a lamp
 
     static let paper = Color(UIColor { $0.userInterfaceStyle == .dark ? lamp : day })
 
@@ -121,7 +122,7 @@ enum Cream {
     static func paper(_ scheme: ColorScheme) -> Color {
         Color(scheme == .dark ? lamp : day)
     }
-    static let ink = Color(red: 0.16, green: 0.14, blue: 0.11)
+    static let ink = Tokens.ink.color(dark: false)
 }
 
 private struct SmallCaps: ViewModifier {
@@ -346,12 +347,12 @@ private struct Glass<S: InsettableShape>: ViewModifier {
         content.background {
             shape
                 .fill(.ultraThinMaterial)
-                .overlay(shape.fill(.white.opacity(dark ? 0.08 : 0.85)))
-                .overlay(shape.strokeBorder(.white.opacity(dark ? 0.10 : 0.15), lineWidth: 0.5))
+                .overlay(shape.fill(Tokens.glassFill.color(dark: dark)))
+                .overlay(shape.strokeBorder(Tokens.glassEdge.color(dark: dark), lineWidth: 0.5))
                 .overlay {
-                    // On a white page a white edge is no edge: a warm
+                    // On a white page a white edge is no edge: the
                     // hairline in daylight so the shape can be found.
-                    if !dark { shape.strokeBorder(Color(red: 0.91, green: 0.90, blue: 0.88), lineWidth: 0.5) }
+                    if !dark { shape.strokeBorder(Tokens.hairline.color(dark: false), lineWidth: 0.5) }
                 }
         }
     }

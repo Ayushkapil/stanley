@@ -13,6 +13,7 @@ build, off the event loop.
 from __future__ import annotations
 
 import asyncio
+import contextvars
 import logging
 import re
 import time
@@ -24,6 +25,10 @@ from .models import ClientBuild
 log = logging.getLogger("stanley.builds")
 
 _AGENT = re.compile(rb"^Stanley/(\d{1,6})\b")
+# The asking app's build for the request being answered, None for anything
+# that isn't the app. Starlette copies the context into sync endpoints'
+# threads, so a route can read it (`journal.ink_out`).
+client_build: contextvars.ContextVar[int | None] = contextvars.ContextVar("client_build", default=None)
 # How often a build's row is touched, at most.
 WRITE_EVERY = 3600.0
 
@@ -58,6 +63,12 @@ class BuildSeen:
                     app = scope.get("app")
                     if app is not None:
                         asyncio.get_running_loop().run_in_executor(None, _touch, app, build)
+            token = client_build.set(build)
+            try:
+                await self.app(scope, receive, send)
+            finally:
+                client_build.reset(token)
+            return
         await self.app(scope, receive, send)
 
 

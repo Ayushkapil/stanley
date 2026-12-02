@@ -314,11 +314,11 @@ final class PagePrint: NSTextAttachment {
             cg.translateBy(x: -rect.midX, y: -rect.midY)
             let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
             if !dark {
-                // shadow-photo: 0 2px 5px, a warm brown at 18%.
-                cg.setShadow(offset: CGSize(width: 0, height: 2), blur: 5,
-                             color: UIColor(red: 80 / 255, green: 65 / 255, blue: 40 / 255, alpha: 0.18).cgColor)
+                // shadow-photo: 0 2px 5px rgba(50,54,64,0.20).
+                let fall = Tokens.shadowPhoto
+                cg.setShadow(offset: CGSize(width: 0, height: fall.y), blur: fall.blur, color: fall.ui.cgColor)
             }
-            (dark ? UIColor(white: 0.25, alpha: 1) : UIColor(red: 0.93, green: 0.9, blue: 0.84, alpha: 1)).setFill()
+            Tokens.surfaceSunk.resolved(dark: dark).setFill()
             path.fill()
             cg.setShadow(offset: .zero, blur: 0, color: nil)
             guard let picture else { return }

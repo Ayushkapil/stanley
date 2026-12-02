@@ -27,8 +27,8 @@ def test_each_mark_is_a_whole_line_range_and_round_trips(circle, db):
     pieces = [
         {"ink": "black", "text": "Call Mum", "log": "dot"},
         {"ink": "black", "text": "\n"},
-        {"ink": "blue", "text": "Rowing at six", "log": "ring"},
-        {"ink": "blue", "text": "\n"},
+        {"ink": "violet", "text": "Rowing at six", "log": "ring"},
+        {"ink": "violet", "text": "\n"},
         {"ink": "black", "text": "The light was low", "log": "dash"},
     ]
     r = put(circle.ana, pieces)

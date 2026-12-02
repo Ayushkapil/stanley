@@ -6,7 +6,7 @@ import SwiftUI
 /// note is paper on the board, and the ink stays dark on it.
 enum NotePaper {
     static func base(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.80, green: 0.77, blue: 0.70) : Color(red: 1.0, green: 0.985, blue: 0.94)
+        scheme == .dark ? Tokens.stack3.color(dark: false) : Tokens.surfacePage.color(dark: false)
     }
 
     /// The blank note that asks for yours: sticky-note yellow.
@@ -14,19 +14,18 @@ enum NotePaper {
         scheme == .dark ? Color(red: 0.80, green: 0.72, blue: 0.40) : Color(red: 0.99, green: 0.93, blue: 0.62)
     }
 
-    /// A note on the circle's board (build 44): warm cream in daylight; in
-    /// the dark a step up from the black, not paper under a lamp.
+    /// A note on the circle's board (build 44): a page in daylight; in the
+    /// dark a step up from the black, not paper under a lamp (surface-page).
     static func board(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.115, green: 0.11, blue: 0.10) : Color(red: 0.995, green: 0.975, blue: 0.925)
+        Tokens.surfacePage.color(dark: scheme == .dark)
     }
 
-    /// The words on a board note: the note's ink in daylight, warm white in
-    /// the dark.
+    /// The words on a board note: the note's ink in daylight, ink at night.
     static func boardInk(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 240 / 255, green: 235 / 255, blue: 227 / 255) : ink
+        scheme == .dark ? Tokens.ink.color(dark: true) : ink
     }
 
-    static let ink = Color(red: 0.22, green: 0.18, blue: 0.10)
+    static let ink = Tokens.ink.color(dark: false)
     static let tint = 0.15
 
     /// Between -3° and +3°, and the same every time it's drawn: from the
@@ -47,7 +46,7 @@ struct Tape: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 1.5, style: .continuous)
         shape
-            .fill(Color(red: 0.98, green: 0.96, blue: 0.90).opacity(colorScheme == .dark ? 0.55 : 0.62))
+            .fill(Tokens.surfacePage.color(dark: false).opacity(colorScheme == .dark ? 0.55 : 0.62))
             .overlay(
                 LinearGradient(
                     colors: [.white.opacity(0.35), .clear, .white.opacity(0.15)],

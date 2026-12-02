@@ -13,21 +13,20 @@ enum DarkRoom {
     /// (Since build 57 the words' colors are `TextTone`, in Atmosphere.swift.)
     static let ink = TextTone.primary
 
-    /// The quieter words: `TextTone.secondary` (#6F6A65 by day, #ABA294 at
-    /// night).
+    /// The quieter words: `TextTone.secondary` (ink-muted).
     static let quiet = TextTone.secondary
 
     /// Quieter still: a placeholder, a hint.
     static let quietest = TextTone.tertiary
 
-    /// A rule's gray in the dark: #2A2A2A, barely there.
-    private static let ruleGray = UIColor(red: 42 / 255, green: 42 / 255, blue: 42 / 255, alpha: 1)
+    /// A rule in the dark: the hairline, white at 0.12, barely there.
+    private static let ruleGray = Tokens.hairline.resolved(dark: true)
 
     /// A line of ink at `opacity` in daylight; in the dark, the rule gray at
     /// whatever weight, since the dark room draws every rule the same.
     static func line(_ opacity: CGFloat) -> Color {
         Color(UIColor { traits in
-            traits.userInterfaceStyle == .dark ? ruleGray : UIColor.label.withAlphaComponent(opacity)
+            traits.userInterfaceStyle == .dark ? ruleGray : Tokens.ink.resolved(dark: false).withAlphaComponent(opacity)
         })
     }
 
@@ -45,7 +44,7 @@ enum PrintStock {
     static let paper = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.74, green: 0.71, blue: 0.66, alpha: 1)
-            : UIColor(red: 1.00, green: 0.99, blue: 0.97, alpha: 1)
+            : Tokens.surfacePage.resolved(dark: false)
     })
     /// Inside a print's border the photo's own corners are barely rounded:
     /// a print is cut, not molded.

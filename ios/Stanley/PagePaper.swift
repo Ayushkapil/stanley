@@ -6,9 +6,11 @@ import UIKit
 // with depth. Build 97 took most of the depth back out (Ayush, 2026-12-02,
 // "go flat"): the shading, the desk's shadow and the corner's are nearly
 // gone, light and dark, and what's left is a hairline at the page's edge
-// and the sheets beneath. Its colors are the page's own, here, and not `Atmosphere`'s
-// or `BookPaper`'s: the widget, the month and the moods still read the
-// cream until the room's polish pass.
+// and the sheets beneath. Since build 98 its colors are the design
+// system's tokens (`Tokens`), as the rest of the app's are: the paper is
+// surface-page, the stack beneath is stack-1, 2 and 3, the block's stripes
+// are edge-light and edge-dark, and the page's fall onto them is
+// shadow-stack.
 //
 // What doesn't move is drawn once into an image per size and room, never
 // as live layers: the sheet itself (its tooth, the bow, the gutter, the
@@ -19,43 +21,29 @@ import UIKit
 enum PagePaper {
     // MARK: the palette
 
-    /// The paper: #FCFCFE; in the dark a cool charcoal, #18191D.
-    static let pageUI = dynamic(0xFCFCFE, 0x18191D)
+    /// The paper: surface-page.
+    static let pageUI = Tokens.surfacePage.ui
     static let page = Color(pageUI)
-    /// What's printed on the page and isn't the writer's ink: #656972.
-    static let secondaryUI = dynamic(0x656972, 0x9A9EA8)
+    /// What's printed on the page and isn't the writer's ink: ink-muted.
+    static let secondaryUI = Tokens.inkMuted.ui
     static let secondary = Color(secondaryUI)
-    /// The ruled lines, cool and faint.
-    static let ruleUI = UIColor {
-        $0.userInterfaceStyle == .dark
-            ? UIColor(white: 1, alpha: 0.06)
-            : UIColor(red: 33 / 255, green: 36 / 255, blue: 44 / 255, alpha: 0.09)
-    }
+    /// The ruled lines: the hairline.
+    static let ruleUI = Tokens.hairline.ui
     static let rule = Color(ruleUI)
-    /// Shadows are cool: rgba(50,54,64) in daylight, black in the dark.
+    /// Shadows are cool: the shadow tokens' rgb(50,54,64) in daylight,
+    /// black in the dark.
     static let shadowUI = UIColor {
-        $0.userInterfaceStyle == .dark ? .black : UIColor(red: 50 / 255, green: 54 / 255, blue: 64 / 255, alpha: 1)
+        $0.userInterfaceStyle == .dark ? .black : Tokens.rgb(Tokens.shadowPhoto.rgb)
     }
 
-    /// The three inks on this paper. Black is #21242C; the second pen is
-    /// violet (#75679C), still stored as "blue"; the red is softer,
-    /// #B55A4B. In the dark each is lifted to read on the charcoal.
-    static func ink(_ ink: Ink, dark: Bool) -> UIColor {
-        switch (ink, dark) {
-        case (.black, false): rgb(0x21242C)
-        case (.blue, false): rgb(0x75679C)
-        case (.red, false): rgb(0xB55A4B)
-        case (.black, true): rgb(0xE6E8EE)
-        case (.blue, true): rgb(0xA89BD4)
-        case (.red, true): rgb(0xD98877)
-        }
-    }
+    /// The three inks on this paper: the pens (`Ink.uiColor`).
+    static func ink(_ ink: Ink, dark: Bool) -> UIColor { ink.uiColor(dark: dark) }
 
-    /// The block of pages seen in cross-section: its two stripes, and the
-    /// very next sheet, a shade off the page.
-    static let blockLightUI = dynamic(0xFDFDFF, 0x2A2C32)
-    static let blockDarkUI = dynamic(0xD5D8DF, 0x121317)
-    static let nextUI = dynamic(0xF1F2F6, 0x202126)
+    /// The block of pages seen in cross-section: its two stripes
+    /// (edge-light, edge-dark), and the very next sheet (stack-1).
+    static let blockLightUI = Tokens.edgeLight.ui
+    static let blockDarkUI = Tokens.edgeDark.ui
+    static let nextUI = Tokens.stack1.ui
     static let next = Color(nextUI)
 
     // MARK: the shape
@@ -296,14 +284,15 @@ enum PagePaper {
             ])
             cg.restoreGState()
 
-            // Three sheets under it, each a little further down and right.
-            let sheets: [(CGFloat, CGFloat, UInt32, UInt32)] = [
-                (12, 8, 0xDFE1E6, 0x141518), (8, 5, 0xE9EBEF, 0x1A1B1F), (4, 2, 0xF1F2F6, 0x202126),
+            // Three sheets under it, each a little further down and right:
+            // stack-3 furthest, stack-1 directly beneath the page.
+            let sheets: [(CGFloat, CGFloat, Tokens.Pair)] = [
+                (12, 8, Tokens.stack3), (8, 5, Tokens.stack2), (4, 2, Tokens.stack1),
             ]
-            for (inset, past, day, night) in sheets {
+            for (inset, past, sheet) in sheets {
                 let rect = CGRect(x: inset, y: inset, width: w - inset + past, height: h - inset + past)
                 cg.addPath(outline(rect))
-                cg.setFillColor(rgb(dark ? night : day).cgColor)
+                cg.setFillColor(sheet.resolved(dark: dark).cgColor)
                 cg.fillPath()
             }
 
@@ -335,9 +324,12 @@ enum PagePaper {
             cg.setFillColor(pageUI.resolved(dark).cgColor)
             cg.fillPath()
             cg.restoreGState()
+            // Its fall onto the stack: shadow-stack (0 14 26 -16, the
+            // spread as a caster inset that far on every side).
+            let fall = Tokens.shadowStack
             cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 14), blur: dark ? 13 : 18, color: cast.withAlphaComponent(dark ? 0.15 : 0.06).cgColor)
-            cg.addPath(outline(CGRect(x: 16, y: 16, width: w - 32, height: h - 32)))
+            cg.setShadow(offset: CGSize(width: 0, height: fall.y), blur: fall.blur, color: fall.ui.cgColor)
+            cg.addPath(outline(CGRect(origin: .zero, size: size).insetBy(dx: -fall.spread, dy: -fall.spread)))
             cg.setFillColor(pageUI.resolved(dark).cgColor)
             cg.fillPath()
             cg.restoreGState()
@@ -400,9 +392,6 @@ extension Ink {
     /// The ink as this paper has it (`PagePaper.ink`).
     var pageUI: UIColor { UIColor { PagePaper.ink(self, dark: $0.userInterfaceStyle == .dark) } }
     var pageColor: Color { Color(pageUI) }
-    /// Its name on the page: the second pen is violet now. It's still
-    /// stored as "blue", so pages already written keep their ink.
-    var pageName: String { self == .blue ? "Violet" : name }
 }
 
 /// The paper of the page, one image (`PagePaper.sheet`) shown from its

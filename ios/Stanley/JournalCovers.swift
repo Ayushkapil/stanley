@@ -743,9 +743,9 @@ struct CoverCard: View {
             // laid lightly over it (the same the room glows with, build 58),
             // and light coming in from the top left (`CoverTone`).
             CoverTone.ground(colorScheme, swatch: journal.swatch)
-            CoverTone.warmth(journal.id).opacity(CoverTone.accentWash(colorScheme))
-            LinearGradient(colors: [CoverTone.light(colorScheme), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
-            LinearGradient(colors: [.clear, CoverTone.deep(colorScheme)], startPoint: .center, endPoint: .bottom)
+            CoverTone.warmth(journal.id, swatch: journal.swatch).opacity(CoverTone.accentWash(colorScheme))
+            LinearGradient(colors: [CoverTone.light(colorScheme, swatch: journal.swatch), .clear], startPoint: .topLeading, endPoint: .bottomTrailing)
+            LinearGradient(colors: [.clear, CoverTone.deep(colorScheme, swatch: journal.swatch)], startPoint: .center, endPoint: .bottom)
         }
         .frame(width: size.width, height: size.height)
     }
