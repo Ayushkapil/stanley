@@ -28,18 +28,109 @@ struct MonthChoice: Identifiable, Hashable {
     var id: String { circleId ?? "mine" }
 }
 
-/// The calendar, as a sheet over the Journal tab. `open` hands back a day
-/// whose page was asked for; the tab opens the book there once the sheet
-/// has gone.
-struct MonthCalendarScreen: View {
-    @Environment(AppState.self) private var state
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    let choice: MonthChoice
-    let open: (String) -> Void
+/// Where everything on the month's page lies (build 99), in the page's own
+/// points: the month is drawn on the page it was pulled back from, so the
+/// landing can find today's square before the month is ever shown and
+/// shrink the page into it. Pure, so it's tested.
+struct MonthPageLayout: Equatable {
+    let size: CGSize
+    /// The month's weeks: four to six rows.
+    let weeks: Int
+    /// The room kept under the grid for a row of the answer sheet (your own
+    /// book; a circle's month takes no mark).
+    let rowRoom: CGFloat
 
-    /// The month on screen, as its first day.
-    @State private var month: Date
+    static let side: CGFloat = 16
+    static let headerTop: CGFloat = 10
+    static let headerHeight: CGFloat = 44
+    /// The weekday letters' middle.
+    static let lettersY: CGFloat = 66
+    static let gridTop: CGFloat = 80
+    /// The foot: the book's name.
+    static let foot: CGFloat = 60
+    static let row: CGFloat = 150
+    static var spacing: CGFloat { MonthGridView.spacing }
+
+    init(size: CGSize, month: Date, inCircle: Bool, calendar: Calendar = .current) {
+        self.size = size
+        weeks = Self.weeks(in: month, calendar: calendar)
+        rowRoom = inCircle ? 0 : Self.row
+    }
+
+    /// A day's square: as wide as seven share the page, a little taller
+    /// than wide (a photograph is 3:4), never taller than that.
+    var cell: CGSize {
+        let width = max(1, (size.width - Self.side * 2 - Self.spacing * 6) / 7)
+        let rows = CGFloat(max(weeks, 1))
+        let room = size.height - Self.gridTop - Self.foot - rowRoom - Self.spacing * (rows - 1)
+        return CGSize(width: width, height: max(28, min(width * 4 / 3, room / rows)))
+    }
+
+    var grid: CGRect {
+        let cell = self.cell
+        let rows = CGFloat(max(weeks, 1))
+        return CGRect(
+            x: Self.side, y: Self.gridTop,
+            width: size.width - Self.side * 2, height: cell.height * rows + Self.spacing * (rows - 1)
+        )
+    }
+
+    func rect(week: Int, slot: Int) -> CGRect {
+        let cell = self.cell
+        return CGRect(
+            x: Self.side + CGFloat(slot) * (cell.width + Self.spacing),
+            y: Self.gridTop + CGFloat(week) * (cell.height + Self.spacing),
+            width: cell.width, height: cell.height
+        )
+    }
+
+    /// A day's square in its month, laid out as `MonthGrid.weeks` lays it.
+    func rect(of day: Date, calendar: Calendar = .current) -> CGRect {
+        let place = Self.place(of: day, calendar: calendar)
+        return rect(week: place.week, slot: place.slot)
+    }
+
+    /// Which week and which column a day falls in, in its own month.
+    static func place(of day: Date, calendar: Calendar = .current) -> (week: Int, slot: Int) {
+        let first = calendar.date(from: calendar.dateComponents([.year, .month], from: day)) ?? day
+        let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let at = lead + calendar.component(.day, from: day) - 1
+        return (at / 7, at % 7)
+    }
+
+    static func weeks(in month: Date, calendar: Calendar = .current) -> Int {
+        let first = calendar.date(from: calendar.dateComponents([.year, .month], from: month)) ?? month
+        let lead = (calendar.component(.weekday, from: first) - calendar.firstWeekday + 7) % 7
+        let days = calendar.range(of: .day, in: .month, for: first)?.count ?? 30
+        return (lead + days + 6) / 7
+    }
+}
+
+/// A book's month, drawn on its page (build 99; it was a sheet over the
+/// tab, build 90): the page pulled back. The month between its chevrons in
+/// the hand, the weekday letters, the grid, today's row of the answer
+/// sheet under it in your own book, and at the foot the book's name, which
+/// opens its cover. A swipe across turns the months.
+struct MonthOnPage: View {
+    @Environment(AppState.self) private var state
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let choice: MonthChoice
+    @Binding var month: Date
+    let size: CGSize
+    /// "Mine · volume one": the book's name, at the foot.
+    let bookName: String
+    /// A day's page asked for: the landing opens it (or, today's, goes
+    /// back to it).
+    let open: (String) -> Void
+    let openCover: () -> Void
+    /// A drag up the month, as it goes (its height, negative) and as it
+    /// ends (where it was headed): the landing zooms back to the page. The
+    /// month hears its own touches, so the pull is passed up from here.
+    let pull: (CGFloat) -> Void
+    let release: (CGFloat) -> Void
+    /// Raised: VoiceOver is taken to the month's name.
+    let focusAsked: Bool
+
     /// The reader's first day in this book, once the server has said.
     @State private var first: String?
     /// Each month's days, as fetched ("2026-11" → its days).
@@ -52,77 +143,147 @@ struct MonthCalendarScreen: View {
     @State private var entryOpen: Photo?
     @State private var heldOpen = false
     @State private var heldCurrent = ""
+    /// The way the months last turned, for the way the grid slides.
+    @State private var forward = true
+    /// The way the drag under way was read, on its first move.
+    @State private var dragAxis: Axis?
     @AccessibilityFocusState private var rowFocused: Bool
+    @AccessibilityFocusState private var headerFocused: Bool
+    /// Set while the drag is under way; it goes back by itself however
+    /// the touch ends, `onEnded` or not.
+    @GestureState private var dragging = false
 
-    init(choice: MonthChoice, open: @escaping (String) -> Void) {
+    init(
+        choice: MonthChoice, month: Binding<Date>, size: CGSize, bookName: String,
+        focusAsked: Bool = false,
+        open: @escaping (String) -> Void, openCover: @escaping () -> Void,
+        pull: @escaping (CGFloat) -> Void = { _ in }, release: @escaping (CGFloat) -> Void = { _ in }
+    ) {
         self.choice = choice
+        _month = month
+        self.size = size
+        self.bookName = bookName
+        self.focusAsked = focusAsked
         self.open = open
+        self.openCover = openCover
+        self.pull = pull
+        self.release = release
         _first = State(initialValue: choice.first)
-        _month = State(initialValue: MonthGrid.months(first: nil).last ?? .now)
     }
 
     private var inCircle: Bool { choice.circleId != nil }
     private var months: [Date] { MonthGrid.months(first: first) }
     private var index: Int { months.firstIndex(of: month) ?? max(months.count - 1, 0) }
 
+    /// The footer's words: the book's name and its volume.
+    static func foot(_ name: String) -> String { "\(name) · volume one" }
+
     var body: some View {
-        let ink = Ink.black.color
-        let compact = verticalSizeClass == .compact
-        NavigationStack {
-            VStack(spacing: 0) {
-                header(ink: ink, compact: compact)
-                    .padding(.horizontal, 12)
-                letters(ink: ink)
-                    .padding(.horizontal, 16)
-                    .padding(.top, compact ? 2 : 10)
-                    .padding(.bottom, 4)
-                TabView(selection: $month) {
-                    ForEach(months, id: \.self) { date in
-                        MonthGridView(
-                            cells: cells(for: date),
-                            days: days(for: date),
-                            inCircle: inCircle,
-                            pages: choice.pages,
-                            opens: opens,
-                            tap: tap
-                        )
-                        .padding(.horizontal, 16)
-                        .padding(.bottom, 8)
-                        .tag(date)
-                    }
-                }
-                .tabViewStyle(.page(indexDisplayMode: .never))
-                if rowOpen, !inCircle, let shown = pastRow ?? todayRow {
-                    TodaysRow(
-                        row: shown,
-                        mark: { level in Task { _ = await state.setMark(level) } },
-                        openPage: pastRow == nil ? { open(shown.day) } : nil
-                    )
-                    .accessibilityFocused($rowFocused)
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, 10)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+        let layout = MonthPageLayout(size: size, month: month, inCircle: inCircle)
+        let grid = layout.grid
+        ZStack(alignment: .topLeading) {
+            header
+                .frame(width: size.width - MonthPageLayout.side * 2 + 16, height: MonthPageLayout.headerHeight)
+                .offset(x: MonthPageLayout.side - 8, y: MonthPageLayout.headerTop)
+            letters
+                .frame(width: grid.width, height: 16)
+                .offset(x: grid.minX, y: MonthPageLayout.lettersY - 8)
+            ZStack {
+                MonthGridView(
+                    cells: cells(for: month),
+                    days: days(for: month),
+                    inCircle: inCircle,
+                    pages: choice.pages,
+                    opens: opens,
+                    tap: tap
+                )
+                .frame(width: grid.width, height: grid.height)
+                .id(month)
+                .transition(reduceMotion ? .identity : .asymmetric(
+                    insertion: .move(edge: forward ? .trailing : .leading),
+                    removal: .move(edge: forward ? .leading : .trailing)
+                ))
             }
-            .frame(maxWidth: compact ? 720 : 560)
-            .frame(maxWidth: .infinity)
-            .background(BookPaper.page.ignoresSafeArea())
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Done") { dismiss() }
-                }
+            .frame(width: grid.width, height: grid.height)
+            .clipped()
+            .offset(x: grid.minX, y: grid.minY)
+            if rowOpen, !inCircle, let shown = pastRow ?? todayRow {
+                TodaysRow(
+                    row: shown,
+                    mark: { level in Task { _ = await state.setMark(level) } },
+                    openPage: pastRow == nil ? { open(shown.day) } : nil
+                )
+                .accessibilityFocused($rowFocused)
+                .frame(width: grid.width)
+                .offset(x: grid.minX, y: grid.maxY + 10)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
             }
+            Button(action: openCover) {
+                Text(Self.foot(bookName))
+                    .font(Font(BookHand.font(17)))
+                    .foregroundStyle(TextTone.label)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .frame(maxWidth: size.width - 48, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(bookName)
+            .accessibilityHint(MonthGrid.coverHint)
+            .frame(width: size.width)
+            .offset(y: size.height - MonthPageLayout.foot + 4)
         }
-        .presentationBackground(BookPaper.page)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .contentShape(Rectangle())
+        // Across: the months. Up: back to the page, following the finger.
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 14)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { value in
+                    let t = value.translation
+                    if dragAxis == nil { dragAxis = abs(t.width) > abs(t.height) ? .horizontal : .vertical }
+                    if dragAxis == .vertical { pull(min(t.height, 0)) }
+                }
+                .onEnded { value in
+                    defer { dragAxis = nil }
+                    if dragAxis == .vertical {
+                        release(min(value.predictedEndTranslation.height, 0))
+                        return
+                    }
+                    let dx = value.translation.width
+                    guard abs(dx) > abs(value.translation.height) * 1.4, abs(dx) > 50 else { return }
+                    step(dx < 0 ? 1 : -1)
+                }
+        )
         .sheet(item: $entryOpen) { PhotoStoriesView(photo: $0) }
         .fullScreenCover(isPresented: $heldOpen) { HeldViewer(current: $heldCurrent) }
-        .task(id: "\(MonthGrid.monthName(month))-\(state.reloads)") {
+        .task(id: "\(MonthGrid.monthName(month))-\(state.reloads)-\(choice.id)") {
             await fetch(month)
         }
+        // A drag the system took: the month settles back, as it is.
+        .onChange(of: dragging) { _, now in
+            guard !now else { return }
+            DispatchQueue.main.async {
+                guard dragAxis != nil else { return }
+                let pulled = dragAxis == .vertical
+                dragAxis = nil
+                if pulled { release(0) }
+            }
+        }
+        .onChange(of: focusAsked) { _, asked in if asked { headerFocused = true } }
         .onChange(of: month) { _, _ in
             if rowOpen { withAnimation(.easeInOut(duration: 0.2)) { rowOpen = false } }
             pastRow = nil
+        }
+    }
+
+    /// A month on, or back, while there is one.
+    private func step(_ by: Int) {
+        let to = index + by
+        guard months.indices.contains(to) else { return }
+        forward = by > 0
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
+            month = months[to]
         }
     }
 
@@ -207,30 +368,29 @@ struct MonthCalendarScreen: View {
 
     // MARK: the head
 
-    /// "November 2026" between its chevrons.
-    private func header(ink: Color, compact: Bool) -> some View {
-        HStack(spacing: 0) {
-            chevron("chevron.left", label: MarkSheet.previousMonth, enabled: index > 0) {
-                month = months[index - 1]
-            }
+    /// "December" in the hand between its chevrons; the year under it
+    /// only when it isn't this one.
+    private var header: some View {
+        let ink = Ink.black.color
+        let thisYear = Calendar.current.isDate(month, equalTo: .now, toGranularity: .year)
+        return HStack(spacing: 0) {
+            chevron("chevron.left", label: MarkSheet.previousMonth, enabled: index > 0) { step(-1) }
             Spacer(minLength: 4)
-            Text(month.formatted(.dateTime.month(.wide).year()))
-                .font(.system(compact ? .title2 : .title, design: .rounded).weight(.medium))
+            Text(month.formatted(thisYear ? .dateTime.month(.wide) : .dateTime.month(.wide).year()))
+                .font(Font(BookHand.font(28, bold: true)))
                 .foregroundStyle(ink)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.6)
+                .accessibilityLabel(month.formatted(.dateTime.month(.wide).year()))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityFocused($headerFocused)
             Spacer(minLength: 4)
-            chevron("chevron.right", label: MarkSheet.nextMonth, enabled: index < months.count - 1) {
-                month = months[index + 1]
-            }
+            chevron("chevron.right", label: MarkSheet.nextMonth, enabled: index < months.count - 1) { step(1) }
         }
     }
 
     private func chevron(_ symbol: String, label: String, enabled: Bool, go: @escaping () -> Void) -> some View {
-        Button {
-            withAnimation(.easeInOut(duration: 0.25)) { go() }
-        } label: {
+        Button(action: go) {
             Image(systemName: symbol)
                 .font(.system(size: 18, weight: .medium))
                 .frame(width: 44, height: 44)
@@ -244,7 +404,7 @@ struct MonthCalendarScreen: View {
 
     /// The weekday letters over the columns. Each cell says its own
     /// weekday, so VoiceOver passes over these.
-    private func letters(ink: Color) -> some View {
+    private var letters: some View {
         HStack(spacing: MonthGridView.spacing) {
             ForEach(Array(MonthGrid.letters().enumerated()), id: \.offset) { _, letter in
                 Text(letter)

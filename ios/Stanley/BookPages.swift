@@ -245,10 +245,14 @@ struct BookPageView: View {
     /// running head with the page's number (today's) or its day (any
     /// other); the inks at the foot's left and the number in its corner.
     var landing: String? = nil
+    /// The Journal at rest (build 99): the day is written over the page in
+    /// the hand, so there's no running head and no inks; the number stays
+    /// in the corner.
+    var rest = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            BookSheet(layout: layout, lined: page.lined, lifted: landing != nil)
+            BookSheet(layout: layout, lined: page.lined, lifted: landing != nil || rest)
             // Read in the page's order (build 67): its date, where it's
             // shared, what's on it, its number. Left to the stack, the
             // date came after the words.
@@ -281,6 +285,7 @@ struct BookPageView: View {
     /// What the head of the page says: its day; on the landing, whose book
     /// and where in it (the day is over the page already, for today's).
     private var runningHead: String? {
+        if rest { return page.isToday ? nil : page.heading }
         guard let landing else { return page.heading }
         let place = page.isToday ? "Page \(number)" : page.heading
         return [landing, place].compactMap { $0 }.joined(separator: " · ")
@@ -294,11 +299,11 @@ struct BookPageView: View {
         switch page.kind {
         case .chapter, .oursEmpty:
             EmptyView()
-        case _ where landing != nil:
+        case _ where landing != nil || rest:
             // The landing (build 88): the inks at the left on today's
             // blank page, the number in the corner on every page.
             ZStack(alignment: .topLeading) {
-                if case .today = page.kind, live {
+                if case .today = page.kind, live, !rest {
                     InkPicker(ink: Binding(get: { Ink.named(inkRaw) }, set: { inkRaw = $0.rawValue }))
                         .position(x: layout.left + 54, y: layout.numberY)
                 }

@@ -86,10 +86,10 @@ enum PagePaper {
     // is an image of its own, laid on the sheet's foot.
 
     /// The sheet, for a width and the next step of height up.
-    @MainActor static func sheet(width: CGFloat, height: CGFloat, dark: Bool) -> UIImage {
+    @MainActor static func sheet(width: CGFloat, height: CGFloat, dark: Bool, stock: Tokens.Stock = Tokens.rhodia) -> UIImage {
         let tall = max(sheetStep, (height / sheetStep).rounded(.up) * sheetStep)
-        return cached(.init(kind: 0, w: width, h: tall, dark: dark)) {
-            drawSheet(CGSize(width: width, height: tall), dark: dark)
+        return cached(.init(kind: 0, w: width, h: tall, dark: dark, stock: stock.name)) {
+            drawSheet(CGSize(width: width, height: tall), dark: dark, stock: stock)
         }
     }
 
@@ -97,9 +97,9 @@ enum PagePaper {
 
     /// The stack the sheet lies on, from the page's top-left corner, to be
     /// stretched to the page's height plus `margin` along `stackCaps`.
-    @MainActor static func stack(width: CGFloat, dark: Bool) -> UIImage {
-        cached(.init(kind: 1, w: width, h: stackHeight, dark: dark)) {
-            drawStack(CGSize(width: width, height: stackHeight), dark: dark)
+    @MainActor static func stack(width: CGFloat, dark: Bool, stock: Tokens.Stock = Tokens.rhodia) -> UIImage {
+        cached(.init(kind: 1, w: width, h: stackHeight, dark: dark, stock: stock.name)) {
+            drawStack(CGSize(width: width, height: stackHeight), dark: dark, stock: stock)
         }
     }
 
@@ -111,7 +111,7 @@ enum PagePaper {
 
     /// The corner at the sheet's foot, lifted.
     @MainActor static func corner(dark: Bool) -> UIImage {
-        cached(.init(kind: 2, w: cornerSide, h: cornerSide, dark: dark)) { drawCorner(dark: dark) }
+        cached(.init(kind: 2, w: cornerSide, h: cornerSide, dark: dark, stock: "")) { drawCorner(dark: dark) }
     }
 
     static let cornerSide: CGFloat = 46
@@ -121,6 +121,8 @@ enum PagePaper {
         let w: CGFloat
         let h: CGFloat
         let dark: Bool
+        /// The paper stock's name (build 99: each book its own).
+        let stock: String
     }
 
     @MainActor private static var images: [Key: UIImage] = [:]
@@ -136,12 +138,13 @@ enum PagePaper {
         guard key.w >= 1, key.h >= 1 else { return UIImage() }
         // A few sizes at most are ever in use (the landing's, the book's,
         // the editor's); a rotation or a type size change makes new ones.
-        if images.count >= 12 { images.removeAll() }
+        // Build 99: three stocks, the book on screen and its neighbours.
+        if images.count >= 24 { images.removeAll() }
         let began = CACurrentMediaTime()
         let image = draw()
         drawn.append((CACurrentMediaTime() - began) * 1000)
         #if DEBUG
-        drawnKeys.append("\(key.kind):\(Int(key.w))x\(Int(key.h))\(key.dark ? "d" : "")=\(Int(drawn.last ?? 0))ms")
+        drawnKeys.append("\(key.kind):\(Int(key.w))x\(Int(key.h))\(key.dark ? "d" : "")\(key.stock)=\(Int(drawn.last ?? 0))ms")
         #endif
         images[key] = image
         return image
@@ -164,12 +167,13 @@ enum PagePaper {
     /// cost ~15 ms a sheet.
     private static let toothSide: CGFloat = 252
 
-    private static func tooth(dark: Bool) -> CGImage? {
-        if let made = dark ? darkTooth : lightTooth { return made }
+    private static func tooth(dark: Bool, stock: Tokens.Stock) -> CGImage? {
+        let key = stock.name + (dark ? ".dark" : ".light")
+        if let made = toothLock.withLock({ teeth[key] }) { return made }
         let side = toothSide
         let tile = renderer(CGSize(width: side, height: side), opaque: true).image { context in
             let cg = context.cgContext
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
+            cg.setFillColor(stock.page.resolved(dark: dark).cgColor)
             cg.fill(CGRect(x: 0, y: 0, width: side, height: side))
             if let grain = PaperGrain.tile.cgImage {
                 cg.saveGState()
@@ -192,22 +196,23 @@ enum PagePaper {
                 }
             }
         }.cgImage
-        if dark { darkTooth = tile } else { lightTooth = tile }
+        toothLock.withLock { teeth[key] = tile }
         return tile
     }
 
-    nonisolated(unsafe) private static var lightTooth: CGImage?
-    nonisolated(unsafe) private static var darkTooth: CGImage?
+    /// A tile for each stock and room (build 99).
+    nonisolated(unsafe) private static var teeth: [String: CGImage] = [:]
+    private static let toothLock = NSLock()
 
-    private static func drawSheet(_ size: CGSize, dark: Bool) -> UIImage {
+    private static func drawSheet(_ size: CGSize, dark: Bool, stock: Tokens.Stock) -> UIImage {
         renderer(size, opaque: true).image { context in
             let cg = context.cgContext
             let rect = CGRect(origin: .zero, size: size)
             let (w, h) = (size.width, size.height)
-            if let tooth = tooth(dark: dark) {
+            if let tooth = tooth(dark: dark, stock: stock) {
                 lay(tooth, side: toothSide, over: size, in: cg)
             } else {
-                cg.setFillColor(pageUI.resolved(dark).cgColor)
+                cg.setFillColor(stock.page.resolved(dark: dark).cgColor)
                 cg.fill(rect)
             }
 
@@ -266,7 +271,7 @@ enum PagePaper {
         }
     }
 
-    private static func drawStack(_ size: CGSize, dark: Bool) -> UIImage {
+    private static func drawStack(_ size: CGSize, dark: Bool, stock: Tokens.Stock) -> UIImage {
         let whole = CGSize(width: size.width + margin.width, height: size.height + margin.height)
         return renderer(whole).image { context in
             let cg = context.cgContext
@@ -287,7 +292,7 @@ enum PagePaper {
             // Three sheets under it, each a little further down and right:
             // stack-3 furthest, stack-1 directly beneath the page.
             let sheets: [(CGFloat, CGFloat, Tokens.Pair)] = [
-                (12, 8, Tokens.stack3), (8, 5, Tokens.stack2), (4, 2, Tokens.stack1),
+                (12, 8, stock.stack3), (8, 5, stock.stack2), (4, 2, stock.stack1),
             ]
             for (inset, past, sheet) in sheets {
                 let rect = CGRect(x: inset, y: inset, width: w - inset + past, height: h - inset + past)
@@ -301,9 +306,9 @@ enum PagePaper {
             cg.saveGState()
             cg.addPath(UIBezierPath(roundedRect: block, byRoundingCorners: [.topRight, .bottomRight], cornerRadii: CGSize(width: 2, height: 2)).cgPath)
             cg.clip()
-            cg.setFillColor(blockDarkUI.resolved(dark).cgColor)
+            cg.setFillColor(stock.edgeDark.resolved(dark: dark).cgColor)
             cg.fill(block)
-            cg.setFillColor(blockLightUI.resolved(dark).cgColor)
+            cg.setFillColor(stock.edgeLight.resolved(dark: dark).cgColor)
             var x = block.minX
             while x < block.maxX {
                 cg.fill(CGRect(x: x, y: block.minY, width: 1, height: block.height))
@@ -321,7 +326,7 @@ enum PagePaper {
             cg.saveGState()
             cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: cast.withAlphaComponent(dark ? 0.3 : 0.08).cgColor)
             cg.addPath(page)
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
+            cg.setFillColor(stock.page.resolved(dark: dark).cgColor)
             cg.fillPath()
             cg.restoreGState()
             // Its fall onto the stack: shadow-stack (0 14 26 -16, the
@@ -330,7 +335,7 @@ enum PagePaper {
             cg.saveGState()
             cg.setShadow(offset: CGSize(width: 0, height: fall.y), blur: fall.blur, color: fall.ui.cgColor)
             cg.addPath(outline(CGRect(origin: .zero, size: size).insetBy(dx: -fall.spread, dy: -fall.spread)))
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
+            cg.setFillColor(stock.page.resolved(dark: dark).cgColor)
             cg.fillPath()
             cg.restoreGState()
         }
@@ -400,12 +405,13 @@ extension Ink {
 /// so it has no corner there to lift.
 struct PaperSheet: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.paperStock) private var stock
     let size: CGSize
     var lifted = true
 
     var body: some View {
         let dark = colorScheme == .dark
-        Image(uiImage: PagePaper.sheet(width: size.width, height: size.height, dark: dark))
+        Image(uiImage: PagePaper.sheet(width: size.width, height: size.height, dark: dark, stock: stock))
             .frame(width: size.width, height: size.height, alignment: .top)
             .clipped()
             .overlay(alignment: .bottomTrailing) {
@@ -420,13 +426,27 @@ struct PaperSheet: View {
 /// page's top-left corner and reaching past it right and down.
 struct PaperStack: View {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.paperStock) private var stock
     let size: CGSize
 
     var body: some View {
-        Image(uiImage: PagePaper.stack(width: size.width, dark: colorScheme == .dark))
+        Image(uiImage: PagePaper.stack(width: size.width, dark: colorScheme == .dark, stock: stock))
             .resizable(capInsets: PagePaper.stackCaps, resizingMode: .stretch)
             .frame(width: size.width + PagePaper.margin.width, height: size.height + PagePaper.margin.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// The paper stock a page is drawn on (build 99): each book its own, so
+/// the paper changes under the thumb and no label says which book it is.
+private struct PaperStockKey: EnvironmentKey {
+    static let defaultValue: Tokens.Stock = Tokens.rhodia
+}
+
+extension EnvironmentValues {
+    var paperStock: Tokens.Stock {
+        get { self[PaperStockKey.self] }
+        set { self[PaperStockKey.self] = newValue }
     }
 }

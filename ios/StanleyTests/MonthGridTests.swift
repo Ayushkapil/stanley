@@ -198,8 +198,8 @@ final class MonthGridTests: XCTestCase {
         let words = [
             MonthGrid.photograph, MonthGrid.today, MonthGrid.toCome, MonthGrid.beforeJoined, MonthGrid.nothingHere,
             MonthGrid.wrote, MonthGrid.opensDay, MonthGrid.opensRow, MonthGrid.mineName, MonthGrid.oursName,
-            MonthGrid.todaysPage, MonthGrid.showMonth, MonthGrid.showMonthHint,
-        ]
+            MonthGrid.todaysPage, MonthGrid.showMonth, MonthGrid.showMonthHint, MonthGrid.coverHint,
+        ] + RestWords.words + CoverDetailWords.words   // build 99: the page at rest, the cover
         for line in words {
             XCTAssertNil(line.rangeOfCharacter(from: .decimalDigits), line)
             for word in refused { XCTAssertFalse(line.lowercased().contains(word), "\(line) says \(word)") }

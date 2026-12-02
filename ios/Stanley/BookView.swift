@@ -703,16 +703,19 @@ struct BookView: View {
     /// A book is open (build 52): the tab opens to the two covers, and a
     /// tap on one opens it; a swipe down from any page shuts it again.
     @State private var opened = false
-    /// Which journal's cover is showing (build 53): "mine", or a circle's id.
-    @State private var coverPage = "mine"
-    /// The cover grown out of the deck (build 76), between it and the
-    /// pages; a book shut comes back to it.
-    @State private var coverOpen: String?
-    /// A book's month as a calendar (build 90), over the tab.
-    @State private var monthShown: MonthChoice?
-    /// The day the calendar asked for, opened once it's gone.
-    @State private var monthDay: String?
-    @State private var monthOf: String?
+    /// At rest (build 99): the sheet of what's new, 0 (down) to 1 (up),
+    /// and the page pulled back into its month, 0 (the page) to 1.
+    @State private var sheet: CGFloat = 0
+    @State private var zoom: CGFloat = 0
+    /// The month the pulled-back page shows.
+    @State private var monthDate = MonthGrid.months(first: nil).last ?? .now
+    /// The bottom inset with the tab bar away, and with it there: the
+    /// page keeps its place while the bar comes and goes.
+    @State private var restBottom: CGFloat?
+    @State private var barBottom: CGFloat?
+    /// The cover detail (board 2), of this journal: "mine", or a circle's
+    /// id. Reached from the book's name at the foot of its month.
+    @State private var coverShown: String?
     /// Where the page being written will land: as it was, with you alone,
     /// or in the shared journal.
     @State private var landing = PageLanding.asIs
@@ -743,9 +746,6 @@ struct BookView: View {
     /// A photo about to come off a page, asked first: its file is deleted.
     @State private var takingOff: TakingOff?
 
-    /// The covers, come to from the landing (build 88): the tab opens on
-    /// today's page, and the covers are a tap on the book's name away.
-    @State private var deck = false
     /// A book card's circle is coming on screen (build 88).
     @State private var switching = false
     /// A page begun on the landing: put down, it's the landing again.
@@ -800,18 +800,18 @@ struct BookView: View {
                     size: CGSize(width: room.width - insets.trailing - BookLayout.edge, height: room.height),
                     safeTop: insets.top, safeLeading: insets.leading
                 )
-                // On the landing (build 88), today's page in a column of its
-                // own, between the day and the row of books.
-                let land = LandingFrame(
-                    room: room, insets: insets, rows: landingRows.count, scrolls: typeSize.isAccessibilitySize
-                )
-                let measured = opened ? fullMeasured : land.page
+                // At rest (build 99), today's page alone, kept where it is
+                // whether or not the tab bar is up.
+                let rest = restGeometry(room: room, insets: insets)
+                let measured = opened ? fullMeasured : rest.layout
                 // A keyboard takes room from this reader whatever it's told
                 // to ignore (seen on iOS 26.5: the page was measured again
                 // at half its height, and every long day broke anew). So
                 // while there could be one, the page is the size it was.
                 let layout = (held ? shown : nil) ?? measured
-                let full = CGSize(width: room.width, height: wholeHeight(or: room.height))
+                // At rest the tab bar is away, so the stage runs to the foot
+                // of the screen; open, it stops at the bar as before.
+                let full = CGSize(width: room.width, height: opened ? wholeHeight(or: room.height) : rest.screen.height)
                 let shared = readingOurs
                 let book = shared ? BookBuilder.shared(state, layout: layout) : BookBuilder.book(state, layout: layout)
                 let ids = book.pages.map(\.id)
@@ -819,15 +819,21 @@ struct BookView: View {
                 // Where the page in view is; or, for the moment after it has
                 // gone and before `follow` has chosen another, where it was.
                 let index = found ?? min(lastIndex, max(book.pages.count - 1, 0))
-                stage(book, layout: layout, ids: ids, index: index, insets: insets, full: full, land: land, whole: fullLayout ?? fullMeasured)
+                stage(book, layout: layout, ids: ids, index: index, insets: insets, full: full, rest: rest, whole: fullLayout ?? fullMeasured)
                 .frame(width: full.width, height: full.height, alignment: .topLeading)
-                .ignoresSafeArea(.container, edges: [.top, .horizontal])
+                .ignoresSafeArea(.container, edges: opened ? [.top, .horizontal] : .all)
                 .onChange(of: layout, initial: true) { _, layout in
                     shown = layout
                 }
                 // The whole book's page, kept while a keyboard could take
                 // room from it; the widget numbers pages by it.
                 .onChange(of: fullMeasured, initial: true) { _, measured in measuredWhole(measured) }
+                // Which bottom is which goes by whether the bar is up, not
+                // by its size: on a phone with no home indicator the bar
+                // adds 49 to nothing.
+                .onChange(of: insets.bottom, initial: true) { _, bottom in
+                    if tabBarShown { barBottom = bottom } else { restBottom = bottom }
+                }
                 .onChange(of: ids) { _, _ in follow(book) }
                 // A page written to you, come upon in a circle's journal:
                 // the moment to offer to notify you of the next (build 61).
@@ -851,6 +857,9 @@ struct BookView: View {
             }
             // A keyboard doesn't move the pages; the writing below rides it.
             .ignoresSafeArea(.keyboard)
+            // At rest the tab bar is down, and the floor goes on under the
+            // home indicator rather than stopping at it.
+            .background { palette.floor.ignoresSafeArea() }
 
             if let target = writing, let shown {
                 PageWriting(target: target, landing: $landing, layout: shown) { kept in
@@ -903,19 +912,6 @@ struct BookView: View {
         // pages are laid out small.
         .modifier(JournalToolbar(
             opened: opened,
-            coverOpen: coverOpen != nil,
-            closeCover: {
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
-                    coverOpen = nil
-                }
-            },
-            deck: deck,
-            closeDeck: {
-                withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
-                    deck = false
-                    coverOpen = nil
-                }
-            },
             ours: readingOurs, hasOurs: hasOurs,
             sealed: !state.lettersReceived.sealed.isEmpty,
             ready: state.lettersReceived.sealed.contains { $0.deliverable == true },
@@ -926,23 +922,14 @@ struct BookView: View {
             openLetters: { readingLetters = true },
             openWeek: { reflecting = true }
         ))
-        .toolbar(writing != nil || grid ? .hidden : .automatic, for: .navigationBar)
+        // At rest the tab is a page and nothing else (build 99): no bar
+        // along the top, and the tab bar only with the sheet. Writing
+        // has the screen to itself, as at rest.
+        .toolbar(writing != nil || grid || !opened ? .hidden : .automatic, for: .navigationBar)
+        .toolbar(tabBarShown ? .visible : .hidden, for: .tabBar)
+        .preference(key: TabBarBare.self, value: !opened)
         .fullScreenCover(isPresented: $viewing) {
             HeldViewer(current: $openedPhoto)
-        }
-        .sheet(item: $monthShown, onDismiss: {
-            guard let day = monthDay else { return }
-            let circle = monthOf
-            monthDay = nil
-            monthOf = nil
-            deck = false
-            openDay(day, inCircle: circle)
-        }) { choice in
-            MonthCalendarScreen(choice: choice) { day in
-                monthDay = day
-                monthOf = choice.circleId
-                monthShown = nil
-            }
         }
         .sheet(isPresented: $readingLetters, onDismiss: { askedLetter = nil }) {
             NavigationStack {
@@ -1070,7 +1057,7 @@ struct BookView: View {
                 landOnToday(book)
             }
             .onChange(of: selectedBook) { _, _ in
-                if !opened && !deck { place(book) }
+                if !opened { place(book) }
             }
             // "Since you last looked" (build 88): coming back to the tab,
             // or to Stanley, asks again for who has written, and whether
@@ -1089,39 +1076,6 @@ struct BookView: View {
             }
     }
 
-    /// The journals' covers (build 53), demoted in build 88: come to from
-    /// the landing.
-    private func coverDeck(insets: EdgeInsets, room full: CGSize, layout: BookLayout) -> some View {
-        // The journals' covers, one to a page, with the bar
-        // over them; glass under the tab bar.
-        return ZStack(alignment: .topLeading) {
-            palette.floor
-                .frame(width: full.width, height: full.height + 160)
-                .accessibilityHidden(true)
-            // Down, stopping at the tab bar: iOS 26's bar takes
-            // its light or dark from the scrolling page beneath
-            // it. Across, the whole width; the content keeps
-            // inside the safe area (bars, a rail, the island).
-            JournalCovers(
-                insets: EdgeInsets(
-                    top: insets.top, leading: insets.leading, bottom: 0, trailing: insets.trailing
-                ),
-                open: { journal in
-                    deck = false
-                    openBook(journal, layout: layout)
-                },
-                showMonth: { showMonth(ours: false, layout: layout) },
-                page: $coverPage,
-                opened: $coverOpen
-            )
-            .frame(width: full.width, height: full.height)
-            TabBarGlass(height: 160, base: palette.floor)
-                .frame(width: full.width)
-                .offset(y: full.height)
-        }
-        .transition(.opacity)
-    }
-
     /// The tab was come to (today's page), or the widget or a notice asked
     /// for something.
     private func journalAsked(_ book: Book, layout: BookLayout) {
@@ -1138,11 +1092,11 @@ struct BookView: View {
             state.journalPageAsked = nil
             switch notice.about {
             case let .page(id, circleId):
-                deck = false
+                coverShown = nil
                 Task { await openNoticed(page: id, circleId: circleId, layout: layout) }
             case let .letter(id):
                 opened = false
-                deck = false
+                coverShown = nil
                 askedLetter = id
                 readingLetters = true
             }
@@ -1150,7 +1104,7 @@ struct BookView: View {
             // The widget asked for a day: straight into your own
             // book at its page.
             ours = false
-            deck = false
+            coverShown = nil
             start = .day(day)
             opened = true
             place(BookBuilder.book(state, layout: layout))
@@ -1158,8 +1112,9 @@ struct BookView: View {
             // The tab, come to: today's page, in the book that
             // was chosen (build 88; it was the covers).
             let wasOpen = opened
-            deck = false
-            coverOpen = nil
+            coverShown = nil
+            sheet = 0
+            zoom = 0
             opened = false
             if !wasOpen { landOnToday(book) }
         }
@@ -1169,8 +1124,15 @@ struct BookView: View {
     /// and everything fetched again. On the covers, only fetched again.
     private func tabTapped(_ book: Book, index: Int) {
         guard writing == nil else { return }
-        guard opened || !deck else {
+        // At rest: the sheet down, the month back to the page, and
+        // everything fetched again.
+        guard opened else {
             Haptics.refreshed()
+            withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
+                sheet = 0
+                zoom = 0
+                coverShown = nil
+            }
             Task { await load() }
             return
         }
@@ -1180,11 +1142,11 @@ struct BookView: View {
         Task { await load() }
     }
 
-    /// What's on the Journal tab: the whole book open, the covers, or the
-    /// landing (build 88).
+    /// What's on the Journal tab: the whole book open, or the page at rest
+    /// (build 99), with the cover detail over it when it's asked for.
     private func stage(
         _ book: Book, layout: BookLayout, ids: [String], index: Int,
-        insets: EdgeInsets, full: CGSize, land: LandingFrame, whole: BookLayout
+        insets: EdgeInsets, full: CGSize, rest: RestGeometry, whole: BookLayout
     ) -> some View {
         return ZStack(alignment: .topLeading) {
             // What's past the book's edge, where anything is.
@@ -1205,15 +1167,137 @@ struct BookView: View {
                         .offset(y: full.height)
                 }
                 .accessibilityAction(.escape) { shut() }
-                // Pushed in over the covers, as a page is pushed.
+                // Pushed in over the page at rest, as a page is pushed.
                 .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-            } else if deck {
-                coverDeck(insets: insets, room: full, layout: whole)
             } else {
-                landingView(book, layout: layout, ids: ids, frame: land, room: full)
-                    .transition(.opacity)
+                restView(book, layout: layout, rest: rest)
+                    // Under the cover detail VoiceOver doesn't reach it.
+                    .accessibilityHidden(coverShown != nil)
+                    // Under a book pushed in, it gives way a little, as a
+                    // screen under a pushed one does.
+                    .transition(reduceMotion ? .opacity : .offset(x: -full.width * 0.3))
+            }
+            if let id = coverShown, !opened {
+                CoverDetail(
+                    journalId: id, room: rest.screen, insets: rest.insets,
+                    switchTo: { journal in
+                        Task {
+                            await select(journal)
+                            coverShown = journal.id
+                        }
+                    },
+                    open: { journal in
+                        var instant = Transaction()
+                        instant.disablesAnimations = true
+                        withTransaction(instant) {
+                            coverShown = nil
+                            zoom = 0
+                        }
+                        openBook(journal, layout: whole)
+                    },
+                    close: {
+                        withAnimation(restSpring) { coverShown = nil }
+                    }
+                )
+                .environment(state)
+                .frame(width: rest.screen.width, height: rest.screen.height)
+                .transition(.move(edge: .bottom))
+                .zIndex(2)
             }
         }
+    }
+
+    /// The tab bar is up while a book is open or the sheet is, and never
+    /// while writing.
+    private var tabBarShown: Bool { writing == nil && (opened || sheet > 0) }
+
+    private var restSpring: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)
+    }
+
+    /// Where the page at rest lies: the room the whole screen gives, with
+    /// the bottom kept as it is with the tab bar away, so the page doesn't
+    /// move as the bar comes up with the sheet.
+    private func restGeometry(room: CGSize, insets: EdgeInsets) -> RestGeometry {
+        let screen = CGSize(width: room.width, height: room.height + insets.bottom)
+        let bottom: CGFloat
+        if let bar = barBottom, let resting = restBottom, bar != resting {
+            // Both seen: the bar's bottom is the resting one, whatever the
+            // state says for the frame before the insets catch up.
+            bottom = insets.bottom == bar ? resting : insets.bottom
+        } else {
+            bottom = tabBarShown ? (restBottom ?? max(insets.bottom - 49, 0)) : insets.bottom
+        }
+        return RestGeometry(
+            screen: screen,
+            insets: EdgeInsets(top: insets.top, leading: insets.leading, bottom: bottom, trailing: insets.trailing)
+        )
+    }
+
+    /// The tab at rest (build 99): today's page of the book chosen and
+    /// nothing else; the other books across, the month down, what's new up.
+    private func restView(_ book: Book, layout: BookLayout, rest: RestGeometry) -> some View {
+        let shelf = self.shelf
+        let selected = selectedBook
+        let at = shelf.firstIndex { $0.id == selected } ?? 0
+        let books = shelf.enumerated().map { index, journal in
+            RestBook(id: journal.id, name: journal.name, stock: Tokens.stock(at: index, of: shelf.count))
+        }
+        let circle = readingOurs ? state.circle?.id : nil
+        return JournalRest(
+            geometry: rest, books: books, at: at,
+            page: restPage(book, layout: layout),
+            month: monthChoice(book),
+            monthDate: $monthDate,
+            rows: landingRows,
+            // A wide safe column down the side (the Duo's cover) is where
+            // the tab bar stands up: the sheet keeps no room under it then.
+            barRoom: rest.barOnSide ? rest.insets.bottom : (barBottom ?? (rest.insets.bottom + 49)),
+            sheet: $sheet, zoom: $zoom,
+            floor: palette.floor,
+            switchBook: { by in await turnBook(by) },
+            openDay: { day in openDay(day, inCircle: circle) },
+            openCover: { withAnimation(restSpring) { coverShown = selected } },
+            tapRow: { tapRow($0) }
+        )
+        #if DEBUG
+        // STANLEY_OPEN_MONTH=mine|ours: the month at once, for a
+        // screenshot run (build 90).
+        .task {
+            guard let asked = ProcessInfo.processInfo.environment["STANLEY_OPEN_MONTH"],
+                  !Self.monthOpenedOnce else { return }
+            Self.monthOpenedOnce = true
+            try? await Task.sleep(for: .seconds(1.5))
+            if asked == "ours", state.circle != nil { ours = true }
+            withAnimation(restSpring) { zoom = 1 }
+        }
+        #endif
+    }
+
+    /// Today's page in the book chosen: yours today, or in a circle's
+    /// book your own page there today. Written on with a tap.
+    private func restPage(_ book: Book, layout: BookLayout) -> some View {
+        let at = readingOurs ? (book.ownIndex ?? book.todayIndex) : book.todayIndex
+        return Group {
+            if book.pages.indices.contains(at) {
+                BookPageView(page: book.pages[at], number: at + 1, layout: layout, actions: bookActions(onLanding: true), rest: true)
+                    .environment(state)
+                    .tint(palette.accent)
+                    .darkRoomInk()
+            } else {
+                BookSheet(layout: layout, lined: true, lifted: true)
+            }
+        }
+        .frame(width: layout.width, height: layout.height, alignment: .topLeading)
+        .clipShape(PagePaper.shape)
+    }
+
+    /// A book along at rest, by one either way, round the shelf.
+    private func turnBook(_ by: Int) async {
+        let shelf = self.shelf
+        guard shelf.count > 1 else { return }
+        let at = shelf.firstIndex { $0.id == selectedBook } ?? 0
+        await select(shelf[((at + by) % shelf.count + shelf.count) % shelf.count])
     }
 
     /// The whole book's page as measured: kept while a keyboard could take
@@ -1257,13 +1341,6 @@ struct BookView: View {
         return LandingNews.fresh(in: state.recentShared[circle] ?? [], seen: seen)
     }
 
-    /// The books with something new in them: a dot, never a number.
-    private var unread: Set<String> {
-        var books = Set(state.circles.map(\.id).filter { !fresh(in: $0).isEmpty })
-        if readyLetter != nil { books.insert("mine") }
-        return books
-    }
-
     /// While you were away: who wrote where, a letter ready, today's
     /// question still to answer. Names and faces, never how many.
     private var landingRows: [LandingRow] {
@@ -1297,126 +1374,6 @@ struct BookView: View {
         return rows
     }
 
-    private func landingView(_ book: Book, layout: BookLayout, ids: [String], frame land: LandingFrame, room full: CGSize) -> some View {
-        let shelf = self.shelf
-        let selected = selectedBook
-        let at = shelf.firstIndex { $0.id == selected } ?? 0
-        let name = shelf.first { $0.id == selected }?.name ?? "Mine"
-        let rows = landingRows
-        return ZStack(alignment: .topLeading) {
-            // The chosen journal's colour behind everything, as on the
-            // covers; cross-faded as the book changes.
-            CoverBackdrop(journals: shelf, progress: CGFloat(at), size: CGSize(width: full.width, height: full.height + 160))
-                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.45), value: at)
-            let column = VStack(alignment: .leading, spacing: 0) {
-                LandingHeader(bookName: name, showCovers: { showCovers(selected) }, showMonth: { showMonth(layout: layout) })
-                    .frame(height: land.scrolls ? nil : land.head, alignment: .bottom)
-                    #if DEBUG
-                    // STANLEY_OPEN_MONTH=mine|ours: the calendar at once, for
-                    // a screenshot run (build 90).
-                    .task {
-                        guard let asked = ProcessInfo.processInfo.environment["STANLEY_OPEN_MONTH"],
-                              !Self.monthOpenedOnce else { return }
-                        Self.monthOpenedOnce = true
-                        try? await Task.sleep(for: .seconds(1.5))
-                        showMonth(ours: asked == "ours", layout: layout)
-                    }
-                    #endif
-                    .padding(.bottom, 6)
-                landingPage(book, layout: layout, ids: ids, name: name)
-                Color.clear.frame(height: land.gap)
-                LandingBooks(
-                    journals: shelf, selected: selected, unread: unread, width: land.width,
-                    select: { select($0) }, showCovers: { showCovers($0.id) }
-                )
-                Color.clear.frame(height: land.gap)
-                if rows.isEmpty {
-                    Text("Nothing new since you last looked.")
-                        .font(.footnote)
-                        .foregroundStyle(TextTone.label)
-                        .frame(maxWidth: .infinity, minHeight: land.quiet)
-                } else {
-                    LandingStrip(rows: Array(rows.prefix(land.rows)), tap: { tapRow($0) })
-                }
-            }
-            .frame(width: land.width, alignment: .leading)
-            if land.scrolls {
-                // The accessibility sizes: the day, the page, the books and
-                // the strip, scrolled. The page's turn waits on no scroll,
-                // and the scroll on a turn (`PageTurner`).
-                ScrollView(.vertical) {
-                    column
-                        .padding(.leading, land.x)
-                        .padding(.top, land.top)
-                        .padding(.bottom, land.gap * 2)
-                        .frame(width: full.width, alignment: .leading)
-                }
-                .scrollBounceBehavior(.basedOnSize)
-                .frame(width: full.width, height: full.height)
-            } else {
-                column
-                    .offset(x: land.x, y: land.top)
-            }
-            TabBarGlass(height: 160, base: palette.floor)
-                .frame(width: full.width)
-                .offset(y: full.height)
-        }
-    }
-
-    /// Today's page in the chosen book, as a page: turned sideways with
-    /// the book's weight, written on with a tap.
-    private func landingPage(_ book: Book, layout: BookLayout, ids: [String], name: String) -> some View {
-        let actions = bookActions(onLanding: true)
-        let accent = palette.accent
-        let state = self.state
-        let version = pageVersion(layout)
-        let count = book.pages.count
-        return ZStack(alignment: .topLeading) {
-            PageTurner(
-                ids: ids, version: version, current: $currentID, moves: !reduceMotion, animatesJumps: animatesJumps,
-                page: { at in
-                    AnyView(
-                        BookPageView(page: book.pages[at], number: at + 1, layout: layout, actions: actions, landing: name)
-                            .accessibilityScrollAction { edge in
-                                switch edge {
-                                case .leading: turnForVoiceOver(from: at, by: 1, in: book)
-                                case .trailing: turnForVoiceOver(from: at, by: -1, in: book)
-                                default: break
-                                }
-                            }
-                            .modifier(PageTurnActions(
-                                hasNext: at + 1 < count, hasPrevious: at > 0,
-                                next: { turnForVoiceOver(from: at, by: 1, in: book) },
-                                previous: { turnForVoiceOver(from: at, by: -1, in: book) }
-                            ))
-                            .environment(state)
-                            .tint(accent)
-                            .darkRoomInk()
-                    )
-                },
-                onTurn: { touched = true },
-                // Pinched: the whole book, its pages laid out small.
-                onPinchIn: { leaveLanding(returning: false) { grid = true } },
-                shuts: false,
-                edge: 0
-            )
-            .id("landing-\(reduceMotion)-\(selectedBook)")
-            if book.pages.isEmpty {
-                BookSheet(layout: layout, lined: true, lifted: true)
-            }
-        }
-        .frame(width: layout.width, height: layout.height)
-        .clipShape(PagePaper.shape)
-        // The page as an object (build 96): the sheets under it, the block
-        // of pages down its right, its shadow on the desk, one image that
-        // stays put while the page turns over it. It reaches past the page
-        // by `PagePaper.reach`, which the page was made smaller by.
-        .background(alignment: .topLeading) {
-            PaperStack(size: CGSize(width: layout.width, height: layout.height))
-        }
-        .frame(width: layout.width + PagePaper.reach.width, height: layout.height + PagePaper.reach.height, alignment: .topLeading)
-    }
-
     /// From the landing into the whole book, at once, and then something
     /// done there (writing). Put down, the landing comes back.
     private func leaveLanding(returning: Bool = true, _ act: () -> Void) {
@@ -1436,41 +1393,36 @@ struct BookView: View {
         place(book)
     }
 
-    /// A book card tapped: its today above. A circle's book is the circle
-    /// on screen's, so that circle comes on screen first.
-    private func select(_ journal: CoverJournal) {
-        // One switch at a time: a card tapped while another circle is
-        // still coming on screen is let go, not raced against it.
+    /// Another book at rest, or from the cover detail's menu. A circle's
+    /// book is the circle on screen's, so that circle comes on screen
+    /// first; a switch that fails leaves the book where it was.
+    private func select(_ journal: CoverJournal) async {
+        // One switch at a time.
         guard journal.id != selectedBook, !switching else { return }
-        guard let circleId = journal.circleId, circleId != state.circle?.id else {
-            show(journal, ours: journal.circleId != nil)
-            return
-        }
-        switching = true
-        Task {
+        if let circleId = journal.circleId, circleId != state.circle?.id {
+            switching = true
             await state.switchCircle(to: circleId)
             switching = false
-            // A switch that failed leaves the book where it was.
-            if state.circle?.id == circleId { show(journal, ours: true) }
+            guard state.circle?.id == circleId else { return }
         }
+        show(journal, ours: journal.circleId != nil)
     }
 
-    /// The chosen book's today above, and said aloud.
-    private func show(_ journal: CoverJournal, ours: Bool) {
-        coverPage = journal.id
-        if ours { open(ours: true, at: .own) } else { open(ours: false) }
+    /// The chosen book's today, at once (the paper has already come across
+    /// under the thumb), and said aloud.
+    private func show(_ journal: CoverJournal, ours wanted: Bool) {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) {
+            ours = wanted
+            grid = false
+            touched = false
+            start = wanted ? .own : .today
+            currentID = nil
+        }
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(350))
             UIAccessibility.post(notification: .announcement, argument: "Showing \(journal.name)")
-        }
-    }
-
-    /// The covers, over the landing, at this journal's.
-    private func showCovers(_ id: String) {
-        coverPage = id
-        coverOpen = nil
-        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
-            deck = true
         }
     }
 
@@ -1533,26 +1485,20 @@ struct BookView: View {
         }
     }
 
-    /// The calendar of the book chosen (build 90): your own, or the circle
-    /// on screen's. Which days lead anywhere is worked out once, here: a
-    /// day gone by opens only where the book has a page that day.
+    /// The month opened once for a screenshot run.
     #if DEBUG
     private static var monthOpenedOnce = false
     #endif
 
-    private func showMonth(ours wanted: Bool? = nil, layout: BookLayout) {
-        let layout = fullLayout ?? shown ?? layout
-        let inCircle = (wanted ?? readingOurs) && state.circle != nil
-        if inCircle, let circle = state.circle {
-            let book = BookBuilder.shared(state, layout: layout)
-            monthShown = MonthChoice(circleId: circle.id, pages: book.days, first: nil)
-        } else {
-            let book = BookBuilder.book(state, layout: layout)
-            let made = state.profile?.createdAt.map { LocalDay.text(of: $0) }
-            let marked = state.moods.keys.min()
-            let first = [made, marked].compactMap { $0 }.min()
-            monthShown = MonthChoice(circleId: nil, pages: book.days, first: first)
+    /// The month of the book in hand, from its pages.
+    private func monthChoice(_ book: Book) -> MonthChoice {
+        if readingOurs, let circle = state.circle {
+            return MonthChoice(circleId: circle.id, pages: book.days, first: nil)
         }
+        let made = state.profile?.createdAt.map { LocalDay.text(of: $0) }
+        let marked = state.moods.keys.min()
+        let first = [made, marked].compactMap { $0 }.min()
+        return MonthChoice(circleId: nil, pages: book.days, first: first)
     }
 
     /// A book at a day's page: from the calendar (build 90; the answer
@@ -1567,7 +1513,10 @@ struct BookView: View {
         touched = false
         let today = LocalDay.text(of: .now)
         start = wanted && day == today ? .own : .day(day)
-        coverPage = wanted ? (circleId ?? "mine") : "mine"
+        // Out of the month at once: the book comes over it.
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { zoom = 0 }
         let book = wanted ? BookBuilder.shared(state, layout: layout) : BookBuilder.book(state, layout: layout)
         let at: Int
         if wanted && day == today {
@@ -1604,7 +1553,8 @@ struct BookView: View {
     private func openNoticed(page pageId: String, circleId: String, layout: BookLayout) async {
         if circleId != state.circle?.id { await state.switchCircle(to: circleId) }
         await state.loadShared()
-        coverPage = circleId
+        sheet = 0
+        zoom = 0
         ours = state.circle != nil
         let book = BookBuilder.shared(state, layout: layout)
         touched = true
@@ -2370,61 +2320,4 @@ struct TakingOff: Identifiable {
     let page: String
     let photo: PagePhoto
     var id: String { photo.id }
-}
-
-/// Where the landing's parts lie (build 88): the day, today's page, the row
-/// of books, and as many rows of the strip as leave the page room.
-///
-/// At the accessibility sizes (build 93) it doesn't fit one screen, and
-/// doesn't try: it `scrolls`. The day takes the height it needs, the page
-/// is at least four lines of writing, every row of the strip is there, and
-/// a drag up the page scrolls while a drag across still turns it.
-private struct LandingFrame {
-    let width: CGFloat
-    let x: CGFloat
-    let top: CGFloat
-    /// The day's height, short of the accessibility sizes (it was 56).
-    let head: CGFloat
-    let gap: CGFloat = 14
-    /// "Nothing new since you last looked.", in Footnote.
-    let quiet: CGFloat
-    let rows: Int
-    let page: BookLayout
-    let scrolls: Bool
-
-    init(room: CGSize, insets: EdgeInsets, rows wanted: Int, scrolls: Bool) {
-        let safe = room.width - insets.leading - insets.trailing
-        width = max(min(safe - 32, 560), 160)
-        x = insets.leading + (safe - width) / 2
-        top = insets.top + 4
-        head = LandingHeader.height()
-        quiet = UIFontMetrics(forTextStyle: .footnote).scaledValue(for: 22).rounded()
-        self.scrolls = scrolls
-        if scrolls {
-            rows = wanted
-            // As much of the room as is under the day (its weekday, and the
-            // book's name under it), and never less than four lines.
-            let probe = BookLayout(size: CGSize(width: width, height: 1000), safeTop: 0)
-            let least = probe.contentTop + 4 * probe.pitch + BookLayout.foot
-            let under = room.height - top - head - 44 - 6 - 12
-            // The page as an object reaches past itself (the sheets under
-            // it, its block of pages): it's that much smaller (build 96).
-            page = BookLayout(
-                size: CGSize(width: width - PagePaper.reach.width, height: max(least, under) - PagePaper.reach.height),
-                safeTop: 0
-            )
-            return
-        }
-        let books = LandingBooks.height()
-        let row = LandingStrip.rowHeight()
-        let pageTop = top + head + 6
-        let available = room.height - pageTop - gap - books - gap - 12
-        let least = min(300, available * 0.55)
-        rows = min(wanted, max(1, Int((available - least) / row)))
-        let strip = wanted == 0 ? quiet : CGFloat(rows) * row
-        page = BookLayout(
-            size: CGSize(width: width - PagePaper.reach.width, height: max(200, available - strip) - PagePaper.reach.height),
-            safeTop: 0
-        )
-    }
 }

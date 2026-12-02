@@ -790,8 +790,9 @@ enum BookBuilder {
 
         // (The month's answer sheet was here, at the end of each month's
         // chapter, until build 72, then the Journal tab's own screen; since
-        // build 90 each book's month is a calendar, `MonthCalendarScreen`,
-        // and the five bubbles are today's row there.)
+        // build 90 each book's month is a calendar, since build 99 the
+        // page pulled back, `MonthOnPage`, and the five bubbles are
+        // today's row there.)
         let todayStart = calendar.startOfDay(for: now)
         leaves.sort { ($0.day, $0.order, $0.moment) < ($1.day, $1.order, $1.moment) }
 

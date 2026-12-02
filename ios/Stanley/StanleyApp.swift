@@ -332,9 +332,10 @@ struct HomeView: View {
         TabView(selection: selection) {
             MemoriesView()
                 .darkRoomInk()
-                // The journal is paper to the foot of the screen: the bar
-                // sits on the page, and the page doesn't fade out above it.
-                .solidTabBar(sideDock, floor: BookPaper.page, fades: false)
+                // The journal draws its own foot: an opened book is paper
+                // under the bar, and at rest (build 99) the page sits on the
+                // floor with the bar away, so what's under it is the floor.
+                .solidTabBar(sideDock, fades: false)
                 .tabItem { Label("Journal", systemImage: "book.closed") }
                 .tag(Tab.held)
             TodayFeedView(capturing: $capturing, sideDock: $sideDock)
@@ -411,16 +412,24 @@ struct HomeView: View {
 /// already clears. The bar no longer folds to the current tab as Today
 /// scrolls (build 17's `tabBarMinimizeBehavior(.onScrollDown)`): folded, it
 /// left a small pill alone on an empty band, giving the page nothing back.
+/// Nothing scrolls under the tab bar here (build 99: the Journal at rest),
+/// so the page needn't stop a point short of it. That point cut the page
+/// off from the screen's foot: a view that ends short of the safe area is
+/// told of no inset there, and can't reach past it.
+struct TabBarBare: PreferenceKey {
+    static let defaultValue = false
+    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
+}
+
 private struct SolidTabBar: ViewModifier {
     @AppStorage("stanley.atmosphere") private var raw = "auto"
     let sideDock: CGRect?
-    /// The Journal tab's own floor: its paper.
-    var paper: Color?
     /// Whether the page fades into a band of the floor under the bar.
     var fades = true
+    @State private var bare = false
 
     func body(content: Content) -> some View {
-        let floor = paper ?? Atmosphere.resolve(raw).palette.floor
+        let floor = Atmosphere.resolve(raw).palette.floor
         if #available(iOS 26, *) {
             content
                 // The page stops a point short of the bar instead of running
@@ -429,7 +438,8 @@ private struct SolidTabBar: ViewModifier {
                 // that page: a near-black photo under the bar turned it dark
                 // straight through the band below, and it stayed dark. With
                 // nothing scrolling under it, the bar sits on the floor.
-                .padding(.bottom, sideDock == nil ? 1 : 0)
+                .padding(.bottom, sideDock == nil && !bare ? 1 : 0)
+                .onPreferenceChange(TabBarBare.self) { bare = $0 }
                 .background(floor.ignoresSafeArea())
                 .overlay {
                 // (Not over the journal: its page and its edge are drawn
@@ -464,8 +474,8 @@ private struct SolidTabBar: ViewModifier {
 }
 
 private extension View {
-    func solidTabBar(_ sideDock: CGRect?, floor: Color? = nil, fades: Bool = true) -> some View {
-        modifier(SolidTabBar(sideDock: sideDock, paper: floor, fades: fades))
+    func solidTabBar(_ sideDock: CGRect?, fades: Bool = true) -> some View {
+        modifier(SolidTabBar(sideDock: sideDock, fades: fades))
     }
 }
 

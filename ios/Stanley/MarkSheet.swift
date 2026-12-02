@@ -155,7 +155,7 @@ enum MarkSheet {
         MonthGrid.photograph, MonthGrid.today, MonthGrid.toCome, MonthGrid.beforeJoined,
         MonthGrid.nothingHere, MonthGrid.wrote, MonthGrid.opensDay, MonthGrid.opensRow,
         MonthGrid.mineName, MonthGrid.oursName, MonthGrid.todaysPage, MonthGrid.showMonth,
-        MonthGrid.showMonthHint,
+        MonthGrid.showMonthHint, MonthGrid.coverHint,
     ]
 }
 
@@ -295,4 +295,6 @@ enum MonthGrid {
     /// The date over the Journal tab's page, which opens the calendar.
     static let showMonth = "Show the month"
     static let showMonthHint = "Opens this book's month as a calendar"
+    /// The month's foot, the book's name (build 99): the way to its cover.
+    static let coverHint = "Opens this book's cover"
 }

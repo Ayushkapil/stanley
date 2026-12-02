@@ -573,6 +573,90 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The Journal at rest: one page, three gestures** (build 99, December
+  2, 2026, from Ayush's brief "Rebuild the Journal landing as one page
+  and three gestures"; boards R1, R2 and R3). The rule is in CLAUDE.md
+  (the Journal tab). At rest the tab is the page and nothing else: the
+  day written at its top in the hand (`HandDay`: the weekday at 34,
+  "the second of December" beneath it at 20 in ink-muted, both in
+  `DayInWords`), the page's stack, lit edge, depth and number kept, and
+  no book row, strip, inks or tab bar (`TabBarBare` in
+  `StanleyApp.swift` hides the bar while the Journal is at rest and
+  nothing is being written; it comes back with the sheet, a past day or
+  the writing). `JournalRest.swift`, words in `JournalRestWords.swift`.
+  - **Across: the books, by their paper.** Each book is a paper stock,
+    in turn by its place in the row (`Tokens.stock(at:of:)`): rhodia
+    (the page as it was), then two added to the design system for this,
+    **ledger** (a faint green) and **laid** (a faint cream), each with
+    its page, stack-1/2/3 and edge-light/edge-dark, light and dark
+    (values in the design system's README and `tokens.json`; ink 15.1,
+    ink-muted 5.35, violet 4.89, red 4.51 on ledger by day, all four
+    above 4.5:1 on both stocks in both themes). A 10pt sliver of the
+    next book shows at the right, the books masked at the sliver's far
+    edge (`RestGeometry.booksEnd`), so on the Duo's cover, with the
+    status down its side, it's still a sliver, and on the Duo's inner
+    display, where the page is centred and no wider than 560
+    (`RestGeometry.widest`), it lies just past the page's own edge, not
+    across the desk (`sliverX`). The page slides off and the next comes
+    in from its sliver on one spring; the twin is the book's name in the
+    cover detail (a menu of the books).
+  - **Down: the month**, the page pulled back into today's square of
+    build 90's calendar: one surface scaled and moved on shared geometry
+    (`RestGeometry`, `MonthCalendar`'s pull and release), never a
+    cross-fade. A pull up on the month, "Today's page", or the VoiceOver
+    escape gesture goes back, always to this month. The twin is a tap on
+    the date. The month's foot ("Mine · volume one") is the book's name
+    and opens the cover detail (Ayush's answer), the cover detail's only
+    entry point (`MonthGrid.coverHint`).
+  - **Up: what's new**, a glass sheet from the foot that follows the
+    finger both ways (`AwaySheet`): build 88's rows (`LandingStrip`, as
+    faces, at most two names, never a count), then the tab bar under
+    them; where the bar is down the side (the Duo's cover), the sheet
+    keeps the rows out of that column. The chevron over the day shows
+    only when something is new; the grabber under the page always does
+    (Ayush's answer), and with no news it raises only the tab bar.
+  - **The cover deck is deleted**; the cover detail (`CoverDetail`:
+    the cover large, last written, this week's marks, the edit menu with
+    "Use Automatic Photo", Ayush's answer) is all that's left of it.
+  - **First run:** the three swipes are shown once on a glass card over
+    the page and never again (`stanley.landingHints`).
+  - **Motion:** spring response 0.45, damping 0.82; a 0.2s ease under
+    Reduce Motion.
+  - **VoiceOver:** the page (the day's element) carries every gesture
+    as a named action: Next Book and Previous Book (with more than one
+    book), Open Month, and Show What's New (Show the Tabs with no news).
+    The sliver and the neighbouring books are hidden; the chevron and
+    grabber are hidden whenever they're not on screen. The sheet is
+    modal (focus stays in it), escape closes it; focus goes to its
+    grabber ("Close", also a tap) when it opens and back to the day when
+    it closes; the month's name takes focus when it opens and gives it
+    back to the day. The cover detail is modal too, with escape back to
+    the month, and the month under it is hidden. Checked by reading the
+    code: there is no UI test target, and VoiceOver wasn't run on a
+    simulator.
+  - **Fixed after review, before commit:** the month behind the page
+    goes back to this month whenever the page returns (a day opened from
+    an earlier month had left it there, so the next pull landed on the
+    wrong square); the sheet's rows are measured and scroll past half the
+    screen (at the accessibility sizes they wrap and ran off the foot); a
+    drag the system cancels settles instead of leaving the page half
+    pulled (`@GestureState`); the date, chevron and grabber do nothing
+    while a book is turning; the tab bar's height is told apart by
+    whether the bar is up, not by its size (on a phone with no home
+    indicator it is 49 over nothing).
+  - **Checked** on the iPhone 17 Pro in light and dark (rest, first-run
+    hints, the sheet by swipe, chevron and grabber, the month by pull
+    and by the date, the month's foot to the cover detail and its book
+    menu, the swipe across two books, a past day, writing with no tab
+    bar), on the Duo's cover (rest light and dark, the sheet dark), and
+    on the Duo's inner display, unfolded with the simulator tool's
+    `set_posture` (rest, sheet and month, dark; rest and month, light).
+    Screenshots in `docs/journal-rest-build99/`. The laid stock needs a
+    third book (a second circle) and wasn't seen on screen; the no-news
+    path was checked in code, since the day's question is always a row.
+  - `MonthGridTests` reads every new word (no digits, nothing that
+    counts or judges).
+
 - **The Quiet Warmth palette** (build 98, December 2, 2026, from Ayush's
   brief "Move the app to the new palette"). The design system's
   `tokens.json` is the source of truth now, not Atmosphere.swift. Its
