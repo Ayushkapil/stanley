@@ -205,6 +205,12 @@
   reached Friends. Added to Pilot Testers and Friends with a What to
   Test note, straight to Testing. Checked on the iPhone 17 Pro and Duo
   simulators, light and dark; not on a real phone.
+- **Build 97** (0.2.0, `6f22169`): the paper nearly flat, light and dark
+  (FEATURES.md). Archived and uploaded December 2, 2026 ("Upload
+  succeeded"). The server didn't change; Fly stays on v50. Added to
+  Pilot Testers and Friends with a What to Test note, straight to
+  Testing. Checked on the iPhone 17 Pro simulator, light and dark; not
+  on the Duo or a real phone.
 - **No suggestion over a new page at AX3 to AX5: a deliberate loss**
   (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
   At the three largest text sizes the editor offers no suggestion. The
