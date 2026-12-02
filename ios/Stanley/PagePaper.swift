@@ -3,7 +3,10 @@ import SwiftUI
 import UIKit
 
 // The page as an object (build 96, board P2): cool white paper, not cream,
-// with depth. Its colors are the page's own, here, and not `Atmosphere`'s
+// with depth. Build 97 took most of the depth back out (Ayush, 2026-12-02,
+// "go flat"): the shading, the desk's shadow and the corner's are nearly
+// gone, light and dark, and what's left is a hairline at the page's edge
+// and the sheets beneath. Its colors are the page's own, here, and not `Atmosphere`'s
 // or `BookPaper`'s: the widget, the month and the moods still read the
 // cream until the room's polish pass.
 //
@@ -220,26 +223,26 @@ enum PagePaper {
                 cg.fill(rect)
             }
 
-            // The bow: darker at the gutter, brightest a quarter across,
-            // falling off at the outer edge.
+            // The bow, nearly flat since build 97: a breath of shade at the
+            // gutter and the outer edge, brightest a quarter across.
             let cool = UIColor(red: 80 / 255, green: 84 / 255, blue: 96 / 255, alpha: 1)
             let shade = dark ? UIColor.black : cool
             let light = UIColor.white
             linear(cg, from: .zero, to: CGPoint(x: w, y: 0), stops: dark ? [
-                (0, shade.withAlphaComponent(0.45)), (0.07, shade.withAlphaComponent(0.14)),
+                (0, shade.withAlphaComponent(0.10)), (0.07, shade.withAlphaComponent(0)),
                 (0.26, light.withAlphaComponent(0.035)), (0.58, light.withAlphaComponent(0.01)),
-                (0.94, shade.withAlphaComponent(0.12)), (1, shade.withAlphaComponent(0.24)),
+                (0.94, shade.withAlphaComponent(0.03)), (1, shade.withAlphaComponent(0.06)),
             ] : [
-                (0, shade.withAlphaComponent(0.20)), (0.07, shade.withAlphaComponent(0.05)),
-                (0.26, light.withAlphaComponent(0.5)), (0.58, light.withAlphaComponent(0.1)),
-                (0.94, shade.withAlphaComponent(0.07)), (1, shade.withAlphaComponent(0.13)),
+                (0, shade.withAlphaComponent(0.03)), (0.06, shade.withAlphaComponent(0)),
+                (0.2, light.withAlphaComponent(0.4)), (0.58, light.withAlphaComponent(0.1)),
+                (0.94, shade.withAlphaComponent(0.01)), (1, shade.withAlphaComponent(0.03)),
             ])
 
             // The gutter, sunk where the page meets the binding.
             cg.saveGState()
             cg.clip(to: CGRect(x: 0, y: 0, width: 3, height: h))
             linear(cg, from: .zero, to: CGPoint(x: 3, y: 0), stops: [
-                (0, shade.withAlphaComponent(dark ? 0.6 : 0.40)), (1, shade.withAlphaComponent(0)),
+                (0, shade.withAlphaComponent(dark ? 0.2 : 0.08)), (1, shade.withAlphaComponent(0)),
             ])
             cg.restoreGState()
             // And its edge, catching the light: a bright 1.5pt line.
@@ -255,24 +258,15 @@ enum PagePaper {
     }
 
     /// The corner at the foot of the fore-edge, lifted a little off the
-    /// sheets under it (build 96): the tip catches the light, and just
-    /// behind it the lifted paper casts a soft shadow back onto the sheet.
-    /// No crease and no fold: not a curl.
+    /// sheets under it (build 96): the tip catches the light. Build 97
+    /// took out the shadow it cast back onto the sheet (the paper is
+    /// nearly flat). No crease and no fold: not a curl.
     private static func drawCorner(dark: Bool) -> UIImage {
         let side = cornerSide
         return renderer(CGSize(width: side, height: side)).image { context in
             let cg = context.cgContext
             let (w, h) = (side, side)
-            let cast = dark ? UIColor.black : shadowUI.resolved(false)
             let light = UIColor.white
-            cg.saveGState()
-            cg.translateBy(x: w, y: h)
-            cg.scaleBy(x: 46, y: 46)
-            radial(cg, stops: [
-                (0, cast.withAlphaComponent(0)), (0.42, cast.withAlphaComponent(0)),
-                (0.6, cast.withAlphaComponent(dark ? 0.3 : 0.12)), (1, cast.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
             cg.saveGState()
             cg.translateBy(x: w, y: h)
             cg.scaleBy(x: 28, y: 28)
@@ -297,14 +291,14 @@ enum PagePaper {
             cg.translateBy(x: center.x, y: center.y)
             cg.scaleBy(x: (w - 18) / 2 + 7, y: 13 + 7)
             radial(cg, stops: [
-                (0, cast.withAlphaComponent(dark ? 0.6 : 0.30)), (0.55, cast.withAlphaComponent(dark ? 0.3 : 0.14)),
+                (0, cast.withAlphaComponent(dark ? 0.15 : 0.05)), (0.55, cast.withAlphaComponent(dark ? 0.06 : 0.02)),
                 (0.85, cast.withAlphaComponent(0)),
             ])
             cg.restoreGState()
 
             // Three sheets under it, each a little further down and right.
             let sheets: [(CGFloat, CGFloat, UInt32, UInt32)] = [
-                (12, 8, 0xD3D6DD, 0x141518), (8, 5, 0xE3E5EB, 0x1A1B1F), (4, 2, 0xF1F2F6, 0x202126),
+                (12, 8, 0xDFE1E6, 0x141518), (8, 5, 0xE9EBEF, 0x1A1B1F), (4, 2, 0xF1F2F6, 0x202126),
             ]
             for (inset, past, day, night) in sheets {
                 let rect = CGRect(x: inset, y: inset, width: w - inset + past, height: h - inset + past)
@@ -328,31 +322,21 @@ enum PagePaper {
             }
             // Its inside edge in shade, where it turns under the page.
             linear(cg, from: CGPoint(x: block.minX, y: 0), to: CGPoint(x: block.minX + 4, y: 0), stops: [
-                (0, cast.withAlphaComponent(dark ? 0.5 : 0.22)), (1, cast.withAlphaComponent(0)),
+                (0, cast.withAlphaComponent(dark ? 0.2 : 0.06)), (1, cast.withAlphaComponent(0)),
             ])
             cg.restoreGState()
 
-            // Where the page's corner lifts off them, its shadow falls a
-            // little deeper on the sheets beneath.
-            cg.saveGState()
-            cg.translateBy(x: w - 3, y: h + 2)
-            cg.scaleBy(x: 20, y: 14)
-            radial(cg, stops: [
-                (0, cast.withAlphaComponent(dark ? 0.5 : 0.24)), (1, cast.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
-
-            // The page's own shadow on them: close and small, and longer
-            // and softer at its foot.
+            // The page's own shadow on them: a hairline at its edge, and
+            // the faintest fall at its foot (build 97: nearly flat).
             let page = outline(CGRect(origin: .zero, size: size))
             cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: cast.withAlphaComponent(dark ? 0.5 : 0.16).cgColor)
+            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: cast.withAlphaComponent(dark ? 0.3 : 0.08).cgColor)
             cg.addPath(page)
             cg.setFillColor(pageUI.resolved(dark).cgColor)
             cg.fillPath()
             cg.restoreGState()
             cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 14), blur: 13, color: cast.withAlphaComponent(dark ? 0.7 : 0.45).cgColor)
+            cg.setShadow(offset: CGSize(width: 0, height: 14), blur: dark ? 13 : 18, color: cast.withAlphaComponent(dark ? 0.15 : 0.06).cgColor)
             cg.addPath(outline(CGRect(x: 16, y: 16, width: w - 32, height: h - 32)))
             cg.setFillColor(pageUI.resolved(dark).cgColor)
             cg.fillPath()

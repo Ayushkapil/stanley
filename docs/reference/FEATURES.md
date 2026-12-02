@@ -573,6 +573,21 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The paper nearly flat** (build 97, December 2, 2026, from Ayush's
+  "does the paper shadow look too harsh?" and then "go flat, do dark
+  mode too"). Build 96's depth came out, in light and dark alike
+  (`PagePaper.swift`): the bow is a breath of shade at the gutter and
+  the outer edge (light 3% and 1 to 3%, dark 10% and 3 to 6%); the
+  gutter line 8% (dark 20%); the shadow on the desk 5% (dark 15%); the
+  block's inside edge 6% (dark 20%); the page's fall at its foot 6%
+  (dark 15%); the hairline at its edge 8% (dark 30%). The corner's
+  shadow on the sheet and on the sheets beneath are gone, and their
+  drawing with them; the corner's lit tip stays. The sheets under the
+  page are lighter in daylight (#DFE1E6, #E9EBEF, #F1F2F6). What's left
+  of the object is the edge, the sheets and the block. A softer middle
+  step (light only) was tried and shown first. Checked on the iPhone 17
+  Pro simulator, light and dark.
+
 - **The page as an object, on cool white paper, and rapid logging**
   (build 96, December 1, 2026, from Ayush's brief "Rebuild the journal
   page with depth and a new paper"; board P2 on the design canvas). Only
