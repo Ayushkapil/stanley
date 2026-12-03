@@ -326,39 +326,71 @@ struct HomeView: View {
         }
     }
 
+    /// The dock's places, in the order the tab bar had them (build 100
+    /// renames nothing).
+    private static let places: [DockItem<Tab>] = [
+        DockItem(id: .held, title: "Journal", symbol: "book.closed"),
+        DockItem(id: .today, title: "Today", symbol: "sun.haze"),
+        DockItem(id: .you, title: "You", symbol: "person"),
+        DockItem(id: .world, title: "World", symbol: "globe"),
+        DockItem(id: .settings, title: "Settings", symbol: "gearshape"),
+    ]
+
+    /// The screen's size, for where the dock stands.
+    @State private var screen = CGSize.zero
+    /// A page being written: the dock steps away.
+    @State private var dockAway = false
+
+    /// The safe area's foot, for how far the dock sits into it.
+    @State private var foot: CGFloat = 0
+
+    private var upright: Bool { DockPlacement.upright(screen) }
+    /// From the safe area's foot to the dock's: a little into the home
+    /// indicator's band where there is one (board G1, 26pt from the
+    /// screen's foot), 14pt off the edge where there isn't.
+    private var lift: CGFloat { foot > 20 ? -8 : 14 - foot }
+
     var body: some View {
         // Journal first (build 88): it's the tab the app opens to (build
-        // 81), so it's leftmost as well as chosen.
+        // 81), so it's leftmost as well as chosen. Since build 100 the
+        // system's tab bar is hidden on every tab and the dock floats over
+        // them all: one dock, the same on every screen.
         TabView(selection: selection) {
             MemoriesView()
                 .darkRoomInk()
-                // The journal draws its own foot: an opened book is paper
-                // under the bar, and at rest (build 99) the page sits on the
-                // floor with the bar away, so what's under it is the floor.
-                .solidTabBar(sideDock, fades: false)
-                .tabItem { Label("Journal", systemImage: "book.closed") }
+                .onPreferenceChange(DockHidden.self) { dockAway = $0 }
+                .dockRoom(upright: upright, lift: lift)
                 .tag(Tab.held)
             TodayFeedView(capturing: $capturing, sideDock: $sideDock)
                 .darkRoomInk()
-                .solidTabBar(sideDock)
-                .tabItem { Label("Today", systemImage: "sun.haze") }
+                .dockRoom(upright: upright, lift: lift)
                 .tag(Tab.today)
             ProfileView()
                 .darkRoomInk()
-                .solidTabBar(sideDock)
-                .tabItem { Label("You", systemImage: "person") }
+                .dockRoom(upright: upright, lift: lift)
                 .tag(Tab.you)
             WorldTodayView()
                 .darkRoomInk()
-                .solidTabBar(sideDock)
-                .tabItem { Label("World", systemImage: "globe") }
+                .dockRoom(upright: upright, lift: lift)
                 .tag(Tab.world)
             SettingsView()
                 .darkRoomInk()
-                .solidTabBar(sideDock)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .dockRoom(upright: upright, lift: lift)
                 .tag(Tab.settings)
         }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { screen = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { foot = $0 }
+        .overlay(alignment: upright ? .trailing : .bottom) {
+            if !(dockAway && tab == .held) {
+                FloatingDock(items: Self.places, selection: selection, upright: upright)
+                    .padding(upright ? .trailing : .horizontal, Dock.inset)
+                    .padding(.bottom, upright ? 0 : lift)
+                    .frame(maxWidth: upright ? nil : 520)
+                    .ignoresSafeArea(.keyboard)
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: dockAway)
         // A tap on the widget's medium or large size: Today, whatever tab
         // the app was left on (build 40).
         .onChange(of: state.todayAsked) { tab = .today }
@@ -398,84 +430,71 @@ struct HomeView: View {
     }
 }
 
-/// The tab bar on a floor of its own (build 31): the atmosphere's floor at
-/// 95%, nearly solid, under the bar instead of whatever is scrolling past.
-/// Over a photo the glass took on the photo's light and the selected tab's
-/// ink vanished into it: the warm charcoal over a dark photo in light mode,
-/// the warm white over a light one in dark mode (the QA audit). iOS 26's
-/// floating glass bar ignores `toolbarBackground`, so there the floor is a
-/// band laid under the bar, the height of the page's bottom inset, with a
-/// short fade into the page at its top so it reads as the page and not a
-/// slab; the glass then lies on the floor's own color, whatever's beneath.
-/// Before iOS 26 the bar's own background takes the same floor. Not where
-/// the bar is a dock down the side (the Duo's cover), which the page
-/// already clears. The bar no longer folds to the current tab as Today
-/// scrolls (build 17's `tabBarMinimizeBehavior(.onScrollDown)`): folded, it
-/// left a small pill alone on an empty band, giving the page nothing back.
-/// Nothing scrolls under the tab bar here (build 99: the Journal at rest),
-/// so the page needn't stop a point short of it. That point cut the page
-/// off from the screen's foot: a view that ends short of the safe area is
-/// told of no inset there, and can't reach past it.
-struct TabBarBare: PreferenceKey {
-    static let defaultValue = false
-    static func reduce(value: inout Bool, nextValue: () -> Bool) { value = value || nextValue() }
-}
-
-private struct SolidTabBar: ViewModifier {
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
-    let sideDock: CGRect?
-    /// Whether the page fades into a band of the floor under the bar.
-    var fades = true
-    @State private var bare = false
+/// The room the dock keeps clear on every tab (build 100): the system's
+/// tab bar hidden on each tab, and the tab controller's safe area grown by
+/// the dock's thickness on the edge it stands on, so nothing comes to rest
+/// under it. Set on the UIKit tab controller itself, because a SwiftUI
+/// inset reaches none of the screens: every tab is a NavigationStack in
+/// its own hosting controller, and an inset put on the TabView or on a tab
+/// from outside stopped at it (seen: Settings' last rows and the
+/// Journal's plus under the dock). The controller's own inset reaches
+/// every stack and every screen pushed onto one.
+private struct DockRoom: ViewModifier {
+    let upright: Bool
+    let lift: CGFloat
 
     func body(content: Content) -> some View {
-        let floor = Atmosphere.resolve(raw).palette.floor
-        if #available(iOS 26, *) {
-            content
-                // The page stops a point short of the bar instead of running
-                // under it (build 39). The glass decides light or dark from
-                // the scrolling page beneath it, not from what's drawn over
-                // that page: a near-black photo under the bar turned it dark
-                // straight through the band below, and it stayed dark. With
-                // nothing scrolling under it, the bar sits on the floor.
-                .padding(.bottom, sideDock == nil && !bare ? 1 : 0)
-                .onPreferenceChange(TabBarBare.self) { bare = $0 }
-                .background(floor.ignoresSafeArea())
-                .overlay {
-                // (Not over the journal: its page and its edge are drawn
-                // on down behind the bar, and nothing scrolls there.)
-                if sideDock == nil, fades {
-                    GeometryReader { geo in
-                        VStack(spacing: 0) {
-                            Spacer(minLength: 0)
-                            // The page fades into the floor over its last
-                            // 20pt, so it doesn't end on a hard line.
-                            LinearGradient(
-                                colors: [floor.opacity(0), floor],
-                                startPoint: .top, endPoint: .bottom
-                            )
-                            .frame(height: 20)
-                            floor
-                                .frame(height: geo.safeAreaInsets.bottom)
-                        }
-                        .ignoresSafeArea(edges: .bottom)
-                    }
-                    .ignoresSafeArea(.keyboard)
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
+        content
+            .toolbar(.hidden, for: .tabBar)
+            .background(DockSafeArea(insets: upright
+                ? UIEdgeInsets(top: 0, left: 0, bottom: 0, right: Dock.thickness + Dock.inset)
+                : UIEdgeInsets(top: 0, left: 0, bottom: Dock.thickness + lift + 8, right: 0)))
+    }
+}
+
+/// Finds the tab controller above it and sets its additional safe area.
+private struct DockSafeArea: UIViewRepresentable {
+    let insets: UIEdgeInsets
+
+    func makeUIView(context: Context) -> Probe {
+        let probe = Probe()
+        probe.isUserInteractionEnabled = false
+        probe.isAccessibilityElement = false
+        return probe
+    }
+
+    func updateUIView(_ probe: Probe, context: Context) {
+        probe.insets = insets
+        probe.apply()
+    }
+
+    final class Probe: UIView {
+        var insets: UIEdgeInsets = .zero
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            var responder: UIResponder? = self
+            while let next = responder {
+                if let tabs = next as? UITabBarController {
+                    if tabs.additionalSafeAreaInsets != insets { tabs.additionalSafeAreaInsets = insets }
+                    // Its own white (black at night) showed in a band at the
+                    // screen's foot, under the tabs; the floor is behind it.
+                    tabs.view.backgroundColor = .clear
+                    return
                 }
+                responder = next.next
             }
-        } else {
-            content
-                .toolbarBackground(floor.opacity(0.95), for: .tabBar)
-                .toolbarBackground(.visible, for: .tabBar)
         }
     }
 }
 
 private extension View {
-    func solidTabBar(_ sideDock: CGRect?, fades: Bool = true) -> some View {
-        modifier(SolidTabBar(sideDock: sideDock, fades: fades))
+    func dockRoom(upright: Bool, lift: CGFloat) -> some View {
+        modifier(DockRoom(upright: upright, lift: lift))
     }
 }
 

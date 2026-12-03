@@ -726,7 +726,7 @@ final class RuledTextView: UITextView {
         if let tile { return tile }
         let size = CGSize(width: 8, height: pitch)
         let rise = max(0, -hand.descender - 3)
-        let color = PagePaper.ruleUI.resolvedColor(with: traitCollection)
+        let color = Room.hairlineUI.resolvedColor(with: traitCollection)
         let made = UIGraphicsImageRenderer(size: size).image { context in
             color.setFill()
             // Where `BookSheet` rules the page, to the half point.
@@ -743,7 +743,7 @@ final class RuledTextView: UITextView {
         let frame = CGRect(x: 0, y: textContainerInset.top, width: bounds.width, height: height)
         if rules.frame != frame { rules.frame = frame }
         // Ruled only when the paper is (build 52).
-        rules.isHidden = !RuledPaper.on
+        rules.isHidden = true
         rules.backgroundColor = UIColor(patternImage: ruleTile())
         sendSubviewToBack(rules)
     }
@@ -1066,7 +1066,7 @@ struct PageWriting: View {
                 } label: {
                     PageTag(
                         text: (sharing.map { "Shared with \($0)" } ?? "Private") + "  ▾",
-                        color: sharing == nil ? PagePaper.secondary : accent, layout: head
+                        color: sharing == nil ? Room.muted : accent, layout: head
                     )
                     .contentShape(Rectangle())
                 }
@@ -1075,7 +1075,7 @@ struct PageWriting: View {
             } else {
                 PageTag(
                     text: sharing.map { "Shared with \($0)" } ?? "Private",
-                    color: sharing == nil ? PagePaper.secondary : accent, layout: head
+                    color: sharing == nil ? Room.muted : accent, layout: head
                 )
             }
             writingButtons(bar: bar, accent: accent)
@@ -1095,7 +1095,7 @@ struct PageWriting: View {
                     .contentShape(Rectangle())
             }
             .wordButton(.body, bold: false)
-            .foregroundStyle(PagePaper.secondary)
+            .foregroundStyle(Room.muted)
             .accessibilityShowsLargeContentViewer()
             Button { done() } label: {
                 Text(saving ? "Keeping…" : "Done")
@@ -1178,9 +1178,8 @@ struct PageWriting: View {
         }
         .animation(.easeOut(duration: 0.2), value: prompt)
         .background(alignment: .topLeading) {
-            // The same sheet, unruled: the rules are the text view's own,
-            // so they move with the words when a long day scrolls.
-            BookSheet(layout: layout, lined: false)
+            // The room, plain (build 100: no paper under the words).
+            Room.ground.ignoresSafeArea()
         }
         // Over the whole tab, the fore-edge too: nothing under a page
         // being written is pressed.
@@ -1442,7 +1441,7 @@ struct PromptLine: View {
             Button(action: take) {
                 Text(words)
                     .font(Font(font))
-                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
+                    .foregroundStyle(Room.muted.opacity(0.8))
                     .lineLimit(lines)
                     .minimumScaleFactor(lines == 1 ? Self.least : 1)
                     // A line every pitch, as the page's rules are.
@@ -1459,7 +1458,7 @@ struct PromptLine: View {
             Button(action: another) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: min(glyph, 24), weight: .light))
-                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
+                    .foregroundStyle(Room.muted.opacity(0.8))
                     .frame(width: WritingPrompt.arrow, height: max(WritingPrompt.arrow, layout.pitch))
                     .contentShape(Rectangle())
             }

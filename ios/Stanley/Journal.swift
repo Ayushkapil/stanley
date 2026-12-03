@@ -94,9 +94,9 @@ extension View {
             .environment(\.colorScheme, .light)
     }
 
-    /// Glass: a translucent surface for something you press. The material
-    /// with a wash over it (white at 85% in daylight, white at 8% in the
-    /// dark) and a thin edge. Glass casts no shadow.
+    /// Glass: a translucent surface for chrome, and nothing else (build 100:
+    /// "Chrome floats. Nothing else is a surface."). The material with the
+    /// glass fill over it, a thin edge, and by day a soft shadow.
     func glass<S: InsettableShape>(in shape: S) -> some View {
         modifier(Glass(shape: shape))
     }
@@ -107,11 +107,12 @@ enum PhotoCut {
     static let corner: CGFloat = 8
 }
 
-/// Paper, and the ink on it. Still called cream; since build 98 it's the
-/// cool white of surface-page, and under the lamp stack-3.
+/// A letter's paper, and the ink on it (a letter is a person's own stock,
+/// not the room). Still called cream; since build 100 it's sheet white,
+/// and under the lamp the page block's shade.
 enum Cream {
-    private static let day = Tokens.surfacePage.resolved(dark: false)
-    private static let lamp = Tokens.stack3.resolved(dark: false)   // under a lamp
+    private static let day = Tokens.sheetWhite.resolved(dark: false)
+    private static let lamp = Tokens.pageBlockShade.resolved(dark: false)   // under a lamp
 
     static let paper = Color(UIColor { $0.userInterfaceStyle == .dark ? lamp : day })
 
@@ -340,21 +341,60 @@ private struct CreamPaper: ViewModifier {
 
 private struct Glass<S: InsettableShape>: ViewModifier {
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    @Environment(\.colorSchemeContrast) private var contrast
     let shape: S
 
+    // Build 100: Reduce Transparency makes every glass surface opaque near
+    // white (near black) with a hairline; Increase Contrast takes the edge
+    // to full. One material per surface, so two never stack past two.
     func body(content: Content) -> some View {
         let dark = colorScheme == .dark
+        let high = contrast == .increased
         content.background {
-            shape
-                .fill(.ultraThinMaterial)
-                .overlay(shape.fill(Tokens.glassFill.color(dark: dark)))
-                .overlay(shape.strokeBorder(Tokens.glassEdge.color(dark: dark), lineWidth: 0.5))
-                .overlay {
-                    // On a white page a white edge is no edge: the
-                    // hairline in daylight so the shape can be found.
-                    if !dark { shape.strokeBorder(Tokens.hairline.color(dark: false), lineWidth: 0.5) }
-                }
+            if opaque {
+                shape
+                    .fill(Tokens.glassOpaque.color(dark: dark))
+                    .overlay(shape.strokeBorder(
+                        high ? Tokens.ink.color(dark: dark).opacity(0.5) : Tokens.hairline.color(dark: dark),
+                        lineWidth: high ? 1 : 0.5
+                    ))
+            } else {
+                shape
+                    .fill(.ultraThinMaterial)
+                    .overlay(shape.fill(Tokens.glassFill.color(dark: dark)))
+                    .overlay(shape.strokeBorder(
+                        (high ? Tokens.glassEdgeContrast : Tokens.glassEdge).color(dark: dark),
+                        lineWidth: high ? 1 : 0.5
+                    ))
+                    .overlay {
+                        // On near white a white edge is no edge: the
+                        // hairline by day so the shape can be found.
+                        if !dark { shape.strokeBorder(Tokens.hairline.color(dark: false), lineWidth: 0.5) }
+                    }
+                    .cast(Tokens.shadowGlass, when: !dark)
+            }
         }
+    }
+}
+
+extension View {
+    /// A token's shadow. SwiftUI has no spread, so a negative spread is
+    /// taken as a lighter shadow.
+    /// A photograph laid on the room (board G3): shadow-photo by day, a
+    /// deeper black by night, where a grey shadow wouldn't show.
+    func photoShadow(dark: Bool) -> some View {
+        self.shadow(
+            color: dark ? .black.opacity(0.55) : Tokens.shadowPhoto.color.opacity(0.8),
+            radius: Tokens.shadowPhoto.blur / 2, x: 0, y: Tokens.shadowPhoto.y * 0.8
+        )
+    }
+
+    func cast(_ shadow: Tokens.Shadow, when on: Bool = true) -> some View {
+        self.shadow(
+            color: on ? shadow.color.opacity(shadow.spread < 0 ? 0.55 : 1) : .clear,
+            radius: shadow.blur / 2, x: 0, y: shadow.y
+        )
     }
 }
 

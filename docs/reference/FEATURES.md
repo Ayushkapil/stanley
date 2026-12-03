@@ -573,6 +573,71 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The glass Journal** (build 100, December 4, 2026, from Ayush's brief
+  of 2026-12-03, "Replace the Journal landing with the glass version and
+  delete the paper page"; boards G1, G2 and G3 on the design canvas). The
+  rule is in CLAUDE.md (the Journal tab). **Quiet Warmth first**, in the
+  same build (the design system artifact, version 36): the ledger and
+  laid stocks and the paper-stock idea are gone; the palette is neutral,
+  light then dark: room #F5F5F6 / #121214, ink #222326 / #EAEAEC,
+  ink-muted #6B6C70 / #A2A3A7, ink-strong-small #595B61 / #B4B5B9,
+  hairline rgba(34,35,38,0.14) / rgba(255,255,255,0.12), glass-fill
+  rgba(255,255,255,0.56) / 0.10, glass-edge 0.95 / 0.18, sheet-white
+  #FFFFFF / #1A1A1D (the cover's fore edge only); no colour has a hue of
+  its own. Added: glass-opaque (Reduce Transparency), glass-edge-contrast
+  and ink-muted-contrast (Increase Contrast), the scrim, shadow-photo.
+  pen-red darkened to #a9503f to keep 4.5:1 on the new room. "Chrome
+  floats. Paper sits." became "Chrome floats. Nothing else is a
+  surface.", and the room takes its colour from the circle's own
+  photographs, far out of focus. In `ios/Shared/Tokens.swift` the tokens
+  follow; `Tokens.Stock` and every paper token are deleted, and the
+  colour files that read them (`AtmospherePalette`, `JournalColors`,
+  `JournalInk`, `NotePaper`, `JournalWidget`) now read the neutral ones.
+  **Deleted** (not flagged): `JournalRest.swift` (build 99's page, its
+  swipe-up sheet, swipe-down month and first-run hints,
+  `stanley.landingHints` no longer read) and `PagePaper.swift` (the
+  stack, the lit and sunk edges, the ruled-line toggle). The page block
+  and the ribbon survive on the cover.
+  **The landing** (`GlassLanding.swift`): the room (`RoomBackdrop` in
+  `Glass.swift`) is the circle's three newest entry thumbnails drawn as
+  bands on a 60x130 canvas, a Gaussian blur of 18, saturation 1.5, then
+  pressed by a colour matrix into 0.94 to 0.985 per channel by day and
+  0.07 to 0.15 by night, worked in sRGB (in Core Image's linear default
+  0.15 came out near 0.4 and the dark room was grey). Made once per set of
+  photos and mode, kept for the session, faded in over 0.35s; never a
+  live blur. The app opens to the Journal, so the room asks for Today's
+  photos itself once on launch. It overruns the tab's foot by 200pt (a
+  white band showed). The day pill opens the month; the slab's tint is
+  the cover photo's average colour (`CoverTint`, `CIAreaAverage`, kept
+  per cover); the sliver is clipped to 10pt and kept clear of the upright
+  dock (`Dock.inset + 4`); the news line is a `FaceCluster` of up to two
+  faces and words in Noteworthy-Light 22, at most two lines, a 44pt
+  button with a spoken label; the plus is 64pt.
+  **The news rule, fixed**: build 88 to 99 counted the day's open
+  question as something new, so the chevron and the sheet showed every
+  day. Now only pages by others in a circle's book not yet seen on this
+  phone are news (`LandingNews.fresh`, `LandingSeen`); the question isn't,
+  and letters aren't on the line. A quieted circle has none.
+  **The dock** (`FloatingDock`): 62pt thick, 14pt in from the edges,
+  corner 31; along the bottom unless the screen is wider than tall and
+  over 700pt (the Duo's inner display), where it stands on the right. The
+  same five tabs; the tab controller's safe area is set so content clears
+  it. Hidden while a page is being written (`DockHidden`).
+  **The calendar** (`MonthCalendar.swift`) keeps build 90's cells and
+  today's five-bubble row in your own book; numerals on a photograph sit
+  over the scrim; VoiceOver reads `DayInWords` and what's there.
+  **A day** (`BookPages.swift`): the sheet under each page is gone;
+  photographs lie at a slight angle with shadow-photo by day and a
+  deeper shadow by night. `SharedPage` carries no time, so G3's times
+  aren't shown; names are the only caps. The reading view (`PageTurner`)
+  stays, without paper.
+  **Not done, and why**: there is no "photos off" setting in the app, so
+  the brief's "or the user has turned photos off" has nothing to read
+  (the plain room is shown whenever there are no photos). Rain keeps
+  its blue-grey room. Checked in light, dark and Reduce Transparency on
+  the iPhone 17 Pro, the Duo's cover and its inner display. iOS tests
+  141 passing; server unchanged, 907 passing.
+
 - **The Journal at rest: one page, three gestures** (build 99, December
   2, 2026, from Ayush's brief "Rebuild the Journal landing as one page
   and three gestures"; boards R1, R2 and R3). The rule is in CLAUDE.md

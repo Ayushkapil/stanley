@@ -122,7 +122,7 @@ struct JournalWidgetPage: View {
                 .font(.system(size: 10, weight: .semibold))
                 .tracking(1.1)
                 .textCase(.uppercase)
-                .foregroundStyle(BookPaper.quiet)
+                .foregroundStyle(Room.muted)
                 .lineLimit(1)
                 .padding(.bottom, 4)
             ZStack(alignment: .topLeading) {
@@ -132,7 +132,7 @@ struct JournalWidgetPage: View {
                         Color.clear
                             .frame(height: pitch)
                             .overlay(alignment: .bottom) {
-                                Rectangle().fill(BookPaper.rule).frame(height: 0.5)
+                                Rectangle().fill(Room.hairline).frame(height: 0.5)
                                     .offset(y: font.descender + 3)
                             }
                     }
@@ -146,7 +146,7 @@ struct JournalWidgetPage: View {
                 } else {
                     Text(blank)
                         .font(.custom(font.fontName, fixedSize: size))
-                        .foregroundStyle(BookPaper.quiet)
+                        .foregroundStyle(Room.muted)
                         .lineLimit(lines)
                 }
             }
@@ -155,7 +155,7 @@ struct JournalWidgetPage: View {
             if let number {
                 Text("\(number)")
                     .font(.system(size: 10, weight: .regular).monospacedDigit())
-                    .foregroundStyle(BookPaper.quiet)
+                    .foregroundStyle(Room.muted)
                     .frame(maxWidth: .infinity, alignment: rightHand ? .trailing : .leading)
             }
         }
@@ -245,7 +245,7 @@ struct JournalWidgetView: View {
                 .lineLimit(2)
             Text(line)
                 .font(.system(size: 12, design: .rounded))
-                .foregroundStyle(BookPaper.quiet)
+                .foregroundStyle(Room.muted)
             Spacer(minLength: 0)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -259,7 +259,7 @@ struct JournalWidgetBackdrop: View {
 
     var body: some View {
         ZStack {
-            BookPaper.page
+            Room.ground
             if colorScheme != .dark {
                 Image(uiImage: PaperGrain.tile)
                     .resizable(resizingMode: .tile)

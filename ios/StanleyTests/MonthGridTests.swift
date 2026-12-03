@@ -115,10 +115,10 @@ final class MonthGridTests: XCTestCase {
             month: now, marks: ["2026-11-15": 3], days: [photo("2026-11-15")],
             first: "2026-11-01", now: now, calendar: us
         )
-        XCTAssertEqual(MonthGrid.spoken(cells[14], inCircle: false, calendar: us), "Sunday 15, photograph, 3 of 5")
-        XCTAssertEqual(MonthGrid.spoken(cells[11], inCircle: false, calendar: us), "Thursday 12, not marked")
-        XCTAssertEqual(MonthGrid.spoken(cells[19], inCircle: false, calendar: us), "Friday 20, today, not marked")
-        XCTAssertEqual(MonthGrid.spoken(cells[21], inCircle: false, calendar: us), "Sunday 22, still to come")
+        XCTAssertEqual(MonthGrid.spoken(cells[14], inCircle: false, calendar: us), "the fifteenth of November, a photograph, a mark")
+        XCTAssertEqual(MonthGrid.spoken(cells[11], inCircle: false, calendar: us), "the twelfth of November, nothing here")
+        XCTAssertEqual(MonthGrid.spoken(cells[19], inCircle: false, calendar: us), "the twentieth of November, today, nothing here")
+        XCTAssertEqual(MonthGrid.spoken(cells[21], inCircle: false, calendar: us), "the twenty-second of November, still to come")
         XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: false, hasPage: false), MonthGrid.opensRow)
         XCTAssertEqual(MonthGrid.hint(cells[14], inCircle: false, hasPage: true), MonthGrid.opensDay)
         XCTAssertEqual(MonthGrid.hint(cells[14], inCircle: false, hasPage: false), MonthGrid.opensEntry)
@@ -134,11 +134,11 @@ final class MonthGridTests: XCTestCase {
                    MonthDay(day: "2026-11-16", photoId: nil, photoUrl: nil, writers: [UserBrief(id: "r", displayName: "Ruby", avatarUrl: nil)])],
             first: "2026-11-01", now: now, calendar: us
         )
-        XCTAssertEqual(MonthGrid.spoken(cells[14], inCircle: true, calendar: us), "Sunday 15, photograph, Ruby and Sam wrote")
-        XCTAssertEqual(MonthGrid.spoken(cells[15], inCircle: true, calendar: us), "Monday 16, Ruby wrote")
-        XCTAssertEqual(MonthGrid.spoken(cells[16], inCircle: true, calendar: us), "Tuesday 17, nothing here")
+        XCTAssertEqual(MonthGrid.spoken(cells[14], inCircle: true, calendar: us), "the fifteenth of November, a photograph, Ruby and Sam wrote")
+        XCTAssertEqual(MonthGrid.spoken(cells[15], inCircle: true, calendar: us), "the sixteenth of November, Ruby wrote")
+        XCTAssertEqual(MonthGrid.spoken(cells[16], inCircle: true, calendar: us), "the seventeenth of November, nothing here")
         // A circle's month carries no mark, even one of your own.
-        XCTAssertFalse(MonthGrid.spoken(cells[14], inCircle: true, calendar: us).contains("of 5"))
+        XCTAssertFalse(MonthGrid.spoken(cells[14], inCircle: true, calendar: us).contains("mark"))
         XCTAssertEqual(MonthGrid.hint(cells[19], inCircle: true, hasPage: false), MonthGrid.opensDay)
     }
 
@@ -176,7 +176,7 @@ final class MonthGridTests: XCTestCase {
         XCTAssertEqual(MonthGrid.tap(ours[19], inCircle: true, hasPage: false), .page)
     }
 
-    func testOnlyTheDateAndAPlaceAlongTheFiveAreNumbers() {
+    func testNothingSpokenIsANumber() {
         let us = english("America/New_York")
         let now = at(11, 30, 20, in: us)
         let marks = Dictionary(uniqueKeysWithValues: (1...29).map { (String(format: "2026-11-%02d", $0), ($0 % 5) + 1) })
@@ -185,9 +185,9 @@ final class MonthGridTests: XCTestCase {
         for cell in cells {
             for inCircle in [false, true] {
                 var line = MonthGrid.spoken(cell, inCircle: inCircle, calendar: us)
-                line = line.replacingOccurrences(of: #"^[A-Za-z]+ \d{1,2}"#, with: "", options: .regularExpression)
-                line = line.replacingOccurrences(of: #"\d of 5"#, with: "", options: .regularExpression)
+                // Build 100: the day is in words, so nothing spoken is a number.
                 XCTAssertNil(line.rangeOfCharacter(from: .decimalDigits), line)
+                XCTAssertFalse(line.contains("of 5"), line)
             }
         }
     }
@@ -197,9 +197,9 @@ final class MonthGridTests: XCTestCase {
                        "mood", "score", "missed", "keep it up", "you've been", "%", "people", "entries"]
         let words = [
             MonthGrid.photograph, MonthGrid.today, MonthGrid.toCome, MonthGrid.beforeJoined, MonthGrid.nothingHere,
-            MonthGrid.wrote, MonthGrid.opensDay, MonthGrid.opensRow, MonthGrid.mineName, MonthGrid.oursName,
+            MonthGrid.mark, MonthGrid.wrote, MonthGrid.opensDay, MonthGrid.opensRow, MonthGrid.mineName, MonthGrid.oursName,
             MonthGrid.todaysPage, MonthGrid.showMonth, MonthGrid.showMonthHint, MonthGrid.coverHint,
-        ] + RestWords.words + CoverDetailWords.words   // build 99: the page at rest, the cover
+        ] + RestWords.words + CoverDetailWords.words   // build 99: the landing, the cover
         for line in words {
             XCTAssertNil(line.rangeOfCharacter(from: .decimalDigits), line)
             for word in refused { XCTAssertFalse(line.lowercased().contains(word), "\(line) says \(word)") }

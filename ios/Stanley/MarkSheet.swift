@@ -229,12 +229,14 @@ enum MonthGrid {
         }
     }
 
-    /// What a cell is to VoiceOver: one element, its date and what it
-    /// holds. "Sunday 15, photograph, 3 of 5"; "Thursday 12, not marked";
-    /// in a circle's book "Sunday 15, photograph, Ruby and Sam wrote".
-    /// Faces are named, never counted; the mark is a place along the five.
+    /// What a cell is to VoiceOver (build 100): its day in words and what
+    /// is on it, never a count. "the fifteenth of November, a photograph";
+    /// "the twelfth of November, a mark"; in a circle's book "the fifteenth
+    /// of November, a photograph, Ruby and Sam wrote". Faces are named,
+    /// never counted, and a mark is only there or not: its shade is for the
+    /// eye, and no place along the five is read out.
     static func spoken(_ cell: Cell, inCircle: Bool, calendar: Calendar = .current) -> String {
-        var parts = [MarkSheet.spokenDay(cell.row.date, calendar: calendar)]
+        var parts = [DayInWords.date(cell.row.date, calendar: calendar)]
         if cell.row.when == .today { parts.append(today) }
         if cell.before { return (parts + [beforeJoined]).joined(separator: ", ") }
         if cell.row.when == .future { return (parts + [toCome]).joined(separator: ", ") }
@@ -242,10 +244,10 @@ enum MonthGrid {
         if inCircle {
             if !cell.writers.isEmpty { parts.append(LandingNews.everyone(cell.writers) + " " + wrote) }
             if !cell.photo && cell.writers.isEmpty { parts.append(nothingHere) }
-        } else if let level = cell.row.level {
-            parts.append("\(level) of 5")
-        } else {
-            parts.append(MarkSheet.notMarked)
+        } else if cell.row.level != nil {
+            parts.append(mark)
+        } else if !cell.photo {
+            parts.append(nothingHere)
         }
         return parts.joined(separator: ", ")
     }
@@ -277,7 +279,8 @@ enum MonthGrid {
         }
     }
 
-    static let photograph = "photograph"
+    static let photograph = "a photograph"
+    static let mark = "a mark"
     static let today = "today"
     static let toCome = "still to come"
     static let beforeJoined = "before you joined"

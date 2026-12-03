@@ -28,14 +28,6 @@ enum BookStart: Equatable {
     case shared(String)
 }
 
-/// Whether pages are ruled (build 52): off by default, so a page is blank
-/// paper; on in Settings → Appearance → Ruled Paper, faint lines on every
-/// written page of both books. The words sit where they would either way.
-enum RuledPaper {
-    static let key = "stanley.ruledPaper"
-    static var on: Bool { UserDefaults.standard.bool(forKey: key) }
-}
-
 /// What the journal is called when nobody has named it, and how long a
 /// name may be. The name is kept in Settings since build 46 (it was
 /// written on a cover) and shows at the head of each month's opening page.
@@ -557,7 +549,7 @@ enum BookType {
         for answer in day.answers {
             text.append(NSAttributedString(
                 string: "\n" + answer.author.displayName.uppercased() + "\n",
-                attributes: printed(layout, color: PagePaper.secondaryUI)
+                attributes: printed(layout, color: Room.mutedUI)
             ))
             text.append(NSAttributedString(string: answer.body + "\n", attributes: writing(layout, ink: Ink.black.pageUI)))
         }
@@ -565,7 +557,7 @@ enum BookType {
             // Answered, and the day hasn't opened: yours alone, until it does.
             text.append(NSAttributedString(
                 string: "\nOPENS WHEN EVERYONE HAS ANSWERED, OR WHEN THE DAY IS OVER\n",
-                attributes: printed(layout, color: PagePaper.secondaryUI)
+                attributes: printed(layout, color: Room.mutedUI)
             ))
         }
         return text
