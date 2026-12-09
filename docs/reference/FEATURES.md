@@ -573,6 +573,51 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The Journal landing loses its running head and its gutter shadow**
+  (build 101, December 9, 2026, from Ayush's brief "Two changes to the
+  Journal landing, nothing else"). Built on build 98, the last build
+  uploaded to Pilot Testers: builds 99 (the Journal at rest) and 100 (the
+  glass Journal) are set aside and nothing from either is here.
+  - **The running head goes** (`Book.swift`, `BookPages.swift`,
+    `BookView.swift`). "MINE · PAGE 22" at the head of the landing's page
+    said a third time what the switcher at the top right and the selected
+    card at the foot already say. `BookLayout.headless`, set only for the
+    landing's page (`LandingFrame` in `BookView.swift`), takes `tagY` and
+    `contentTop` up by `headDrop` — the head line's own height, 17 at the
+    default size, scaled with the rest — so the first ruled line rises
+    instead of sitting under the gap the words left. The page keeps its
+    size, its top margin and its line length. `lowered(by:)` never carries
+    `headless` through, so a page being written always says its day at the
+    head, whichever page the editor was opened from; the opened book, the
+    grid and the widget's pagination use the full layout and are untouched.
+    The page number stays where it was, in the outer bottom corner, the one
+    number on screen.
+  - **VoiceOver loses nothing** (`BookPageView.readAs`). The landing's page
+    reads as "Mine. Wednesday, December 9, 2026. Page 8.": the book's name
+    and the page's number, which the running head carried until now, are in
+    the page's own accessibility label, before what was already there.
+  - **The gutter shadow goes** (`PagePaper.swift`, `drawSheet`). Two things
+    were drawn down the binding edge and both are deleted: the 3pt sunk
+    gutter and the 1.5pt lit line at its edge. Neither was what people saw,
+    though. The band everyone mentioned — about 70pt wide, a tenth of the
+    way in, some 20 levels darker than the paper around it — came out of the
+    bow, the page's own curvature. Core Graphics interpolates the four
+    channels of a gradient straight, so the light branch's run from the cool
+    shade at no alpha to white at 0.4 passed through that shade at a fifth
+    of its strength: a dark trough where there should have been a rise. The
+    stop that hands over to the highlight is now white at no alpha, so the
+    page only brightens toward the quarter mark. The dark branch runs from
+    black to white and brightens the whole way, so it stands. Nothing
+    replaces the gutter: no lighter version, no hairline, no inner shadow.
+    The page keeps its stacked fore edge and its outer shadow, and the bow
+    keeps its breath of shade at the binding and the outer edge.
+  - Left alone, as the brief asked: page size, line length, the ruled lines,
+    the ink dots, the book cards, the question row, the dock, the palette.
+  - Checked on the iPhone 17 Pro and on the iPhone Duo closed and open, in
+    light and dark, and the page measured across in each: no trough at the
+    binding, the sheet rising evenly from the edge. 141 iOS tests and 907
+    server tests pass.
+
 - **The Quiet Warmth palette** (build 98, December 2, 2026, from Ayush's
   brief "Move the app to the new palette"). The design system's
   `tokens.json` is the source of truth now, not Atmosphere.swift. Its

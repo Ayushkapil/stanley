@@ -2411,7 +2411,7 @@ private struct LandingFrame {
             // it, its block of pages): it's that much smaller (build 96).
             page = BookLayout(
                 size: CGSize(width: width - PagePaper.reach.width, height: max(least, under) - PagePaper.reach.height),
-                safeTop: 0
+                safeTop: 0, headless: true
             )
             return
         }
@@ -2424,7 +2424,7 @@ private struct LandingFrame {
         let strip = wanted == 0 ? quiet : CGFloat(rows) * row
         page = BookLayout(
             size: CGSize(width: width - PagePaper.reach.width, height: max(200, available - strip) - PagePaper.reach.height),
-            safeTop: 0
+            safeTop: 0, headless: true
         )
     }
 }

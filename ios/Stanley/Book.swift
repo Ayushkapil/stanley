@@ -88,8 +88,18 @@ struct BookLayout: Hashable {
     /// written on. 1 at the default size and every size under it, so the
     /// page there is laid out exactly as it was before.
     let headScale: CGFloat
+    /// Set for a page with no running head (build 101: the Journal's
+    /// landing, where the book is named by the switcher at the top and by
+    /// the card at the foot already). The head's own line goes and what
+    /// was under it comes up by that line's height, so the first ruled
+    /// line rises instead of sitting under a gap. The page keeps its top
+    /// margin, its size and its line length.
+    let headless: Bool
 
-    init(size: CGSize, safeTop: CGFloat, safeBottom: CGFloat = 0, safeLeading: CGFloat = 0, safeTrailing: CGFloat = 0) {
+    init(
+        size: CGSize, safeTop: CGFloat, safeBottom: CGFloat = 0, safeLeading: CGFloat = 0,
+        safeTrailing: CGFloat = 0, headless: Bool = false
+    ) {
         width = size.width
         height = size.height
         self.safeTop = safeTop
@@ -98,6 +108,7 @@ struct BookLayout: Hashable {
         self.safeTrailing = safeTrailing
         fontSize = max(17, UIFontMetrics(forTextStyle: .body).scaledValue(for: BookHand.size).rounded())
         headScale = min(Self.labelMost, UIFontMetrics(forTextStyle: .caption2).scaledValue(for: Self.label)) / Self.label
+        self.headless = headless
     }
 
     /// The labels at the head of the page: Caption 2, Apple's smallest
@@ -106,7 +117,9 @@ struct BookLayout: Hashable {
     static let labelMost: CGFloat = 24
 
     /// The same page with its head lower down: the editor's, when Cancel
-    /// and Done have a line of their own above the date.
+    /// and Done have a line of their own above the date. Never headless:
+    /// a page being written always says its day at the head, whichever
+    /// page the editor was opened from.
     func lowered(by drop: CGFloat) -> BookLayout {
         BookLayout(
             size: CGSize(width: width, height: height), safeTop: safeTop + drop,
@@ -166,9 +179,12 @@ struct BookLayout: Hashable {
     var headWidth: CGFloat { max(90, textWidth - 150) }
     /// Under the date: where a page says it's shared, and the writing view
     /// says where the page will land (build 51).
-    var tagY: CGFloat { safeTop + (33 * headScale).rounded() }
+    var tagY: CGFloat { safeTop + (33 * headScale).rounded() - headDrop }
+    /// How far the furniture under the head comes up on a headless page:
+    /// the head line's own height, 17 at the default size.
+    var headDrop: CGFloat { headless ? (17 * headScale).rounded() : 0 }
     /// Where the first line begins: under the date and that line.
-    var contentTop: CGFloat { safeTop + (44 * headScale).rounded() }
+    var contentTop: CGFloat { safeTop + (44 * headScale).rounded() - headDrop }
     /// Where the last line may end: above the page's number (or the inks).
     var contentBottom: CGFloat { height - safeBottom - Self.foot }
     var rows: Int { max(4, Int((contentBottom - contentTop) / pitch)) }
