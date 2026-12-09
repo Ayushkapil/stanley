@@ -122,8 +122,8 @@ struct InkText: UIViewRepresentable {
 }
 
 /// The paper of a page (build 96: cool white, `PagePaper`): one image of
-/// its tooth, its bow, the gutter and the lifted corner, and the rules over
-/// it if it's a written page.
+/// its tooth, its bow and the lifted corner, and the rules over it if it's a
+/// written page. The gutter went in build 101.
 struct BookSheet: View {
     @AppStorage(RuledPaper.key) private var ruled = false
     let layout: BookLayout
@@ -241,9 +241,10 @@ struct BookPageView: View {
     var actions = BookActions()
     /// Off for a thumbnail in the page grid: nothing on it is pressed.
     var live = true
-    /// On the Journal's landing (build 88): the book's name, said in the
-    /// running head with the page's number (today's) or its day (any
-    /// other); the inks at the foot's left and the number in its corner.
+    /// On the Journal's landing (build 88): the book's name. The inks at
+    /// the foot's left and the number in its corner. The running head it
+    /// was said in went in build 101; the name is read to VoiceOver
+    /// instead (`readAs`).
     var landing: String? = nil
 
     var body: some View {
@@ -275,15 +276,24 @@ struct BookPageView: View {
         .modifier(TodayTap(page: page, actions: actions, live: live))
         .modifier(PageMenu(page: page, actions: actions, live: live))
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(page.name)
+        .accessibilityLabel(readAs)
     }
 
-    /// What the head of the page says: its day; on the landing, whose book
-    /// and where in it (the day is over the page already, for today's).
+    /// What the head of the page says: its day. The landing's page says
+    /// nothing there (build 101): the book is named by the switcher at the
+    /// top of the screen and by the selected card at the foot, so a third
+    /// naming was noise, and the day is written over the page already. The
+    /// head's line is collapsed with it (`BookLayout.headless`).
     private var runningHead: String? {
-        guard let landing else { return page.heading }
-        let place = page.isToday ? "Page \(number)" : page.heading
-        return [landing, place].compactMap { $0 }.joined(separator: " · ")
+        landing == nil ? page.heading : nil
+    }
+
+    /// How the whole page reads to VoiceOver. On the landing it carries
+    /// the book's name and the page's number, which the running head said
+    /// until build 101, so nothing is lost with the text.
+    private var readAs: String {
+        guard let landing else { return page.name }
+        return "\(landing). \(page.name). Page \(number)."
     }
 
     /// The middle of the foot: the page's number when it's read. Today's

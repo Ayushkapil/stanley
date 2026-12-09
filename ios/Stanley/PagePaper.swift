@@ -13,10 +13,11 @@ import UIKit
 // shadow-stack.
 //
 // What doesn't move is drawn once into an image per size and room, never
-// as live layers: the sheet itself (its tooth, the bow, the gutter, the
-// lit edge, the lifted corner) and the stack it lies on (the sheets under
-// it, the block of pages down its right edge, its shadow on the desk). A
-// page turning under a finger is then one image sliding over another.
+// as live layers: the sheet itself (its tooth, the bow, the lifted
+// corner) and the stack it lies on (the sheets under it, the block of
+// pages down its right edge, its shadow on the desk). A page turning
+// under a finger is then one image sliding over another. The gutter and
+// its lit edge went in build 101.
 
 enum PagePaper {
     // MARK: the palette
@@ -203,7 +204,7 @@ enum PagePaper {
         renderer(size, opaque: true).image { context in
             let cg = context.cgContext
             let rect = CGRect(origin: .zero, size: size)
-            let (w, h) = (size.width, size.height)
+            let w = size.width
             if let tooth = tooth(dark: dark) {
                 lay(tooth, side: toothSide, over: size, in: cg)
             } else {
@@ -212,7 +213,7 @@ enum PagePaper {
             }
 
             // The bow, nearly flat since build 97: a breath of shade at the
-            // gutter and the outer edge, brightest a quarter across.
+            // binding and the outer edge, brightest a quarter across.
             let cool = UIColor(red: 80 / 255, green: 84 / 255, blue: 96 / 255, alpha: 1)
             let shade = dark ? UIColor.black : cool
             let light = UIColor.white
@@ -221,27 +222,28 @@ enum PagePaper {
                 (0.26, light.withAlphaComponent(0.035)), (0.58, light.withAlphaComponent(0.01)),
                 (0.94, shade.withAlphaComponent(0.03)), (1, shade.withAlphaComponent(0.06)),
             ] : [
-                (0, shade.withAlphaComponent(0.03)), (0.06, shade.withAlphaComponent(0)),
+                // Build 101: the stop that hands over to the highlight is
+                // white at no alpha, not the cool shade at no alpha. CG
+                // interpolates the four channels straight, so a run from
+                // cool/0 to white/0.4 passed through cool at a fifth of
+                // its strength: a 70pt band of shade a tenth of the way
+                // in from the binding, 20 levels under the paper around
+                // it. That band was the gutter shadow people saw. Fading
+                // white into white, the page only brightens toward the
+                // quarter mark. The dark stops below are a run from black
+                // to white and brighten the whole way, so they stand.
+                (0, shade.withAlphaComponent(0.03)), (0.06, light.withAlphaComponent(0)),
                 (0.2, light.withAlphaComponent(0.4)), (0.58, light.withAlphaComponent(0.1)),
                 (0.94, shade.withAlphaComponent(0.01)), (1, shade.withAlphaComponent(0.03)),
             ])
 
-            // The gutter, sunk where the page meets the binding.
-            cg.saveGState()
-            cg.clip(to: CGRect(x: 0, y: 0, width: 3, height: h))
-            linear(cg, from: .zero, to: CGPoint(x: 3, y: 0), stops: [
-                (0, shade.withAlphaComponent(dark ? 0.2 : 0.08)), (1, shade.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
-            // And its edge, catching the light: a bright 1.5pt line.
-            cg.saveGState()
-            cg.clip(to: CGRect(x: 0, y: 0, width: 1.5, height: h))
-            linear(cg, from: .zero, to: CGPoint(x: 0, y: h), stops: dark ? [
-                (0, light.withAlphaComponent(0.12)), (0.5, light.withAlphaComponent(0.06)), (1, light.withAlphaComponent(0.03)),
-            ] : [
-                (0, light.withAlphaComponent(0.98)), (0.5, light.withAlphaComponent(0.55)), (1, light.withAlphaComponent(0.3)),
-            ])
-            cg.restoreGState()
+            // No gutter (build 101): the dark gradient down the binding
+            // edge, and the bright line along its edge, read as a
+            // rendering defect rather than depth in both light and dark.
+            // Nothing stands in their place: no lighter gradient, no
+            // hairline, no inner shadow. The page keeps the bow above,
+            // and the stack keeps the block down the fore edge and the
+            // shadow on the desk.
         }
     }
 
