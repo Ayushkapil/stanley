@@ -576,8 +576,13 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
 - **The Journal landing loses its running head and its gutter shadow**
   (build 101, December 9, 2026, from Ayush's brief "Two changes to the
   Journal landing, nothing else"). Built on build 98, the last build
-  uploaded to Pilot Testers: builds 99 (the Journal at rest) and 100 (the
-  glass Journal) are set aside and nothing from either is here.
+  uploaded to Pilot Testers. **Builds 99 (the Journal at rest) and 100
+  (the glass Journal) were reverted out of main to make room for it**
+  (Ayush, December 9, 2026), so the Journal is build 98's paper book
+  again, with the two changes below on top. Both builds are still in the
+  history and on their own commits if they are ever wanted back; their
+  entries went with the revert, and the locked rule in CLAUDE.md about
+  the Journal's landing is build 98's again, not the glass one.
   - **The running head goes** (`Book.swift`, `BookPages.swift`,
     `BookView.swift`). "MINE · PAGE 22" at the head of the landing's page
     said a third time what the switcher at the top right and the selected
