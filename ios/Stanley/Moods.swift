@@ -96,7 +96,7 @@ struct DaysCard: View {
         Button(action: open) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .fill(Room.ground)
+                    .fill(BookPaper.page)
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .strokeBorder(ink.opacity(0.12), lineWidth: 0.5)
                 VStack(alignment: .leading, spacing: 0) {
@@ -108,7 +108,7 @@ struct DaysCard: View {
                     Text(now.formatted(.dateTime.year()))
                         .font(.system(size: 9 * scale, weight: .semibold))
                         .tracking(2.6 * scale)
-                        .foregroundStyle(Room.muted)
+                        .foregroundStyle(BookPaper.quiet)
                         .padding(.top, 2 * scale)
                     Spacer(minLength: 12 * scale)
                     MonthSquares(rows: rows, ink: ink, width: size.width - 2 * inset)

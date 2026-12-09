@@ -106,12 +106,11 @@ struct MonthPageLayout: Equatable {
     }
 }
 
-/// A book's month (board G2, build 100): what the date on the landing
-/// opens, laid straight on the room with no page under it (it was the page
-/// pulled back, build 99, and a sheet over the tab, build 90). The month
-/// between its chevrons in the hand, the weekday letters, the grid, today's
-/// row of the answer sheet under it in your own book, and at the foot the
-/// book's name, which opens its cover. A swipe across turns the months.
+/// A book's month, drawn on its page (build 99; it was a sheet over the
+/// tab, build 90): the page pulled back. The month between its chevrons in
+/// the hand, the weekday letters, the grid, today's row of the answer
+/// sheet under it in your own book, and at the foot the book's name, which
+/// opens its cover. A swipe across turns the months.
 struct MonthOnPage: View {
     @Environment(AppState.self) private var state
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -124,6 +123,11 @@ struct MonthOnPage: View {
     /// back to it).
     let open: (String) -> Void
     let openCover: () -> Void
+    /// A drag up the month, as it goes (its height, negative) and as it
+    /// ends (where it was headed): the landing zooms back to the page. The
+    /// month hears its own touches, so the pull is passed up from here.
+    let pull: (CGFloat) -> Void
+    let release: (CGFloat) -> Void
     /// Raised: VoiceOver is taken to the month's name.
     let focusAsked: Bool
 
@@ -141,13 +145,19 @@ struct MonthOnPage: View {
     @State private var heldCurrent = ""
     /// The way the months last turned, for the way the grid slides.
     @State private var forward = true
+    /// The way the drag under way was read, on its first move.
+    @State private var dragAxis: Axis?
     @AccessibilityFocusState private var rowFocused: Bool
     @AccessibilityFocusState private var headerFocused: Bool
+    /// Set while the drag is under way; it goes back by itself however
+    /// the touch ends, `onEnded` or not.
+    @GestureState private var dragging = false
 
     init(
         choice: MonthChoice, month: Binding<Date>, size: CGSize, bookName: String,
         focusAsked: Bool = false,
-        open: @escaping (String) -> Void, openCover: @escaping () -> Void
+        open: @escaping (String) -> Void, openCover: @escaping () -> Void,
+        pull: @escaping (CGFloat) -> Void = { _ in }, release: @escaping (CGFloat) -> Void = { _ in }
     ) {
         self.choice = choice
         _month = month
@@ -156,6 +166,8 @@ struct MonthOnPage: View {
         self.focusAsked = focusAsked
         self.open = open
         self.openCover = openCover
+        self.pull = pull
+        self.release = release
         _first = State(initialValue: choice.first)
     }
 
@@ -207,10 +219,9 @@ struct MonthOnPage: View {
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
             Button(action: openCover) {
-                Text(Self.foot(bookName).uppercased())
-                    .font(.system(size: 10, weight: .semibold))
-                    .tracking(2.4)
-                    .foregroundStyle(Room.caps)
+                Text(Self.foot(bookName))
+                    .font(Font(BookHand.font(17)))
+                    .foregroundStyle(TextTone.label)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .frame(maxWidth: size.width - 48, minHeight: 44)
@@ -224,11 +235,21 @@ struct MonthOnPage: View {
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
         .contentShape(Rectangle())
-        // Across: the months. (Build 99's pull back up to the page is
-        // gone with the page, build 100: the back button is the way out.)
+        // Across: the months. Up: back to the page, following the finger.
         .simultaneousGesture(
             DragGesture(minimumDistance: 14)
+                .updating($dragging) { _, state, _ in state = true }
+                .onChanged { value in
+                    let t = value.translation
+                    if dragAxis == nil { dragAxis = abs(t.width) > abs(t.height) ? .horizontal : .vertical }
+                    if dragAxis == .vertical { pull(min(t.height, 0)) }
+                }
                 .onEnded { value in
+                    defer { dragAxis = nil }
+                    if dragAxis == .vertical {
+                        release(min(value.predictedEndTranslation.height, 0))
+                        return
+                    }
                     let dx = value.translation.width
                     guard abs(dx) > abs(value.translation.height) * 1.4, abs(dx) > 50 else { return }
                     step(dx < 0 ? 1 : -1)
@@ -238,6 +259,16 @@ struct MonthOnPage: View {
         .fullScreenCover(isPresented: $heldOpen) { HeldViewer(current: $heldCurrent) }
         .task(id: "\(MonthGrid.monthName(month))-\(state.reloads)-\(choice.id)") {
             await fetch(month)
+        }
+        // A drag the system took: the month settles back, as it is.
+        .onChange(of: dragging) { _, now in
+            guard !now else { return }
+            DispatchQueue.main.async {
+                guard dragAxis != nil else { return }
+                let pulled = dragAxis == .vertical
+                dragAxis = nil
+                if pulled { release(0) }
+            }
         }
         .onChange(of: focusAsked) { _, asked in if asked { headerFocused = true } }
         .onChange(of: month) { _, _ in
@@ -251,7 +282,7 @@ struct MonthOnPage: View {
         let to = index + by
         guard months.indices.contains(to) else { return }
         forward = by > 0
-        withAnimation(GlassMotion.spring(reduceMotion)) {
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.45, dampingFraction: 0.82)) {
             month = months[to]
         }
     }
@@ -379,7 +410,7 @@ struct MonthOnPage: View {
                 Text(letter)
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(1.2)
-                    .foregroundStyle(Room.muted)
+                    .foregroundStyle(BookPaper.quiet)
                     .frame(maxWidth: .infinity)
             }
         }
@@ -402,7 +433,7 @@ struct MonthGridView: View {
     let opens: (MonthGrid.Cell) -> Bool
     let tap: (MonthGrid.Cell) -> Void
 
-    static let spacing: CGFloat = 7
+    static let spacing: CGFloat = 4
 
     var body: some View {
         let byDay = Dictionary(days.map { ($0.day, $0) }, uniquingKeysWith: { first, _ in first })
@@ -437,12 +468,10 @@ struct MonthGridView: View {
     }
 }
 
-/// A day (board G2). A photograph fills it, its number white at the foot
-/// over a dark scrim; a mark alone is its ink, with a fine line inside;
+/// A day. A photograph fills it, a little inset; a mark alone is its shade;
 /// both, the photograph with the mark as a small dot in its corner; neither,
-/// nothing but its number, faint. Today is outlined. To VoiceOver it's one
-/// element: its date and what it holds ("the third of November, a
-/// photograph"), never a count.
+/// its number faint. Today is outlined. To VoiceOver it's one element: its
+/// date and what it holds.
 struct MonthCellView: View {
     @Environment(AppState.self) private var state
     let cell: MonthGrid.Cell
@@ -454,8 +483,8 @@ struct MonthCellView: View {
     let height: CGFloat
     let tap: () -> Void
 
-    private static let inset: CGFloat = 0
-    private static let radius: CGFloat = 9
+    private static let inset: CGFloat = 2
+    private static let radius: CGFloat = 5
 
     var body: some View {
         let ink = Ink.black.color
@@ -476,45 +505,32 @@ struct MonthCellView: View {
                     }
                     .frame(width: width - Self.inset * 2, height: height - Self.inset * 2)
                     .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                    // White numerals need a dark foot under them.
-                    LinearGradient(
-                        colors: [Tokens.scrim.color(dark: false).opacity(0), Tokens.scrim.color(dark: false)],
-                        startPoint: .init(x: 0.5, y: 0.45), endPoint: .bottom
-                    )
-                    .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
-                    .accessibilityHidden(true)
                 } else if shade > 0 {
                     RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
                         .fill(ink.opacity(shade))
-                        .overlay {
-                            RoundedRectangle(cornerRadius: Self.radius - 2, style: .continuous)
-                                .strokeBorder(ink.opacity(0.22), lineWidth: 0.5)
-                                .padding(2)
-                        }
                         .padding(Self.inset)
                 }
                 Text(number)
-                    .font(.system(size: photo != nil ? 10 : min(13, max(10, width * 0.27)),
-                                  weight: photo != nil || cell.row.when == .today ? .semibold : .regular)
+                    .font(.system(size: min(13, max(10, width * 0.27)), weight: cell.row.when == .today ? .semibold : .regular)
                         .monospacedDigit())
                     .foregroundStyle(numberInk(ink: ink, photo: photo != nil, shade: shade))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo != nil ? .bottomLeading : .center)
+                    .shadow(color: photo != nil ? .black.opacity(0.55) : .clear, radius: 1.5, y: 0.5)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo != nil ? .topLeading : .center)
                     .padding(photo != nil ? 5 : 0)
                 if photo != nil, shade > 0, !inCircle {
                     // The mark, small, in the corner: in its shade, on a
                     // ring of paper so it reads over any photograph.
                     Circle()
-                        .fill(Room.ground)
+                        .fill(BookPaper.page)
                         .frame(width: 11, height: 11)
                         .overlay(Circle().fill(ink.opacity(shade)).padding(2))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                         .padding(5)
                 }
                 if inCircle, let writers = day?.writers, !writers.isEmpty {
-                    // Along the top: the foot is the numeral's.
                     faces(writers)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo != nil ? .top : .bottom)
-                        .padding(photo != nil ? .top : .bottom, 4)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, 4)
                 }
                 if cell.row.when == .today {
                     RoundedRectangle(cornerRadius: Self.radius + 1, style: .continuous)
@@ -543,10 +559,10 @@ struct MonthCellView: View {
 
     private func numberInk(ink: Color, photo: Bool, shade: Double) -> Color {
         if photo { return .white }
-        if shade > 0.5 { return Room.ground }
+        if shade > 0.5 { return BookPaper.page }
         if shade > 0 || cell.row.when == .today { return ink }
         // A day with nothing in it: its number faint.
-        return Room.muted.opacity(0.75)
+        return BookPaper.quiet.opacity(0.75)
     }
 
     /// Who wrote, as small faces overlapping along the foot: as many as
@@ -558,7 +574,7 @@ struct MonthCellView: View {
         return HStack(spacing: -4) {
             ForEach(Array(writers.prefix(room).enumerated()), id: \.offset) { _, writer in
                 AvatarView(url: writer.avatarUrl, name: writer.displayName, size: size, circular: true)
-                    .overlay(Circle().strokeBorder(Room.ground, lineWidth: 1))
+                    .overlay(Circle().strokeBorder(BookPaper.page, lineWidth: 1))
             }
         }
     }
@@ -586,7 +602,7 @@ struct TodaysRow: View {
             if row.takesAMark {
                 Text(MarkSheet.question)
                     .font(Font(BookHand.font(18)))
-                    .foregroundStyle(Room.muted)
+                    .foregroundStyle(BookPaper.quiet)
                     .accessibilityHidden(true)
             }
             HStack(spacing: 0) {

@@ -44,7 +44,7 @@ enum PrintStock {
     static let paper = Color(UIColor { traits in
         traits.userInterfaceStyle == .dark
             ? UIColor(red: 0.74, green: 0.71, blue: 0.66, alpha: 1)
-            : Tokens.sheetWhite.resolved(dark: false)
+            : Tokens.surfacePage.resolved(dark: false)
     })
     /// Inside a print's border the photo's own corners are barely rounded:
     /// a print is cut, not molded.

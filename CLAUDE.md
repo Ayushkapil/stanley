@@ -337,70 +337,46 @@ guarded by tests; treat a change to any of them as a spec change.
   decision in the same brief; it had been Today), and since build 88 the
   leftmost one: Journal, Today, You, World, Settings. Today is still one
   tap away and still the circle's day, reverse-chronological. Since
-  build 88 it opens on today's page. **Since build 100 the landing is
-  glass** (a product decision: the brief of 2026-12-03, "Replace the
-  Journal landing with the glass version and delete the paper page";
-  boards G1 to G3; `GlassLanding.swift`, `Glass.swift`). It replaces build
-  99's page at rest (boards R1 to R3), which is deleted, not flagged off:
-  the swipe-up sheet, the swipe down into the month, the first-run hints,
-  and the rendered paper page (its stack, lit and sunk edges, ruled
-  lines, every paper token and the three stocks). **Two paper objects
-  survive, both on the cover only**: the page block at the fore edge and
-  the ribbon that shows the book is held at today.
-  - **The room** is near white (near black by night) with the circle's
-    three newest photographs behind it, blurred far past recognition,
-    rendered once and kept as an image (`RoomImage`), pressed into a
-    narrow band (0.94 to 0.985 by day, 0.07 to 0.15 by night) so every
-    ink keeps 4.5:1. No photographs: the plain room, no substitute.
-  - **The day** sits top left in a glass pill, the weekday in the hand
-    and the date in tracked caps; a tap opens the month (build 90's
-    calendar, `MonthCalendar.swift`).
-  - **The book** is one slab of glass tinted by its own cover photograph
-    (`CoverTint`), its title in the hand, its name in tracked caps at the
-    foot: the visible twin of the swipe across to the other books, which
-    VoiceOver also has as Next Book and Previous Book. A 10pt sliver of
-    the next book's glass at the right (decorative, hidden from
-    VoiceOver).
-  - **One line beneath the book for what happened while you were away**,
-    in the hand, and simply not there on a quiet day. **Only pages
-    written by others since you last opened that book are news**: the
-    day's standing question is not, and letters aren't on the line
-    (they keep their own place). Faces and at most two names (build 89
-    took out "and others"), **never a count**. What's "unread" is kept
-    on the phone alone (`LandingSeen` in `LandingNews.swift`); the
-    server is never told what anyone has read. A quieted circle has no
-    line.
-  - **The plus** is 64pt of glass.
-  - **The dock** is permanent and floating, inset from the edges, never
-    full width: along the bottom on an iPhone, standing on the right
-    edge on the Duo's inner display (`FloatingDock`, `DockPlacement`).
-    The same tabs in the same order by the same names. Each is a real
-    44pt button, labelled; from AX3 up the labels drop and the Large
-    Content Viewer carries the names.
-  - **The calendar** opens on the month you're in: a day with a
-    photograph shows it, a day with only a mark shows that ink, a day
-    with nothing shows nothing; a tap opens the day. White numerals on a
-    photo sit over a dark scrim. VoiceOver reads the day and what's on
-    it ("the third of November, a photograph"), never a count.
-  - **A day** (G3) has no sheet under anything: handwriting and
-    photographs directly on the room, the gap between people the only
-    separator, photographs laid at a slight angle with a real cast
-    shadow, never gridded. Names (and times, where there are any) are the
-    only tracked caps.
-  **Glass is chrome and nothing else** (Quiet Warmth's rule since build
-  100: "Chrome floats. Nothing else is a surface."): never the
-  photographs or the handwriting, never a live blur of a live or
-  scrolling view, never more than two blurred materials stacked. **Reduce
-  Transparency** turns every glass surface opaque near white (near
-  black) with a hairline; **Increase Contrast** raises the glass edge to
-  full and darkens ink-muted; **Reduce Motion** gets a 0.2s ease instead
-  of the spring (response 0.45, damping 0.82). **The cover detail
-  stays** (board 2: the cover large, last written, this week's marks,
-  and the menu: change photo, rename, cover colour, "Use Automatic
-  Photo", which ranks nothing), reached from **the book's name at the
-  month's foot** (`CoverDetail` in `JournalCovers.swift`). **Today keeps
-  its own tab for now** (build 99's brief): it overlaps the Journal's
-  landing, that's known and accepted, and it's revisited only if the feed
+  build 88 it opens on today's page (board L2), and **since build 99 the
+  page is all there is at rest** (the brief of 2026-12-02, "Rebuild the
+  Journal landing as one page and three gestures"; boards R1 to R3;
+  `JournalRest.swift`). The day is written at the top of the page in the
+  hand ("Wednesday", "the second of December" beneath); no book row, no
+  strip, no inks, no tab bar. The page keeps its stack, lit edge and
+  depth, its number, and the three type tiers. A 10pt sliver of the next
+  book's paper at the right is the only sign of the books (decorative,
+  hidden from VoiceOver). **Three gestures, each with a visible twin;
+  nothing is reachable only by a gesture**, and each is also a VoiceOver
+  action on the page:
+  - **Across: the other books.** Each book is its own paper stock
+    (`Tokens.Stock`: rhodia, ledger, laid, in turn), so no label says
+    which. Twin: the book's name in the cover detail.
+  - **Down: the month** (board R3; build 90's calendar,
+    `MonthCalendar.swift`, the next rule), the same page pulled back, one
+    surface, never a cross-fade. Twin: a tap on the date.
+  - **Up: what happened while you were away** (board R2): a sheet that
+    follows the finger and brings the tab bar with it. Twin: a chevron
+    over the day, **shown only when there's something new** (no news, no
+    chevron, and the sheet holds only the tab bar), and a grabber always
+    under the page (Ayush's answer). Its rows are build 88's strip (who
+    wrote, a letter, the day's question), as faces and **at most two
+    names** (build 89 took out "and others", a worded count), **never a
+    count**. The sheet traps VoiceOver's focus and gives it back to the
+    page.
+  Springs are response 0.45, damping 0.82 (a short ease under Reduce
+  Motion). The three swipes are shown once, on first run, and never
+  again (`stanley.landingHints`). What's "unread" is kept on the phone
+  alone (`LandingSeen`); the server is never told what anyone has read.
+  **The cover deck is gone** (build 99, the same brief): its screen of
+  covers was a second way across the books, which the swipe and its twin
+  already are, and it put a screen between the person and the page. **The
+  cover detail stays** (board 2: the cover large, last written, this
+  week's marks, and the menu: change photo, rename, cover colour, "Use
+  Automatic Photo", which ranks nothing, Ayush's answer), reached only
+  from its one entry point, **the book's name at the month's foot**
+  (`CoverDetail` in `JournalCovers.swift`). **Today keeps its own tab
+  for now** (the same brief): it overlaps the Journal's page and its
+  sheet, that's known and accepted, and it's revisited only if the feed
   goes unused. **Your own book's calendar
   shows your own days, including the photos you posted to circles, while
   each book shows only its own pages**: the two are deliberately
@@ -716,15 +692,14 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   and in `ios/Shared/` `JournalInk.swift` (`Ink`, `BookPaper`, `BookHand`)
   and `JournalWidget.swift` (the Journal widget's snapshot and views);
   its feed is in `WidgetFeed.swift`, its widget in `StanleyWidgets.swift`
-- Build 100, the glass Journal: `Glass.swift` (the room rendered once,
-  `RoomImage` and `RoomBackdrop`; `CoverTint`; the dock, `FloatingDock`
-  and `DockPlacement`; `GlassMotion`), `GlassLanding.swift` (the day
-  pill, the slab, the sliver, the news line, the plus, the VoiceOver
-  actions), `LandingNews.swift` (what's new: `LandingSeen`),
-  `JournalLanding.swift` (the news line's rows), `JournalRestWords.swift`
-  (the landing's and cover detail's words, Foundation only for the
-  tests), `CoverDetail` in `JournalCovers.swift`. Build 99's
-  `JournalRest.swift` and `PagePaper.swift` are deleted
+- Build 99, the Journal at rest: `JournalRest.swift` (the page, the
+  books beside it and their sliver, the month it pulls back into, the
+  sheet of what's new, the twins, the VoiceOver actions, the first-run
+  hints; `RestGeometry`), `JournalRestWords.swift` (its words and the
+  cover detail's, Foundation only for the tests), `CoverDetail` in
+  `JournalCovers.swift` (the deck is deleted), `JournalLanding.swift`
+  (now only the sheet's rows), `Tokens.Stock` in `ios/Shared/Tokens.swift`
+  (the three paper stocks)
 - Build 87: `Shelf.swift` (which pages are in which book, turns that
   stop at a book's ends), `PagePlacement.swift` (where a page's photos
   lie), `PageWeight.swift` (a page's mass: lag, momentum, the give at

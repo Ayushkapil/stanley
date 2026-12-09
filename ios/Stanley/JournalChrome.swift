@@ -196,6 +196,34 @@ struct JournalToolbar: ViewModifier {
     }
 }
 
+/// Under the tab bar on the Journal tab: material, with a hairline along
+/// its top edge. In daylight the material is laid over a wash of the
+/// page's paper: iOS 26's bar takes its light or dark from what's beneath
+/// it, and over a dark cover photo it went dark and the selected tab's ink
+/// vanished (the trouble of builds 31 and 39).
+struct TabBarGlass: View {
+    @Environment(\.colorScheme) private var colorScheme
+    let height: CGFloat
+    /// What it's a frosted wash of: the page's paper in a book, the room's
+    /// floor on the covers.
+    var base: Color = BookPaper.page
+
+    var body: some View {
+        let dark = colorScheme == .dark
+        Rectangle()
+            .fill(dark ? Color.black.opacity(0.35) : base.opacity(0.82))
+            .overlay(Rectangle().fill(.ultraThinMaterial))
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12))
+                    .frame(height: 0.5)
+            }
+            .frame(height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// A journal's notice while Stanley is open (build 57): words on a capsule
 /// of glass sliding down from the top, "Aryan wrote you a page" or "Aryan
 /// sent you a letter" (build 59; build 57's "wrote in" a circle is gone),

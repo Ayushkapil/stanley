@@ -54,32 +54,29 @@ enum Ink: String, CaseIterable, Codable, Identifiable {
     var color: Color { Color(ui) }
 }
 
-/// The room (build 100), where everything that isn't chrome lies: the
-/// page's words and photographs sit straight on it, with no sheet under
-/// them. It was `BookPaper` and `PagePaper`, a sheet of paper on a desk,
-/// until build 100 took the paper away.
-enum Room {
-    static let groundUI = Tokens.room.ui
-    static let ground = Color(groundUI)
+/// The book's paper, from the tokens (build 98; it was a warm cream): a
+/// sheet of surface-page, by day a cool white and at night a near-black a
+/// step up from the room, so a page still reads as paper.
+enum BookPaper {
+    static let pageUI = Tokens.surfacePage.ui
+    static let page = Color(pageUI)
 
-    /// Dividers, and the lines of the writing view.
-    static let hairlineUI = Tokens.hairline.ui
-    static let hairline = Color(hairlineUI)
+    /// The ruled lines: the hairline.
+    static let ruleUI = Tokens.hairline.ui
+    static let rule = Color(ruleUI)
 
-    /// What isn't the writer's ink: a page number, a week's dates, the
-    /// tracked capitals (the app's own secondary).
-    static let mutedUI = TextTone.secondaryUI
-    static let muted = Color(mutedUI)
+    /// What's printed on the page and isn't the writer's ink: a page
+    /// number, a week's dates. The app's own secondary (build 67; it was a
+    /// copy of the old one, #8A8580 and, at night, #6B6560 at 3.2:1).
+    static let quietUI = TextTone.secondaryUI
+    static let quiet = Color(quietUI)
 
-    /// The small tracked capitals of names and times (`ink-strong-small`).
-    static let capsUI = Tokens.inkStrongSmall.ui
-    static let caps = Color(capsUI)
-}
-
-extension Ink {
-    /// The ink as the room has it.
-    var pageUI: UIColor { ui }
-    var pageColor: Color { Color(pageUI) }
+    /// The page under this one, where its edge shows at the right: the
+    /// stack's first sheet.
+    static let next = Tokens.stack1.color
+    /// The rest of the book seen edge-on: every page behind, stacked (the
+    /// block's shadowed stripe).
+    static let edge = Tokens.edgeDark.color
 }
 
 /// The hand a page is written in, as UIKit needs it: the app lays a page

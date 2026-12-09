@@ -1,21 +1,18 @@
 import SwiftUI
 import UIKit
 
-/// The palette's tokens, as the design system has them (build 100): the
-/// Quiet Warmth design system's `tokens.json` of 3 December 2026, which is
-/// the source of truth for every colour in the app. Build 100 took the
-/// palette's own hue out: near white and near black, no cream, no blue
-/// cast. The room takes what colour it has from the circle's own
-/// photographs, far out of focus (`RoomImage`), and chrome is glass over
-/// it. "Chrome floats. Nothing else is a surface." The paper stocks and
-/// the page's stack (builds 96 to 99) are gone.
+/// The palette's tokens, as the design system has them (build 98): the
+/// Quiet Warmth design system's `tokens.json` of 2 December 2026, which is
+/// the source of truth for every colour in the app. The light palette
+/// moved from warm cream to a cool white (a Rhodia pad in a blue-grey
+/// room), dark cooled to match, and the second pen is violet.
 ///
-/// Every colour the app's own chrome is drawn in comes from here;
-/// `TextTone`, `Atmosphere.Palette.plain`, and `Room` are
-/// names for these. What isn't here on purpose: Rain (a look the system
-/// doesn't have), a person's own colours (their mention tone, a letter's
-/// stock, a sticky note), the highlighter, and the system's own status
-/// colours.
+/// Every colour the app's own chrome and paper are drawn in comes from
+/// here; `TextTone`, `Atmosphere.Palette.plain`, `PagePaper` and
+/// `BookPaper` are names for these. What isn't here on purpose: Rain
+/// (a look the system doesn't have), a person's own colours (their
+/// mention tone, a letter's stock, a sticky note), the highlighter, and
+/// the system's own status colours.
 ///
 /// `CoverField` (Foundation only, for its tests) keeps its own copies of
 /// the few it needs, named after these.
@@ -42,60 +39,109 @@ enum Tokens {
         func color(dark isDark: Bool) -> Color { Color(resolved(dark: isDark)) }
     }
 
-    // MARK: the room
+    // MARK: surfaces
 
     /// The room: behind every screen that isn't the photo gallery.
-    static let room = Pair(light: 0xF5F5F6, dark: 0x121214)
+    static let surfacePaper = Pair(light: 0xEFF1F4, dark: 0x0D0F13)
+    /// A sheet of paper: journal pages, letters, the mood sheet.
+    static let surfacePage = Pair(light: 0xFCFCFE, dark: 0x15171C)
     /// The ground behind photographs; pure black at night.
-    static let surfaceSunk = Pair(light: 0xE6E6E8, dark: 0x000000)
+    static let surfaceSunk = Pair(light: 0xDEE0E4, dark: 0x000000)
 
     // MARK: ink
 
     /// Primary text, and the dark fills that read as ink.
-    static let ink = Pair(light: 0x222326, dark: 0xEAEAEC)
+    static let ink = Pair(light: 0x21242C, dark: 0xE9EBF0)
     /// Secondary text, dates, captions, page numbers, placeholders.
-    static let inkMuted = Pair(light: 0x6B6C70, dark: 0xA2A3A7)
-    /// `inkMuted` under Increase Contrast.
-    static let inkMutedContrast = Pair(light: 0x55565A, dark: 0xC2C3C7)
-    /// The small tracked capitals: names, times, the day's date.
-    static let inkStrongSmall = Pair(light: 0x595B61, dark: 0xB4B5B9)
+    static let inkMuted = Pair(light: 0x656972, dark: 0xA3A7B2)
     /// Marks, never words: deliberately below 4.5:1.
-    static let inkFaint = Pair(light: 0xA8A9AD, dark: 0x66676B)
+    static let inkFaint = Pair(light: 0xA9ADB6, dark: 0x666A74)
 
     // MARK: lines and glass
 
-    /// Rules and dividers: rgba(34,35,38,0.14), white at 0.12.
-    static let hairline = Pair(light: 0x222326, dark: 0xFFFFFF, lightAlpha: 0.14, darkAlpha: 0.12)
-    /// The fill of floating chrome: white at 0.56, at 0.10.
-    static let glassFill = Pair(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.56, darkAlpha: 0.10)
-    /// Glass's 0.5pt inset stroke: white at 0.95, at 0.18.
-    static let glassEdge = Pair(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.95, darkAlpha: 0.18)
-    /// The edge under Increase Contrast: full.
-    static let glassEdgeContrast = Pair(light: 0xFFFFFF, dark: 0xFFFFFF)
-    /// Glass under Reduce Transparency: opaque, with a hairline.
-    static let glassOpaque = Pair(light: 0xFBFBFC, dark: 0x1E1E21)
-
-    // MARK: the cover's two paper objects
-
-    /// The page block's sheets at the cover's fore edge, and nothing else.
-    static let sheetWhite = Pair(light: 0xFFFFFF, dark: 0x1A1A1D)
-    /// The page block's shaded ends.
-    static let pageBlockShade = Pair(light: 0xE6E7EA, dark: 0x2A2A2E)
-    /// The ribbon held at today, and its cut foot.
-    static let ribbon = Pair(light: 0xC9CBD1, dark: 0x5C5E64)
-    static let ribbonFoot = Pair(light: 0xA8ABB3, dark: 0x45474C)
+    /// Rules and dividers on paper: rgba(80,84,96,0.18), white at 0.12.
+    static let hairline = Pair(light: 0x505460, dark: 0xFFFFFF, lightAlpha: 0.18, darkAlpha: 0.12)
+    /// The fill of floating chrome: rgba(252,253,255,0.55), white at 0.08.
+    static let glassFill = Pair(light: 0xFCFDFF, dark: 0xFFFFFF, lightAlpha: 0.55, darkAlpha: 0.08)
+    /// Glass's 0.5pt inset stroke: white at 0.92, at 0.16.
+    static let glassEdge = Pair(light: 0xFFFFFF, dark: 0xFFFFFF, lightAlpha: 0.92, darkAlpha: 0.16)
 
     // MARK: the covers, the pens, the kept mark
 
     /// A journal's field when it has no photo yet.
-    static let boardDefault = Pair(light: 0x5A5B60, dark: 0x626368)
-    static let penBlack = Pair(light: 0x1A1B1E, dark: 0xE8E8EA)
+    static let boardDefault = Pair(light: 0x4E5668, dark: 0x5A6176)
+    static let penBlack = Pair(light: 0x1A1C22, dark: 0xE7E9EE)
     static let penViolet = Pair(light: 0x75679C, dark: 0xA99ED1)
-    static let penRed = Pair(light: 0xA9503F, dark: 0xD9765F)
+    static let penRed = Pair(light: 0xB55A4B, dark: 0xD9765F)
     /// The filled heart; the only saturated colour the chrome uses.
     static let signalKept = Pair(light: 0xB55A4B, dark: 0xD07E6C)
-    /// Under white numerals on a photograph: rgba(20,21,24,0.62).
-    static let scrim = Pair(light: 0x141518, dark: 0x141518, lightAlpha: 0.62, darkAlpha: 0.62)
+
+    // MARK: the page's stack
+
+    /// The sheet directly beneath the page, the second, the third.
+    static let stack1 = Pair(light: 0xF1F2F6, dark: 0x1C1F25)
+    static let stack2 = Pair(light: 0xE3E5EB, dark: 0x23262E)
+    static let stack3 = Pair(light: 0xD3D6DD, dark: 0x2B2F38)
+    /// The page block's two stripes down the outer edge.
+    static let edgeLight = Pair(light: 0xFDFDFF, dark: 0x3A3F4A)
+    static let edgeDark = Pair(light: 0xD5D8DF, dark: 0x15171C)
+
+    // MARK: paper stocks (build 99)
+
+    /// A book's paper (build 99): each book is a different stock, so the
+    /// paper changing under the thumb says which book it is, with no label.
+    /// Rhodia is the page and stack above; Ledger is a green-tinted ledger
+    /// sheet, Laid a cream laid sheet. Every page passes 4.5:1 for ink,
+    /// ink-muted and both pens in both rooms (the red pen, the closest, at
+    /// 4.51 on Ledger and 4.53 on Laid by day), so the tint is in the edge
+    /// and the sheets under the page more than in the page itself.
+    struct Stock: Equatable, Hashable, Sendable {
+        let name: String
+        let page: Pair
+        let stack1: Pair
+        let stack2: Pair
+        let stack3: Pair
+        let edgeLight: Pair
+        let edgeDark: Pair
+
+        static func == (a: Stock, b: Stock) -> Bool { a.name == b.name }
+        func hash(into hasher: inout Hasher) { hasher.combine(name) }
+    }
+
+    static let rhodia = Stock(
+        name: "rhodia", page: surfacePage, stack1: stack1, stack2: stack2, stack3: stack3,
+        edgeLight: edgeLight, edgeDark: edgeDark
+    )
+    static let ledger = Stock(
+        name: "ledger",
+        page: Pair(light: 0xF4FFF2, dark: 0x131A15),
+        stack1: Pair(light: 0xE9F3E7, dark: 0x1A221C),
+        stack2: Pair(light: 0xDAE6D8, dark: 0x212A23),
+        stack3: Pair(light: 0xC9D7C7, dark: 0x29342B),
+        edgeLight: Pair(light: 0xF9FFF8, dark: 0x384639),
+        edgeDark: Pair(light: 0xCAD8C8, dark: 0x131A15)
+    )
+    static let laid = Stock(
+        name: "laid",
+        page: Pair(light: 0xFFFDEB, dark: 0x1B1814),
+        stack1: Pair(light: 0xF6F1DE, dark: 0x221E19),
+        stack2: Pair(light: 0xEAE3CC, dark: 0x2A251F),
+        stack3: Pair(light: 0xDCD3B9, dark: 0x332D26),
+        edgeLight: Pair(light: 0xFFFEF5, dark: 0x474035),
+        edgeDark: Pair(light: 0xDDD4BB, dark: 0x1B1814)
+    )
+    static let stocks = [rhodia, ledger, laid]
+
+    /// The stock of the book at `index` of `count` on the shelf: in turn,
+    /// and never the same as either neighbour when the shelf wraps round.
+    static func stock(at index: Int, of count: Int) -> Stock {
+        var choice = index % 3
+        if count > 1, index == count - 1, count % 3 == 1 {
+            // The last book wraps round to the first (Rhodia): not the same.
+            choice = (index - 1) % 3 == 1 ? 2 : 1
+        }
+        return stocks[choice]
+    }
 
     // MARK: shadows (one value, both rooms)
 
@@ -111,12 +157,14 @@ enum Tokens {
         var color: Color { Color(ui) }
     }
 
-    /// A card: 0 26px 50px -24px rgba(20,21,24,0.60).
-    static let shadowCard = Shadow(y: 26, blur: 50, spread: -24, rgb: 0x141518, alpha: 0.60)
-    /// Glass (by day only): 0 6px 18px -8px rgba(34,35,38,0.40).
-    static let shadowGlass = Shadow(y: 6, blur: 18, spread: -8, rgb: 0x222326, alpha: 0.40)
-    /// A photograph laid on the room: 0 10px 22px -12px rgba(34,35,38,0.45).
-    static let shadowPhoto = Shadow(y: 10, blur: 22, spread: -12, rgb: 0x222326, alpha: 0.45)
+    /// The page on its stack: 0 14px 26px -16px rgba(26,30,40,0.60).
+    static let shadowStack = Shadow(y: 14, blur: 26, spread: -16, rgb: 0x1A1E28, alpha: 0.60)
+    /// A card: 0 26px 50px -24px rgba(26,30,40,0.78).
+    static let shadowCard = Shadow(y: 26, blur: 50, spread: -24, rgb: 0x1A1E28, alpha: 0.78)
+    /// Glass (by day only): 0 6px 18px -8px rgba(50,54,64,0.45).
+    static let shadowGlass = Shadow(y: 6, blur: 18, spread: -8, rgb: 0x323640, alpha: 0.45)
+    /// A photo on paper: 0 2px 5px rgba(50,54,64,0.20).
+    static let shadowPhoto = Shadow(y: 2, blur: 5, spread: 0, rgb: 0x323640, alpha: 0.20)
 
     static func rgb(_ hex: UInt32, alpha: CGFloat = 1) -> UIColor {
         UIColor(

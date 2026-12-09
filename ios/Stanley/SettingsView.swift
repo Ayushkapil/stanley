@@ -12,6 +12,7 @@ struct SettingsView: View {
     @AppStorage("stanley.appearance") private var appearance = "system"
     @AppStorage("stanley.atmosphere") private var atmosphere = "auto"
     @AppStorage("stanley.appLock") private var appLock = false
+    @AppStorage(RuledPaper.key) private var ruledPaper = false
 
     @Environment(\.horizontalSizeClass) private var hSizeClass
     private var density: Density { Density(hSizeClass) }
@@ -179,10 +180,12 @@ struct SettingsView: View {
                 }
                 .foregroundStyle(.primary)
             }
+            Toggle("Ruled lines", isOn: $ruledPaper)
+                .tint(palette.toggle)
         } header: {
             Text("Journal").smallCaps(11)
         } footer: {
-            Text("Your journal is yours alone: nobody else sees its pages or its name.")
+            Text("Your journal is yours alone: nobody else sees its pages or its name. Ruled lines puts faint lines on the written pages of every journal; without them a page is blank paper.")
         }
     }
 

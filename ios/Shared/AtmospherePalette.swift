@@ -59,19 +59,19 @@ extension Atmosphere.Palette {
     /// One step up from black, for the rows of a grouped list in Rain's dark.
     private static let darkRow = UIColor(hex: 0x1A1A1A)
 
-    /// Light and Dark, from the tokens (build 100): the floor is the room,
-    /// a card or a row is glass made opaque (at night there are no cards,
-    /// so the card is the room again), the edge is the hairline, and the
-    /// accent is the ink. The switch at night
+    /// Light and Dark, from the tokens (build 98): the room is
+    /// surface-paper, a card or a row is a sheet of surface-page on it (at
+    /// night there are no cards, so the card is the room again), the edge
+    /// is the hairline, and the accent is the ink. The switch at night
     /// stays the system's green: the night's ink is near white and would
     /// hide its knob, and the tokens have nothing for it.
     static let plain = Self(
         accent: adaptive(light: Tokens.ink.resolved(dark: false), dark: Tokens.ink.resolved(dark: true)),
-        ink: adaptive(light: Tokens.room.resolved(dark: false), dark: Tokens.room.resolved(dark: true)),
-        floor: adaptive(light: Tokens.room.resolved(dark: false), dark: Tokens.room.resolved(dark: true)),
-        card: adaptive(light: Tokens.glassOpaque.resolved(dark: false), dark: Tokens.room.resolved(dark: true)),
+        ink: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePage.resolved(dark: true)),
+        floor: adaptive(light: Tokens.surfacePaper.resolved(dark: false), dark: Tokens.surfacePaper.resolved(dark: true)),
+        card: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePaper.resolved(dark: true)),
         edge: adaptive(light: Tokens.hairline.resolved(dark: false), dark: Tokens.hairline.resolved(dark: true)),
-        row: adaptive(light: Tokens.glassOpaque.resolved(dark: false), dark: Tokens.glassOpaque.resolved(dark: true)),
+        row: adaptive(light: Tokens.surfacePage.resolved(dark: false), dark: Tokens.surfacePage.resolved(dark: true)),
         toggle: adaptive(light: Tokens.ink.resolved(dark: false), dark: .systemGreen)
     )
 

@@ -6,7 +6,7 @@ import SwiftUI
 /// note is paper on the board, and the ink stays dark on it.
 enum NotePaper {
     static func base(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Tokens.pageBlockShade.color(dark: false) : Tokens.sheetWhite.color(dark: false)
+        scheme == .dark ? Tokens.stack3.color(dark: false) : Tokens.surfacePage.color(dark: false)
     }
 
     /// The blank note that asks for yours: sticky-note yellow.
@@ -17,7 +17,7 @@ enum NotePaper {
     /// A note on the circle's board (build 44): a page in daylight; in the
     /// dark a step up from the black, not paper under a lamp (surface-page).
     static func board(_ scheme: ColorScheme) -> Color {
-        Tokens.glassOpaque.color(dark: scheme == .dark)
+        Tokens.surfacePage.color(dark: scheme == .dark)
     }
 
     /// The words on a board note: the note's ink in daylight, ink at night.
@@ -46,7 +46,7 @@ struct Tape: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 1.5, style: .continuous)
         shape
-            .fill(Tokens.sheetWhite.color(dark: false).opacity(colorScheme == .dark ? 0.55 : 0.62))
+            .fill(Tokens.surfacePage.color(dark: false).opacity(colorScheme == .dark ? 0.55 : 0.62))
             .overlay(
                 LinearGradient(
                     colors: [.white.opacity(0.35), .clear, .white.opacity(0.15)],
