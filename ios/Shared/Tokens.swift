@@ -86,63 +86,6 @@ enum Tokens {
     static let edgeLight = Pair(light: 0xFDFDFF, dark: 0x3A3F4A)
     static let edgeDark = Pair(light: 0xD5D8DF, dark: 0x15171C)
 
-    // MARK: paper stocks (build 99)
-
-    /// A book's paper (build 99): each book is a different stock, so the
-    /// paper changing under the thumb says which book it is, with no label.
-    /// Rhodia is the page and stack above; Ledger is a green-tinted ledger
-    /// sheet, Laid a cream laid sheet. Every page passes 4.5:1 for ink,
-    /// ink-muted and both pens in both rooms (the red pen, the closest, at
-    /// 4.51 on Ledger and 4.53 on Laid by day), so the tint is in the edge
-    /// and the sheets under the page more than in the page itself.
-    struct Stock: Equatable, Hashable, Sendable {
-        let name: String
-        let page: Pair
-        let stack1: Pair
-        let stack2: Pair
-        let stack3: Pair
-        let edgeLight: Pair
-        let edgeDark: Pair
-
-        static func == (a: Stock, b: Stock) -> Bool { a.name == b.name }
-        func hash(into hasher: inout Hasher) { hasher.combine(name) }
-    }
-
-    static let rhodia = Stock(
-        name: "rhodia", page: surfacePage, stack1: stack1, stack2: stack2, stack3: stack3,
-        edgeLight: edgeLight, edgeDark: edgeDark
-    )
-    static let ledger = Stock(
-        name: "ledger",
-        page: Pair(light: 0xF4FFF2, dark: 0x131A15),
-        stack1: Pair(light: 0xE9F3E7, dark: 0x1A221C),
-        stack2: Pair(light: 0xDAE6D8, dark: 0x212A23),
-        stack3: Pair(light: 0xC9D7C7, dark: 0x29342B),
-        edgeLight: Pair(light: 0xF9FFF8, dark: 0x384639),
-        edgeDark: Pair(light: 0xCAD8C8, dark: 0x131A15)
-    )
-    static let laid = Stock(
-        name: "laid",
-        page: Pair(light: 0xFFFDEB, dark: 0x1B1814),
-        stack1: Pair(light: 0xF6F1DE, dark: 0x221E19),
-        stack2: Pair(light: 0xEAE3CC, dark: 0x2A251F),
-        stack3: Pair(light: 0xDCD3B9, dark: 0x332D26),
-        edgeLight: Pair(light: 0xFFFEF5, dark: 0x474035),
-        edgeDark: Pair(light: 0xDDD4BB, dark: 0x1B1814)
-    )
-    static let stocks = [rhodia, ledger, laid]
-
-    /// The stock of the book at `index` of `count` on the shelf: in turn,
-    /// and never the same as either neighbour when the shelf wraps round.
-    static func stock(at index: Int, of count: Int) -> Stock {
-        var choice = index % 3
-        if count > 1, index == count - 1, count % 3 == 1 {
-            // The last book wraps round to the first (Rhodia): not the same.
-            choice = (index - 1) % 3 == 1 ? 2 : 1
-        }
-        return stocks[choice]
-    }
-
     // MARK: shadows (one value, both rooms)
 
     /// A CSS box-shadow, as Core Graphics can draw it: the caster inset by

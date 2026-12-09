@@ -10,8 +10,8 @@ gestures are *holding* (a private act of keeping, never counted),
 (answered privately, read together; daily since build 85, it was weekly) and, since build 42, a
 monthly *letter to the circle* (unsigned, opened together). Beside the circle, since build 45,
 each person has a private **journal kept as a book** (their own pages, what they've held, letters opened,
-weekly reflections; since build 99 the Journal tab is today's page and nothing else, with three gestures, each with a
-visible twin: across for the other books, down for the month, up for what's new), which nobody else ever sees
+weekly reflections; since build 88 the Journal tab opens on today's page in the book chosen, with a row of the books,
+yours and then one for each circle, beneath it; the covers of build 54 are a tap away), which nobody else ever sees
 unless they choose to share a page: since build 51 a page can be put in the circle's **shared journal**, read there as
 facing pages, two people's pages from the same day, and since build 52 shared with **one person** in the circle instead.
 Also since build 52 a person may fill one of **five unlabelled dots** for their day, kept for them alone; since
@@ -336,48 +336,20 @@ guarded by tests; treat a change to any of them as a spec change.
 - **The Journal tab is the one the app opens to** (build 81, a product
   decision in the same brief; it had been Today), and since build 88 the
   leftmost one: Journal, Today, You, World, Settings. Today is still one
-  tap away and still the circle's day, reverse-chronological. Since
-  build 88 it opens on today's page (board L2), and **since build 99 the
-  page is all there is at rest** (the brief of 2026-12-02, "Rebuild the
-  Journal landing as one page and three gestures"; boards R1 to R3;
-  `JournalRest.swift`). The day is written at the top of the page in the
-  hand ("Wednesday", "the second of December" beneath); no book row, no
-  strip, no inks, no tab bar. The page keeps its stack, lit edge and
-  depth, its number, and the three type tiers. A 10pt sliver of the next
-  book's paper at the right is the only sign of the books (decorative,
-  hidden from VoiceOver). **Three gestures, each with a visible twin;
-  nothing is reachable only by a gesture**, and each is also a VoiceOver
-  action on the page:
-  - **Across: the other books.** Each book is its own paper stock
-    (`Tokens.Stock`: rhodia, ledger, laid, in turn), so no label says
-    which. Twin: the book's name in the cover detail.
-  - **Down: the month** (board R3; build 90's calendar,
-    `MonthCalendar.swift`, the next rule), the same page pulled back, one
-    surface, never a cross-fade. Twin: a tap on the date.
-  - **Up: what happened while you were away** (board R2): a sheet that
-    follows the finger and brings the tab bar with it. Twin: a chevron
-    over the day, **shown only when there's something new** (no news, no
-    chevron, and the sheet holds only the tab bar), and a grabber always
-    under the page (Ayush's answer). Its rows are build 88's strip (who
-    wrote, a letter, the day's question), as faces and **at most two
-    names** (build 89 took out "and others", a worded count), **never a
-    count**. The sheet traps VoiceOver's focus and gives it back to the
-    page.
-  Springs are response 0.45, damping 0.82 (a short ease under Reduce
-  Motion). The three swipes are shown once, on first run, and never
-  again (`stanley.landingHints`). What's "unread" is kept on the phone
-  alone (`LandingSeen`); the server is never told what anyone has read.
-  **The cover deck is gone** (build 99, the same brief): its screen of
-  covers was a second way across the books, which the swipe and its twin
-  already are, and it put a screen between the person and the page. **The
-  cover detail stays** (board 2: the cover large, last written, this
-  week's marks, and the menu: change photo, rename, cover colour, "Use
-  Automatic Photo", which ranks nothing, Ayush's answer), reached only
-  from its one entry point, **the book's name at the month's foot**
-  (`CoverDetail` in `JournalCovers.swift`). **Today keeps its own tab
-  for now** (the same brief): it overlaps the Journal's page and its
-  sheet, that's known and accepted, and it's revisited only if the feed
-  goes unused. **Your own book's calendar
+  tap away and still the circle's day, reverse-chronological. **Since
+  build 88 it opens on today's page, not the covers** (the brief of
+  2026-11-29, "Make the Journal tab open on today's page"; board L2): the
+  page shown is always today's, in the book chosen from the row beneath
+  it, and under that a "while you were away" strip (who wrote, a letter,
+  the day's question), as faces and **at most two names** (build 89 took
+  out "and others", a worded count; the faces carry the rest), **never a
+  count**. What's
+  "unread" is kept on the phone alone (`LandingSeen`); the server is
+  never told what anyone has read. The covers and an opened cover are
+  demoted, not deleted: a tap on the book's name over the page, or a long
+  press on its card (`JournalLanding.swift`). Since build 90 a tap on the
+  date over the page opens the book's month as a calendar
+  (`MonthCalendar.swift`; the next rule). **Your own book's calendar
   shows your own days, including the photos you posted to circles, while
   each book shows only its own pages**: the two are deliberately
   different, not the merge bug (Ayush, 2026-11-30).
@@ -683,7 +655,7 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   `BookWriting.swift` (`PageWriting`, the ruled text view, the inks and
   the pen in hand, `PageLanding`, build 63's `PromptLine`),
   `WritingPrompts.swift` (build 63: the suggestions and their turn), `JournalCovers.swift` (build 54: the
-  slab; the cover pager went in build 99), `JournalChrome.swift` (build 54: the glass
+  cover pager, the slab), `JournalChrome.swift` (build 54: the glass
   circles, the top bar, the "+", the band under the tab bar; build 52's
   `BookCovers.swift` is deleted), `Moods.swift` (build 52: the five
   dots and the deck's `DaysCard`), `MonthCalendar.swift` (build 90:
@@ -692,14 +664,6 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   and in `ios/Shared/` `JournalInk.swift` (`Ink`, `BookPaper`, `BookHand`)
   and `JournalWidget.swift` (the Journal widget's snapshot and views);
   its feed is in `WidgetFeed.swift`, its widget in `StanleyWidgets.swift`
-- Build 99, the Journal at rest: `JournalRest.swift` (the page, the
-  books beside it and their sliver, the month it pulls back into, the
-  sheet of what's new, the twins, the VoiceOver actions, the first-run
-  hints; `RestGeometry`), `JournalRestWords.swift` (its words and the
-  cover detail's, Foundation only for the tests), `CoverDetail` in
-  `JournalCovers.swift` (the deck is deleted), `JournalLanding.swift`
-  (now only the sheet's rows), `Tokens.Stock` in `ios/Shared/Tokens.swift`
-  (the three paper stocks)
 - Build 87: `Shelf.swift` (which pages are in which book, turns that
   stop at a book's ends), `PagePlacement.swift` (where a page's photos
   lie), `PageWeight.swift` (a page's mass: lag, momentum, the give at
