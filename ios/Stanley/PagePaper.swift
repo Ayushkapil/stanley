@@ -76,11 +76,17 @@ extension Ink {
 /// lifted corner laid on its foot; `lifted` went with the corner.
 struct PaperSheet: View {
     let size: CGSize
+    /// Whether it draws its own edge. Not on the landing (build 103):
+    /// the card there is as tall as the page showing, and draws the one
+    /// edge itself, so a page coming in under it brings no second line.
+    var edged = true
 
     var body: some View {
         PagePaper.shape
             .fill(PagePaper.page)
-            .overlay { PagePaper.shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line) }
+            .overlay {
+                if edged { PagePaper.shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line) }
+            }
             .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)

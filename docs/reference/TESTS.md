@@ -159,7 +159,14 @@ from the editor as laid, and the cursor where the writing starts; since
 build 95, in `WritingPromptTests`, two more: every suggestion fits its
 one line at the default size, at its full size, on the narrowest iPhone
 (measured with the hand, the arrow and the gap the page draws), and the
-measure refuses a suggestion that wouldn't fit).
+measure refuses a suggestion that wouldn't fit); since build 103 the
+landing's page sized to what's on it, `PageFitTests`, eleven (the empty
+day's four lines, a line more for a line more, never taller than the
+room, scrolling only past it, two pages sharing the Duo's room, and
+numbers that aren't numbers), and the flat dock's place, `DockRulesTests`,
+eleven (its frame and each tab's slot from the system bar's, which way
+it runs, where the names go, and nothing drawn when the bar isn't
+found); 171 in all).
 `tests/test_month_build90.py` (build 90, sixteen): each day's
 photograph as the reader can still see it (public life or held, never
 deleted, never across a block), a circle's newest, writers as faces as

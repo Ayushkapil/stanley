@@ -129,17 +129,21 @@ struct BookSheet: View {
     @AppStorage(RuledPaper.key) private var ruled = false
     let layout: BookLayout
     let lined: Bool
+    /// Whether the sheet draws its edge (`PaperSheet.edged`).
+    var edged = true
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PaperSheet(size: CGSize(width: layout.width, height: layout.height))
+            PaperSheet(size: CGSize(width: layout.width, height: layout.height), edged: edged)
             if lined && ruled {
                 Canvas { context, size in
                     var path = Path()
                     for row in 1...layout.rows {
                         let y = (layout.contentTop + CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + EInk.line / 2
-                        path.move(to: CGPoint(x: 0, y: y))
-                        path.addLine(to: CGPoint(x: size.width, y: y))
+                        // Build 103: a rule begins and ends where the
+                        // words do, inside the page, not at its edges.
+                        path.move(to: CGPoint(x: layout.left, y: y))
+                        path.addLine(to: CGPoint(x: layout.right, y: y))
                     }
                     context.stroke(path, with: .color(PagePaper.rule), lineWidth: EInk.line)
                 }
@@ -230,8 +234,8 @@ private struct WaitingCaret: View {
 struct BookPageView: View {
     @Environment(AppState.self) private var state
     @Environment(\.colorScheme) private var colorScheme
-    /// The ink a new page starts in: the last one used, or the one picked
-    /// from the three at the foot of today's blank page.
+    /// The ink a new page starts in: the last one used (the three are
+    /// picked from while writing; the blank page's cursor waits in it).
     @AppStorage(InkWell.key) private var inkRaw = Ink.black.rawValue
     let page: BookPage
     /// Its number, from 1.
@@ -240,15 +244,22 @@ struct BookPageView: View {
     var actions = BookActions()
     /// Off for a thumbnail in the page grid: nothing on it is pressed.
     var live = true
-    /// On the Journal's landing (build 88): the book's name. The inks at
-    /// the foot's left and the number in its corner. The running head it
+    /// On the Journal's landing (build 88): the book's name. The number
+    /// is in the foot's corner there. The running head it
     /// was said in went in build 101; the name is read to VoiceOver
     /// instead (`readAs`).
     var landing: String? = nil
+    /// On the landing since build 103: the page at its tallest, the room
+    /// between the day and the row of books. `layout` there is as tall as
+    /// what's on this page (`BookLayout.fitted`); what's cut for the room
+    /// a page could have (a kept photo's print, a spread's photos) is cut
+    /// for this one, so it's the same size whatever is under it.
+    var cap: BookLayout? = nil
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            BookSheet(layout: layout, lined: page.lined)
+            // The landing's card draws the one edge (build 103).
+            BookSheet(layout: layout, lined: page.lined, edged: landing == nil)
             // Read in the page's order (build 67): its date, where it's
             // shared, what's on it, its number. Left to the stack, the
             // date came after the words.
@@ -295,34 +306,26 @@ struct BookPageView: View {
         return "\(landing). \(page.name). Page \(number)."
     }
 
-    /// The middle of the foot: the page's number when it's read. Today's
-    /// blank page has the three inks there instead, since it's being
-    /// written; a month's opening page has nothing, as in a printed book.
+    /// The middle of the foot: the page's number. A month's opening page
+    /// has nothing, as in a printed book. Until build 103 today's blank
+    /// page had the three inks here; they are the pen's, and are shown
+    /// only while a page is being written (`PageWriting`), so an
+    /// unwritten page at rest has none.
     @ViewBuilder
     private var foot: some View {
         switch page.kind {
         case .chapter, .oursEmpty:
             EmptyView()
         case _ where landing != nil:
-            // The landing (build 88): the inks at the left on today's
-            // blank page, the number in the corner on every page.
-            ZStack(alignment: .topLeading) {
-                if case .today = page.kind, live {
-                    InkPicker(ink: Binding(get: { Ink.named(inkRaw) }, set: { inkRaw = $0.rawValue }))
-                        .position(x: layout.left + 54, y: layout.numberY)
-                }
-                Text("\(number)")
-                    .font(.footnote.monospacedDigit())
-                    .foregroundStyle(PagePaper.secondary)
-                    // Furniture, like the date: it stops growing at AX2,
-                    // where it would otherwise outgrow the foot.
-                    .dynamicTypeSize(...DynamicTypeSize.accessibility2)
-                    .position(x: layout.right - 6, y: layout.numberY)
-                    .accessibilityLabel("Page \(number)")
-            }
-        case .today where live:
-            InkPicker(ink: Binding(get: { Ink.named(inkRaw) }, set: { inkRaw = $0.rawValue }))
-                .position(x: layout.middle, y: layout.numberY)
+            // The landing (build 88): the number in the corner.
+            Text("\(number)")
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(PagePaper.secondary)
+                // Furniture, like the date: it stops growing at AX2,
+                // where it would otherwise outgrow the foot.
+                .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                .position(x: layout.right - 6, y: layout.numberY)
+                .accessibilityLabel("Page \(number)")
         default:
             Text("\(number)")
                 .font(.footnote.monospacedDigit())
@@ -349,11 +352,17 @@ struct BookPageView: View {
         case .letter(let letter):
             pasted { self.letter(letter) }
         case .spread(let spread, let odd):
-            SpreadView(day: page.date, spread: spread, oddOneOut: odd, layout: layout, actions: actions, live: live)
+            SpreadView(
+                day: page.date, spread: spread, oddOneOut: odd, layout: layout, actions: actions, live: live,
+                cap: cap, fit: page.halves
+            )
         case .oursEmpty:
-            SpreadView(day: page.date, spread: nil, layout: layout, actions: actions, live: live)
+            SpreadView(
+                day: page.date, spread: nil, layout: layout, actions: actions, live: live,
+                cap: cap, fit: page.halves
+            )
         case .single(let single):
-            SingleView(page: single, layout: layout, actions: actions, live: live)
+            SingleView(page: single, layout: layout, actions: actions, live: live, cap: cap)
         }
     }
 
@@ -472,16 +481,18 @@ struct BookPageView: View {
     /// under it in a hand.
     private func photo(_ held: HeldPage) -> some View {
         let memory = held.memory
-        let mine = state.myId != nil && held.friend.id == state.myId
         // The print gives up height to the words under it, never the
         // other way.
-        let room = layout.textHeight
-        let width = min(layout.textWidth * 0.84, (room * 0.6) * PhotoShape.aspect)
+        // (On the landing the page is as tall as the print and its words,
+        // build 103, so the print is cut for the room the page could have:
+        // `BookBuilder.stands` measures it the same way.)
+        let cut = BookBuilder.print(room: (cap ?? layout).textHeight, layout: layout)
+        let width = cut.width
         let lean = max(0.7, abs(PrintTilt.degrees(memory.id)) * 1.6) * (number.isMultiple(of: 2) ? 1 : -1)
         let pictures = memory.pictures
         // A day of several photos (build 84) is pasted in as the scrapbook
         // lays it in Today, as tall as one print would be and a little wider.
-        let page = min(layout.textWidth * 0.94, room * 0.6 * Placement.pageAspect)
+        let page = cut.page
         return VStack(alignment: .leading, spacing: 14) {
             Button { actions.openPhoto(held) } label: {
                 if pictures.count > 1 {
@@ -509,7 +520,7 @@ struct BookPageView: View {
                         .foregroundStyle(Ink.black.pageColor)
                         .lineLimit(3)
                 }
-                Text(photoLine(held, mine: mine))
+                Text(BookBuilder.photoLine(held, state: state))
                     .font(.footnote)
                     .foregroundStyle(PagePaper.secondary)
                     .lineLimit(2)
@@ -527,8 +538,6 @@ struct BookPageView: View {
         }
     }
 
-    /// "From Ines · Collins · Climbing Club": whose it was, where, and the
-    /// circle once there's more than one to tell apart.
     /// One photo of a kept day, filling its print.
     private func heldPrint(_ picture: PhotoImage?) -> some View {
         Color.clear
@@ -540,13 +549,6 @@ struct BookPageView: View {
                 }
             }
             .clipped()
-    }
-
-    private func photoLine(_ held: HeldPage, mine: Bool) -> String {
-        var parts = [mine ? "Yours" : "From \(held.friend.displayName)"]
-        if let place = held.memory.location, !place.isEmpty { parts.append(place) }
-        if state.circles.count > 1, let circle = held.memory.circleName { parts.append(circle) }
-        return parts.joined(separator: " · ")
     }
 
     /// An honest absence: where the photo was, and that it was.
@@ -756,9 +758,15 @@ struct SpreadView: View {
     let layout: BookLayout
     let actions: BookActions
     let live: Bool
+    /// The landing (build 103): the page at its tallest, and how tall each
+    /// of the two stands when one lies over the other (`SpreadView.fit`).
+    var cap: BookLayout? = nil
+    var fit: SpreadFit? = nil
 
     /// What a facing page says when nobody's writing is on it.
-    private var facing: String? {
+    private var facing: String? { Self.facing(spread, day: day) }
+
+    static func facing(_ spread: SharedSpread?, day: Date) -> String? {
         guard spread != nil else {
             return "Nobody has written here yet. Tap + and choose “Write to the shared journal”."
         }
@@ -768,7 +776,9 @@ struct SpreadView: View {
     }
 
     /// Wide enough for a book lying open: two pages side by side.
-    private var sideBySide: Bool {
+    private var sideBySide: Bool { Self.sideBySide(layout) }
+
+    static func sideBySide(_ layout: BookLayout) -> Bool {
         #if DEBUG
         // For looking at the open spread on a simulator that can't unfold.
         if ProcessInfo.processInfo.environment["STANLEY_WIDE_SPREAD"] == "1" { return true }
@@ -779,21 +789,122 @@ struct SpreadView: View {
     /// The margins of a page of an open spread: at the book's outer edge
     /// and at the spine. Narrower where the two pages are (the Duo's
     /// inner display with a dock down its side leaves each about 280pt).
-    private func sides(_ half: CGFloat) -> (outer: CGFloat, spine: CGFloat) {
+    private func sides(_ half: CGFloat) -> (outer: CGFloat, spine: CGFloat) { Self.sides(half) }
+
+    static func sides(_ half: CGFloat) -> (outer: CGFloat, spine: CGFloat) {
         half < 320 ? (22, 16) : (30, 22)
     }
+
+    /// The room a page of the spread could have for its words, which its
+    /// photos are cut for: on the landing, the tallest page's.
+    private var room: CGFloat? { cap.map { Self.room($0) } }
+
+    static func room(_ cap: BookLayout) -> CGFloat { cap.textHeight - SharedHalf.foot }
+
+    // MARK: how tall it stands (build 103, the landing)
+
+    /// How far a spread reaches down from the page's first line, `layout`
+    /// being the landing's page at its tallest. Side by side, the taller
+    /// of the two; one over the other, the two and the rule between, each
+    /// as tall as its own words (`halves`). Never more than the page can
+    /// show: past that, a page of the spread scrolls its own words, as it
+    /// always has.
+    static func fit(
+        _ spread: SharedSpread?, oddOneOut: Bool, day: Date, layout: BookLayout, url: (PagePhoto) -> URL?
+    ) -> (natural: CGFloat, halves: SpreadFit?) {
+        let most = layout.textHeight
+        let note = facing(spread, day: day)
+        let wide = sideBySide(layout)
+        let half = ((layout.width - layout.safeLeading) / 2).rounded(.down)
+        let column = wide ? half - sides(half).outer - sides(half).spine : layout.textWidth
+        var left = spread.map { stands($0.left, column: column, layout: layout, url: url) } ?? 0
+        var right: CGFloat = 0
+        if !oddOneOut {
+            if let page = spread?.right {
+                right = stands(page, column: column, layout: layout, url: url)
+            } else if let note {
+                right = stands(note: note, column: column, layout: layout)
+            }
+        }
+        if wide { return (min(max(left, right), most), nil) }
+        (left, right) = PageFit.stacked(left: left, right: right, room: most, gap: gap)
+        return (left + right + (left > 0 && right > 0 ? gap : 0), SpreadFit(left: left, right: right))
+    }
+
+    /// A page for one person: its words, its writer's name and the heart.
+    static func fit(single page: SharedPage, layout: BookLayout, url: (PagePhoto) -> URL?) -> CGFloat {
+        min(stands(page, column: layout.textWidth, layout: layout, url: url), layout.textHeight)
+    }
+
+    /// One page of a spread: its words in whole lines (two at the least),
+    /// and the foot its writer's name is in.
+    private static func stands(
+        _ page: SharedPage, column: CGFloat, layout: BookLayout, url: (PagePhoto) -> URL?
+    ) -> CGFloat {
+        let most = room(layout)
+        let text = BookType.shared(page, layout: layout, width: column, most: most, url: url)
+        let band = BookType.loose(page.photos).isEmpty ? 0 : PagePlacement.band(
+            width: column, area: most, pitch: layout.pitch, share: 0.6, leave: 0
+        )
+        let words = band + Paginator.height(text, width: column)
+        let rows = max(2, Int(((words - 0.5) / layout.pitch).rounded(.up)))
+        return CGFloat(rows) * layout.pitch + SharedHalf.foot
+    }
+
+    /// A page with nobody's writing on it, which says so: its lines.
+    private static func stands(note: String, column: CGFloat, layout: BookLayout) -> CGFloat {
+        let box = (note as NSString).boundingRect(
+            with: CGSize(width: max(column, 40), height: .greatestFiniteMagnitude),
+            options: [.usesLineFragmentOrigin], attributes: [.font: layout.font], context: nil
+        )
+        let lines = max(1, Int((box.height / layout.font.lineHeight).rounded()))
+        return CGFloat(lines) * layout.pitch
+    }
+
+    /// Between two pages one over the other, where the thin rule is.
+    static let gap: CGFloat = 13
 
     var body: some View {
         let top = layout.contentTop
         let tall = layout.contentBottom - top
-        if oddOneOut, let spread {
+        if let fit, cap != nil, !sideBySide {
+            // The landing (build 103), one page over the other: each as
+            // tall as its own words, not half the sheet; a page nothing
+            // is on takes no room, and there's no rule under the other.
+            let inset = layout.width - layout.right
+            ZStack(alignment: .topLeading) {
+                if fit.left > 0 {
+                    SharedHalf(
+                        page: spread?.left, note: nil, layout: layout,
+                        size: CGSize(width: layout.width, height: fit.left),
+                        leading: layout.left, trailing: inset, actions: actions, live: live, room: room
+                    )
+                    .offset(y: top)
+                }
+                if fit.left > 0, fit.right > 0 {
+                    Rectangle()
+                        .fill(EInk.hairline.color)
+                        .frame(width: layout.textWidth, height: EInk.line)
+                        .offset(x: layout.left, y: top + fit.left + Self.gap / 2)
+                        .accessibilityHidden(true)
+                }
+                if fit.right > 0 {
+                    SharedHalf(
+                        page: spread?.right, note: facing, layout: layout,
+                        size: CGSize(width: layout.width, height: fit.right),
+                        leading: layout.left, trailing: inset, actions: actions, live: live, room: room
+                    )
+                    .offset(y: top + (fit.left > 0 ? fit.left + Self.gap : 0))
+                }
+            }
+        } else if oddOneOut, let spread {
             // The odd one out: one page, alone and centered. Nothing faces it.
             if sideBySide {
                 let half = ((layout.width - layout.safeLeading) / 2).rounded(.down)
                 SharedHalf(
                     page: spread.left, note: nil, layout: layout, size: CGSize(width: half, height: tall),
                     leading: (sides(half).outer + sides(half).spine) / 2, trailing: (sides(half).outer + sides(half).spine) / 2,
-                    actions: actions, live: live
+                    actions: actions, live: live, room: room
                 )
                 .offset(x: layout.safeLeading + ((layout.width - layout.safeLeading - half) / 2).rounded(), y: top)
             } else {
@@ -811,17 +922,19 @@ struct SpreadView: View {
             ZStack(alignment: .topLeading) {
                 SharedHalf(
                     page: spread?.left, note: nil, layout: layout, size: size,
-                    leading: sides(half).outer, trailing: sides(half).spine, actions: actions, live: live
+                    leading: sides(half).outer, trailing: sides(half).spine, actions: actions, live: live,
+                    room: room
                 )
                 .offset(x: layout.safeLeading, y: top)
                 SharedHalf(
                     page: spread?.right, note: facing, layout: layout, size: size,
-                    leading: sides(half).spine, trailing: sides(half).outer, actions: actions, live: live
+                    leading: sides(half).spine, trailing: sides(half).outer, actions: actions, live: live,
+                    room: room
                 )
                 .offset(x: layout.safeLeading + half, y: top)
             }
         } else {
-            let gap: CGFloat = 13
+            let gap = Self.gap
             let size = CGSize(width: layout.width, height: ((tall - gap) / 2).rounded(.down))
             let inset = layout.width - layout.right
             ZStack(alignment: .topLeading) {
@@ -867,6 +980,10 @@ private struct SharedHalf: View {
     let trailing: CGFloat
     let actions: BookActions
     let live: Bool
+    /// The room its photos are cut for, when that isn't this page's own
+    /// height: on the landing (build 103) the page is as tall as its
+    /// words, and they were measured for the tallest it could be.
+    var room: CGFloat? = nil
 
     private var column: CGFloat { size.width - leading - trailing }
     private var area: CGFloat { size.height - (page == nil ? 0 : Self.foot) }
@@ -895,8 +1012,9 @@ private struct SharedHalf: View {
             var path = Path()
             for row in 1...max(rows, 1) {
                 let y = (CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + EInk.line / 2
-                path.move(to: CGPoint(x: 0, y: y))
-                path.addLine(to: CGPoint(x: canvas.width, y: y))
+                // Inside the words' margins (build 103), as `BookSheet`'s.
+                path.move(to: CGPoint(x: leading, y: y))
+                path.addLine(to: CGPoint(x: canvas.width - trailing, y: y))
             }
             context.stroke(path, with: .color(PagePaper.rule), lineWidth: EInk.line)
         }
@@ -909,14 +1027,16 @@ private struct SharedHalf: View {
         let showing = Int(area / layout.pitch)
         if let page {
             let api = state.api
-            let text = BookType.shared(page, layout: layout, width: column, most: area, url: { api.absoluteURL($0.url) })
+            let text = BookType.shared(
+                page, layout: layout, width: column, most: room ?? area, url: { api.absoluteURL($0.url) }
+            )
             let tall = Paginator.height(text, width: column)
             // Photos from before build 91 at its head, the words below them
             // (since 91 they're in the words); the page scrolls if the two
             // together are longer than it.
             let photos = BookType.loose(page.photos)
             let band = photos.isEmpty ? 0 : PagePlacement.band(
-                width: column, area: area, pitch: layout.pitch, share: 0.6, leave: 0
+                width: column, area: room ?? area, pitch: layout.pitch, share: 0.6, leave: 0
             )
             let rows = max(showing, Int(((band + tall) / layout.pitch).rounded(.up)))
             ScrollView(.vertical, showsIndicators: false) {
@@ -1021,12 +1141,15 @@ struct SingleView: View {
     let layout: BookLayout
     let actions: BookActions
     let live: Bool
+    /// The landing (build 103): the page at its tallest.
+    var cap: BookLayout? = nil
 
     var body: some View {
         SharedHalf(
             page: page, note: nil, layout: layout,
             size: CGSize(width: layout.width, height: layout.contentBottom - layout.contentTop),
-            leading: layout.left, trailing: layout.width - layout.right, actions: actions, live: live
+            leading: layout.left, trailing: layout.width - layout.right, actions: actions, live: live,
+            room: cap.map { SpreadView.room($0) }
         )
         .offset(y: layout.contentTop)
     }

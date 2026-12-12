@@ -1369,12 +1369,36 @@ struct BookView: View {
         let state = self.state
         let version = pageVersion(layout)
         let count = book.pages.count
+        // Build 103: the card is as tall as what's on the page showing,
+        // and no taller than the room `layout` is (the page at its
+        // tallest). The turner under it keeps that whole room, so nothing
+        // of UIKit's is laid out again when a page turns: each page lies
+        // at the top of it at its own height, and the card is cut to the
+        // one showing. A page turned to is seen at this card's height
+        // until it lands, and then the card takes its height.
+        let showing = currentID.flatMap { ids.firstIndex(of: $0) } ?? 0
+        let content = book.pages.indices.contains(showing) ? book.pages[showing].natural : 0
+        let card = PageFit.shown(layout.fitted(to: content).height, room: layout.height)
         return ZStack(alignment: .topLeading) {
             PageTurner(
                 ids: ids, version: version, current: $currentID, moves: !reduceMotion, animatesJumps: animatesJumps,
                 page: { at in
-                    AnyView(
-                        BookPageView(page: book.pages[at], number: at + 1, layout: layout, actions: actions, landing: name)
+                    let fit = layout.fitted(to: book.pages[at].natural)
+                    let sheet = BookPageView(
+                        page: book.pages[at], number: at + 1, layout: fit, actions: actions, landing: name, cap: layout
+                    )
+                    return AnyView(
+                        Group {
+                            // Longer than the room: the page scrolls. A
+                            // drag across it still turns it (`PageTurner`).
+                            if PageFit.scrolls(fit.height, room: layout.height) {
+                                ScrollView(.vertical, showsIndicators: false) { sheet }
+                                    .scrollBounceBehavior(.basedOnSize)
+                            } else {
+                                sheet
+                            }
+                        }
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .accessibilityScrollAction { edge in
                                 switch edge {
                                 case .leading: turnForVoiceOver(from: at, by: 1, in: book)
@@ -1400,13 +1424,23 @@ struct BookView: View {
             )
             .id("landing-\(reduceMotion)-\(selectedBook)")
             if book.pages.isEmpty {
-                BookSheet(layout: layout, lined: true)
+                BookSheet(layout: layout.fitted(to: 0), lined: true, edged: false)
             }
         }
-        .frame(width: layout.width, height: layout.height)
+        .frame(width: layout.width, height: layout.height, alignment: .topLeading)
+        .frame(width: layout.width, height: card, alignment: .top)
         .clipShape(PagePaper.shape)
-        // The room shows in the strip the stack used to hold (build 102):
-        // the page keeps its size, `PagePaper.reach` is still reserved.
+        // The page's one edge, the card's (the sheets inside draw none).
+        .overlay {
+            PagePaper.shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: card)
+        // The room it could grow into stays its own (build 103), so the
+        // books and the strip under it are where they were whatever is
+        // written; the room shows under a short page. (`PagePaper.reach`
+        // is still reserved, as in build 102.)
         .frame(width: layout.width + PagePaper.reach.width, height: layout.height + PagePaper.reach.height, alignment: .topLeading)
     }
 
@@ -2349,8 +2383,11 @@ private struct LandingFrame {
             rows = wanted
             // As much of the room as is under the day (its weekday, and the
             // book's name under it), and never less than four lines.
-            let probe = BookLayout(size: CGSize(width: width, height: 1000), safeTop: 0)
-            let least = probe.contentTop + 4 * probe.pitch + BookLayout.foot
+            let probe = BookLayout(size: CGSize(width: width, height: 1000), safeTop: 0, headless: true)
+            // (The landing's own page, build 103: no running head, and the
+            // short foot its number is in.)
+            let least = PageFit.height(rows: PageFit.leastRows, top: probe.contentTop, pitch: probe.pitch)
+                + PagePaper.reach.height
             let under = room.height - top - head - 44 - 6 - 12
             // The page as an object reaches past itself (the sheets under
             // it, its block of pages): it's that much smaller (build 96).

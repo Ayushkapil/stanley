@@ -586,7 +586,10 @@ struct SideDockReader: UIViewRepresentable {
             var best: CGRect?
             var stack = root.subviews
             while let view = stack.popLast() {
-                guard !view.isHidden, view.alpha > 0 else { continue }
+                // Hidden views are passed over, but not ones at alpha 0:
+                // since build 103 that's the dock's own glass, hidden under
+                // the flat dock drawn in its place (`DockProbe`).
+                guard !view.isHidden else { continue }
                 // A scroll view is content (the feed, a list), never the
                 // dock, and holds most of the views there are.
                 if !(view is UIScrollView) { stack.append(contentsOf: view.subviews) }

@@ -740,7 +740,11 @@ final class RuledTextView: UITextView {
     /// the page shows, so a short page is still a ruled one.
     func layRules() {
         let height = max(contentSize.height, bounds.height) + bounds.height
-        let frame = CGRect(x: 0, y: textContainerInset.top, width: bounds.width, height: height)
+        // Build 103: inside the words' margins, as the page's own rules.
+        let frame = CGRect(
+            x: textContainerInset.left, y: textContainerInset.top,
+            width: max(0, bounds.width - textContainerInset.left - textContainerInset.right), height: height
+        )
         if rules.frame != frame { rules.frame = frame }
         // Ruled only when the paper is (build 52).
         rules.isHidden = !RuledPaper.on

@@ -668,6 +668,10 @@ area is in `docs/reference/TESTS.md`. iOS: build for the simulator with
   stop at a book's ends), `PagePlacement.swift` (where a page's photos
   lie), `PageWeight.swift` (a page's mass: lag, momentum, the give at
   the ends; `PageTurner` in `BookView.swift` moves pages by it)
+- Build 103: `Dock.swift` (the dock: the system tab bar stays in the
+  layout with its glass hidden by `DockProbe`, and `FlatDock` is drawn
+  over it; its geometry is `DockRules.swift`), `PageFit.swift` (how tall
+  the landing's page stands for what's on it)
 - Project gen: `ios/project.yml` (two targets, `Stanley` and
   `StanleyWidgets`; run `xcodegen generate` after adding files)
 - App icon: since build 23 a bookmark, the hold's own mark, sketched as one

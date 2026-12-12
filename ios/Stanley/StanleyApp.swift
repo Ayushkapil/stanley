@@ -280,12 +280,41 @@ extension RootView {
 
 struct HomeView: View {
     /// In the tab bar's order, left to right.
-    private enum Tab { case held, today, you, world, settings }
+    private enum Tab: Int, CaseIterable {
+        case held, today, you, world, settings
+
+        var name: String {
+            switch self {
+            case .held: "Journal"
+            case .today: "Today"
+            case .you: "You"
+            case .world: "World"
+            case .settings: "Settings"
+            }
+        }
+
+        /// Drawn in line, never filled (build 103).
+        var symbol: String {
+            switch self {
+            case .held: "book.closed"
+            case .today: "sun.haze"
+            case .you: "person"
+            case .world: "globe"
+            case .settings: "gearshape"
+            }
+        }
+
+        var item: DockItem { DockItem(id: rawValue, name: name, symbol: symbol) }
+    }
 
     @Environment(AppState.self) private var state
     @State private var tab = Tab.held
     @State private var capturing = false
     @State private var sideDock: CGRect?
+    /// Where the system's tab bar is, once its glass is hidden and the flat
+    /// dock drawn in its place (build 103); nil while it's the system's.
+    @State private var dock: DockMetrics?
+    @Environment(\.colorScheme) private var scheme
 
     /// Which tab; and a tap on the one already showing, which its page
     /// answers by scrolling to its top, or refreshing (`TabTaps`).
@@ -335,28 +364,46 @@ struct HomeView: View {
                 // The journal is paper to the foot of the screen: the bar
                 // sits on the page, and the page doesn't fade out above it.
                 .solidTabBar(sideDock, floor: BookPaper.page, fades: false)
-                .tabItem { Label("Journal", systemImage: "book.closed") }
+                .tabItem { Label(Tab.held.name, systemImage: Tab.held.symbol) }
                 .tag(Tab.held)
             TodayFeedView(capturing: $capturing, sideDock: $sideDock)
                 .darkRoomInk()
                 .solidTabBar(sideDock)
-                .tabItem { Label("Today", systemImage: "sun.haze") }
+                .tabItem { Label(Tab.today.name, systemImage: Tab.today.symbol) }
                 .tag(Tab.today)
             ProfileView()
                 .darkRoomInk()
                 .solidTabBar(sideDock)
-                .tabItem { Label("You", systemImage: "person") }
+                .tabItem { Label(Tab.you.name, systemImage: Tab.you.symbol) }
                 .tag(Tab.you)
             WorldTodayView()
                 .darkRoomInk()
                 .solidTabBar(sideDock)
-                .tabItem { Label("World", systemImage: "globe") }
+                .tabItem { Label(Tab.world.name, systemImage: Tab.world.symbol) }
                 .tag(Tab.world)
             SettingsView()
                 .darkRoomInk()
                 .solidTabBar(sideDock)
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tabItem { Label(Tab.settings.name, systemImage: Tab.settings.symbol) }
                 .tag(Tab.settings)
+        }
+        // The dock, flat (build 103): the system's bar keeps its place and
+        // its insets, its glass is hidden, and this is drawn where it was.
+        // A tap goes through `selection`, so a tap on the tab that's
+        // showing still scrolls it to its top.
+        .background {
+            DockProbe(dock: $dock, tabs: Tab.allCases.count, tab: tab.rawValue, dark: scheme == .dark)
+                .ignoresSafeArea()
+        }
+        .overlay {
+            if let dock {
+                FlatDock(
+                    metrics: dock, items: Tab.allCases.map(\.item),
+                    selected: tab.rawValue, journal: tab == .held
+                ) { chosen in
+                    if let chosen = Tab(rawValue: chosen) { selection.wrappedValue = chosen }
+                }
+            }
         }
         // A tap on the widget's medium or large size: Today, whatever tab
         // the app was left on (build 40).

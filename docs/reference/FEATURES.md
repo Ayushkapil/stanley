@@ -573,6 +573,100 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **Four fixes on the Journal landing** (build 103, December 12, 2026,
+  from Ayush's brief "Four fixes on the Journal landing. Nothing else
+  moves."). On build 102, on the branch `claude/eink-journal`. No server
+  change. The palette, the type, the book cards, the question row, the
+  tab order, the copy and every position are where they were.
+  - **The dock is flat** (`Dock.swift`, `DockRules.swift`, `HomeView` in
+    `StanleyApp.swift`). The dock is the system's tab bar, and iOS 26
+    draws it as a pill of glass with a lit capsule behind the selected
+    tab and gives an app no setting to say otherwise; it was the one
+    glossy thing left. **The system's bar is kept, not replaced**: it
+    stays in the layout, holding the bottom inset and everything that
+    hangs off it. VoiceOver reads the flat dock, not the bar under it:
+    the system's buttons are hidden from accessibility and `FlatDock`
+    gives the five tab buttons, named and with the selected one said so
+    (still one set of five, checked in the accessibility tree). **iOS 26
+    and later only**: before iOS 26 nothing is hidden or drawn and the
+    system's bar is as it was (no earlier simulator is installed here,
+    so that was read in the code, not seen). `DockProbe` finds
+    it, measures it and sets its glass to alpha 0; `FlatDock` is drawn in
+    an overlay exactly where it stood: a flat fill, a 1px hairline on
+    **the edge that faces the page** (the leading edge down the Duo's
+    side, the top edge along an iPhone's foot, where the bar has no
+    leading edge to speak of; a reading of the brief, said to Ayush), no
+    shadow, no blur, no translucency, no capsule. Radius 0 along the
+    iPhone's foot (it runs edge to edge), 2 on the Duo's side dock. The
+    selected tab is in ink and the others in a fainter ink of the same
+    weight; nothing is drawn behind it.
+    **It is flat on all five tabs**, since one dock that changed finish
+    as you tapped along it would be the stranger thing: the Journal's is
+    in `EInk`'s greys, the other tabs' in the app's own palette (`card`,
+    `edge`, `DarkRoom.ink` and `quiet`), so no other tab was repainted.
+    **Finding the bar leans on UIKit's private class names** ("Platter",
+    "Glass", the tab buttons), since there is no public way in; if a
+    later iOS builds the bar another way the probe finds nothing, hides
+    nothing and draws nothing, and the system's own bar shows as before.
+    It looks again on every layout pass and once a second (a fold, a
+    rotation, the keyboard), and puts the glass back when it goes away.
+    Checked on iOS 26.5 and 27.1.
+    `SideDockReader` in `TodayFeedView.swift` (which finds the Duo's side
+    dock to keep content out from under it) no longer skips a view at
+    alpha 0, or it would have stopped seeing the bar.
+  - **The dock's marks are drawn in line**: the outline SF Symbols
+    (`book.closed`, `sun.haze`, `person`, `globe`, `gearshape`, with
+    `.symbolVariant(.none)` so the tab bar's habit of filling them is
+    off), 21pt at `.thin`, close to the weight of a rule. The selected
+    one differs by ink colour and nothing else: not fill, not weight,
+    not size. The names are where the system's bar had them: under the
+    mark on an upright iPhone, beside it when a phone is on its side
+    (only the covers turn), and none on the Duo's side dock
+    (`DockRules.words`).
+  - **The page is as tall as what is on it** (`PageFit.swift`,
+    `BookLayout.fitted(to:)` and `BookPage.natural` in `Book.swift`,
+    `landingPage` in `BookView.swift`). It was a fixed height, the room
+    between the day and the row of books. An empty day is now a short
+    card: the prompt's line and three more (`PageFit.leastRows`), and a
+    32pt foot for the page's number. A written page grows a line at a
+    time with the entry, **up to the room it used to fill, and past that
+    it scrolls inside the card**. The frame around the card is still
+    that room, so the book cards, the question row and the dock don't
+    move by a point whatever is written. With Ruled lines off (the
+    default) the "three ruled lines" are three blank lines' height. The
+    growth eases over 0.2s, and not at all under Reduce Motion. During a
+    turn the page coming in is cut to the height of the one going out
+    until the turn lands. A circle's facing pages (`SpreadView.fit`):
+    side by side, the card is as tall as the taller of the two; one over
+    the other, each is as tall as its own words and the two share the
+    room by `PageFit.stacked`.
+  - **The rules have a margin** (`BookSheet` and `SharedHalf` in
+    `BookPages.swift`, the editor's `RuledTextView` in
+    `BookWriting.swift`, `PaperSheet.edged` in `PagePaper.swift`). A rule
+    begins and ends where the text does, 27pt in from each edge of the
+    landing's card at the default size (measured on the 17 Pro: card 16
+    to 377pt, rules 44 to 349pt), not at the paper's edges. The same in
+    the opened book, the shared journal's two pages and the page being
+    written.
+  - **The inks appear when writing begins.** The three ink dots were on
+    an unwritten page at rest; they are now only in the editor
+    (`PageWriting`), there from the moment a page is opened to write and
+    gone when it's put down. A tap on the landing's card opens the
+    editor, as before, so that tap is the trigger. The opened book's
+    blank today lost its dots at rest too: the same page, the same rule.
+  - **Twenty-two tests** (`PageFitTests`, eleven: the empty day's four
+    lines, a line more for a line more, never past the room, scrolling
+    only past it, bad numbers; `DockRulesTests`, eleven: the dock's
+    frame and slots from the bar's, which way it runs, where the names
+    go, nothing drawn when the bar isn't found). 171 iOS tests and 907
+    server tests pass.
+  - Checked on the iPhone 17 Pro and the iPhone Duo closed and open, in
+    light and dark, with Ruled lines on and off, empty, three lines and
+    a long entry that scrolls (`docs/eink-build103/`).
+  - **Known**: with a hardware keyboard on the simulator the editor's
+    format bar drops to the foot and sits over the dock, as it would
+    over the system's bar; not new, not changed.
+
 - **The Journal as an e-ink display** (build 102, December 12, 2026, from
   Ayush's brief "Make the Journal page look like an e-ink display"). A
   subtraction, not a redesign: nothing moved, nothing was added to the

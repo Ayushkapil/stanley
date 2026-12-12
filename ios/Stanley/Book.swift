@@ -127,6 +127,21 @@ struct BookLayout: Hashable {
         )
     }
 
+    /// Build 103, the landing: this page made as tall as what's on it,
+    /// `content` being how far that reaches down from the first line. No
+    /// shorter than the empty day's four lines; it may come out taller
+    /// than this page, which is then the most that shows, and it scrolls
+    /// (`PageFit`). With no height to go by (a page laid out to fill the
+    /// sheet), and off the landing, the page is as it was.
+    func fitted(to content: CGFloat?) -> BookLayout {
+        guard headless, let content else { return self }
+        let tall = PageFit.height(for: content, top: contentTop, pitch: pitch) + safeBottom
+        return BookLayout(
+            size: CGSize(width: width, height: tall), safeTop: safeTop, safeBottom: safeBottom,
+            safeLeading: safeLeading, safeTrailing: safeTrailing, headless: true
+        )
+    }
+
     /// The page as the Journal tab last drew it.
     @MainActor static var shown: BookLayout?
 
@@ -186,7 +201,7 @@ struct BookLayout: Hashable {
     /// Where the first line begins: under the date and that line.
     var contentTop: CGFloat { safeTop + (44 * headScale).rounded() - headDrop }
     /// Where the last line may end: above the page's number (or the inks).
-    var contentBottom: CGFloat { height - safeBottom - Self.foot }
+    var contentBottom: CGFloat { height - safeBottom - footBand }
     var rows: Int { max(4, Int((contentBottom - contentTop) / pitch)) }
     var textHeight: CGFloat { CGFloat(rows) * pitch }
     /// How far above the foot of its line a rule is drawn: just under the
@@ -198,8 +213,11 @@ struct BookLayout: Hashable {
     /// on a page comes down into it, so what's pressed there is never over
     /// a photo or a letter.
     static let foot: CGFloat = 76
+    /// That band on this page: the landing's (build 103) holds only the
+    /// page's number, and is as short as that needs (`PageFit.foot`).
+    var footBand: CGFloat { headless ? PageFit.foot : Self.foot }
     /// The middle of that band.
-    var numberY: CGFloat { height - safeBottom - Self.foot / 2 }
+    var numberY: CGFloat { height - safeBottom - footBand / 2 }
     /// The ribbon down the fore-edge runs between these.
     var trackTop: CGFloat { safeTop + 18 }
     var trackBottom: CGFloat { height - safeBottom - 18 }
@@ -256,6 +274,14 @@ struct BookPage: Identifiable {
     /// How much of the page, above the words, its photos take (build 87):
     /// only on a day's first part, and only when its writer put some there.
     var band: CGFloat = 0
+    /// Build 103, the landing only: how far what's on the page reaches
+    /// down from its first line, which is how tall the landing's card is
+    /// (`BookLayout.fitted`). Nil off the landing, where a page is the
+    /// sheet's size whatever is on it.
+    var natural: CGFloat? = nil
+    /// The landing only, a spread whose two pages lie one over the other:
+    /// how tall each stands (`SpreadView.fit`).
+    var halves: SpreadFit? = nil
 
     /// Ruled paper: the pages that are written on.
     var lined: Bool {
@@ -673,6 +699,12 @@ enum BookBuilder {
             guard let date = LocalDay.date(day.question.day) else { continue }
             asked[Calendar.current.startOfDay(for: date), default: []].append(day)
         }
+        // Build 103: on the landing a page is as tall as what's on it, so
+        // each says how tall that is (`natural`), and a long day is one
+        // page that scrolls, not several to turn through.
+        let landing = layout.headless
+        let api = state.api
+        let url: (PagePhoto) -> URL? = { api.absoluteURL($0.url) }
         var days: [Date: [BookPage]] = [:]
         for day in state.sharedDays {
             guard let date = WeekRange.day(day.day) else { continue }
@@ -681,35 +713,53 @@ enum BookBuilder {
                 // One page with nobody facing it: the odd one out when
                 // others wrote that day too; the day's only writer otherwise.
                 let odd = spread.right == nil && day.spreads.count > 1
-                pages.append(BookPage(
+                var page = BookPage(
                     id: "s-\(spread.left.id)", date: date, kind: .spread(spread, oddOneOut: odd)
-                ))
+                )
+                if landing {
+                    let fit = SpreadView.fit(spread, oddOneOut: odd, day: date, layout: layout, url: url)
+                    page.natural = fit.natural
+                    page.halves = fit.halves
+                }
+                pages.append(page)
             }
             // Then the day's pages for one person, each a page of its own.
             for single in day.singles {
-                pages.append(BookPage(id: "o-\(single.id)", date: date, kind: .single(single)))
+                var page = BookPage(id: "o-\(single.id)", date: date, kind: .single(single))
+                if landing { page.natural = SpreadView.fit(single: single, layout: layout, url: url) }
+                pages.append(page)
             }
             days[Calendar.current.startOfDay(for: date), default: []] += pages
         }
         for (date, questionDays) in asked {
             for day in questionDays {
                 let pieces = Paginator.split(
-                    BookType.question(day, layout: layout), width: layout.textWidth, height: layout.textHeight
+                    BookType.question(day, layout: layout), width: layout.textWidth,
+                    height: landing ? .greatestFiniteMagnitude : layout.textHeight
                 )
                 days[date, default: []] += pieces.enumerated().map { part, piece in
                     BookPage(
                         id: "q-\(day.id)-\(part)", date: date, kind: .question(day),
-                        text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                        text: piece.text, textHeight: piece.height, part: part, parts: pieces.count,
+                        natural: landing ? piece.height : nil
                     )
                 }
             }
         }
         var pages = days.keys.sorted().flatMap { days[$0] ?? [] }
         if blankToday {
-            pages.append(BookPage(id: "today", date: Calendar.current.startOfDay(for: .now), kind: .today))
+            pages.append(BookPage(
+                id: "today", date: Calendar.current.startOfDay(for: .now), kind: .today, natural: landing ? 0 : nil
+            ))
         }
         if pages.isEmpty {
-            pages = [BookPage(id: "ours-empty", date: Calendar.current.startOfDay(for: .now), kind: .oursEmpty)]
+            var empty = BookPage(id: "ours-empty", date: Calendar.current.startOfDay(for: .now), kind: .oursEmpty)
+            if landing {
+                let fit = SpreadView.fit(nil, oddOneOut: false, day: .now, layout: layout, url: url)
+                empty.natural = fit.natural
+                empty.halves = fit.halves
+            }
+            pages = [empty]
         }
         let made = Book(pages: pages)
         lastShared = (key, made)
@@ -731,6 +781,9 @@ enum BookBuilder {
     private static func build(_ state: AppState, layout: BookLayout, now: Date, today: String) -> Book {
         let calendar = Calendar.current
         var leaves: [Leaf] = []
+        // Build 103: on the landing a page is as tall as what's on it
+        // (`BookPage.natural`, `BookLayout.fitted`).
+        let landing = layout.headless
 
         // Only the pages kept to yourself (build 87): a shared page is in
         // the circle's book, not this one.
@@ -743,16 +796,19 @@ enum BookBuilder {
                 width: layout.textWidth, area: layout.textHeight, pitch: layout.pitch
             )
             let api = state.api
+            // On the landing (build 103) a day is one page, as tall as
+            // its words, which scrolls once it's taller than the room.
             let pieces = Paginator.split(
                 BookType.written(page, layout: layout, url: { api.absoluteURL($0.url) }),
-                width: layout.textWidth, height: layout.textHeight,
-                first: band > 0 ? layout.textHeight - band : nil
+                width: layout.textWidth, height: landing ? .greatestFiniteMagnitude : layout.textHeight,
+                first: band > 0 && !landing ? layout.textHeight - band : nil
             )
             let pages = pieces.enumerated().map { part, piece in
                 BookPage(
                     id: "w-\(page.id)-\(part)", date: date, kind: .written(page),
                     text: piece.text, textHeight: piece.height, part: part, parts: pieces.count,
-                    band: part == 0 ? band : 0
+                    band: part == 0 ? band : 0,
+                    natural: landing ? (part == 0 ? band : 0) + piece.height : nil
                 )
             }
             leaves.append(Leaf(day: date, order: 8, moment: date, pages: pages))
@@ -764,7 +820,14 @@ enum BookBuilder {
                 let kind: BookPage.Kind = memory.isTombstone || memory.urls == nil
                     ? .tombstone(memory)
                     : .photo(HeldPage(memory: memory, friend: thread.friend))
-                let page = BookPage(id: "p-\(memory.id)", date: moment, kind: kind)
+                var page = BookPage(id: "p-\(memory.id)", date: moment, kind: kind)
+                if landing {
+                    switch kind {
+                    case .photo(let held): page.natural = stands(held, state: state, layout: layout)
+                    // The dashed print where it was, and the room over it.
+                    default: page.natural = 28 + (layout.textWidth * 0.62) / PhotoShape.aspect + 6
+                    }
+                }
                 leaves.append(Leaf(day: calendar.startOfDay(for: moment), order: 1, moment: moment, pages: [page]))
             }
         }
@@ -778,7 +841,9 @@ enum BookBuilder {
             let pages = pieces.enumerated().map { part, piece in
                 BookPage(
                     id: "l-\(letter.id)-\(part)", date: moment, kind: .letter(letter),
-                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count,
+                    // The letter's own sheet, its margins, and its lean.
+                    natural: landing ? min(10 + piece.height + BookLayout.letterInset * 2 + 6, layout.textHeight) : nil
                 )
             }
             leaves.append(Leaf(day: calendar.startOfDay(for: moment), order: 2, moment: moment, pages: pages))
@@ -790,12 +855,16 @@ enum BookBuilder {
             // on the day it was written, not ahead of today.
             let sunday = min(weekEnd, calendar.startOfDay(for: reflection.createdAt))
             let pieces = Paginator.split(
-                BookType.reflection(reflection, layout: layout), width: layout.textWidth, height: layout.textHeight
+                BookType.reflection(reflection, layout: layout), width: layout.textWidth,
+                height: landing ? .greatestFiniteMagnitude : layout.textHeight
             )
+            // The week's photos, small, under the last of the words.
+            let thumbs = reflection.photos.isEmpty ? 0 : layout.pitch + 64
             let pages = pieces.enumerated().map { part, piece in
                 BookPage(
                     id: "r-\(reflection.id)-\(part)", date: sunday, kind: .reflection(reflection),
-                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count
+                    text: piece.text, textHeight: piece.height, part: part, parts: pieces.count,
+                    natural: landing ? piece.height + thumbs : nil
                 )
             }
             leaves.append(Leaf(day: sunday, order: 3, moment: reflection.createdAt, pages: pages))
@@ -815,7 +884,7 @@ enum BookBuilder {
         // today is the circle's book's, and leaves this one's day free
         // (build 87: one page a day in each book).
         if state.journalWritable, !Shelf.mine(state.journalPages).contains(where: { $0.day == today }) {
-            let blank = BookPage(id: "today", date: todayStart, kind: .today)
+            let blank = BookPage(id: "today", date: todayStart, kind: .today, natural: landing ? 0 : nil)
             // After everything else: the book ends on the page being lived.
             leaves.append(Leaf(day: max(todayStart, leaves.last?.day ?? todayStart), order: 9, moment: now, pages: [blank]))
         }
@@ -829,11 +898,59 @@ enum BookBuilder {
                 chapter = month
                 let first = calendar.date(from: month) ?? leaf.day
                 pages.append(BookPage(
-                    id: String(format: "c-%04d-%02d", month.year ?? 0, month.month ?? 0), date: first, kind: .chapter
+                    id: String(format: "c-%04d-%02d", month.year ?? 0, month.month ?? 0), date: first, kind: .chapter,
+                    // The month and its year, with room about them.
+                    natural: landing ? max(6 * layout.pitch, 160) : nil
                 ))
             }
             pages.append(contentsOf: leaf.pages)
         }
         return Book(pages: pages)
+    }
+
+    /// "From Ines · Collins · Climbing Club": whose a kept photo was,
+    /// where, and the circle once there's more than one to tell apart.
+    static func photoLine(_ held: HeldPage, state: AppState) -> String {
+        let mine = state.myId != nil && held.friend.id == state.myId
+        var parts = [mine ? "Yours" : "From \(held.friend.displayName)"]
+        if let place = held.memory.location, !place.isEmpty { parts.append(place) }
+        if state.circles.count > 1, let circle = held.memory.circleName { parts.append(circle) }
+        return parts.joined(separator: " · ")
+    }
+
+    /// Where a kept photo's print is cut on its page: the lone print's
+    /// width, and the several photos' page's. `room` is the height the
+    /// print is cut to; it gives up height to the words under it.
+    static func print(room: CGFloat, layout: BookLayout) -> (width: CGFloat, page: CGFloat) {
+        (
+            min(layout.textWidth * 0.84, (room * 0.6) * PhotoShape.aspect),
+            min(layout.textWidth * 0.94, room * 0.6 * Placement.pageAspect)
+        )
+    }
+
+    /// Build 103, the landing: how far a kept photo's page reaches down,
+    /// the print and what's written under it (`BookPageView.photo`, whose
+    /// arithmetic this follows).
+    private static func stands(_ held: HeldPage, state: AppState, layout: BookLayout) -> CGFloat {
+        let memory = held.memory
+        let cut = print(room: layout.textHeight, layout: layout)
+        let picture = memory.pictures.count > 1 ? cut.page / Placement.pageAspect : cut.width / PhotoShape.aspect
+        func lines(_ words: String, _ font: UIFont, most: Int) -> CGFloat {
+            let box = (words as NSString).boundingRect(
+                with: CGSize(width: max(cut.width, 40), height: .greatestFiniteMagnitude),
+                options: [.usesLineFragmentOrigin, .usesFontLeading], attributes: [.font: font], context: nil
+            )
+            return min(ceil(box.height), ceil(font.lineHeight) * CGFloat(most))
+        }
+        var words = lines(photoLine(held, state: state), .preferredFont(forTextStyle: .footnote), most: 2)
+        if let caption = memory.caption, !caption.isEmpty {
+            words += lines(caption, layout.font, most: 3) + 4
+        }
+        if let journal = memory.journal, !journal.isEmpty {
+            words += lines(journal, BookHand.font(layout.fontSize - 2), most: 5) + 4 + 6
+        }
+        // Its top margin, the print, the gap, the words, and a little for
+        // the print's lean.
+        return 14 + picture + 14 + words + 8
     }
 }
