@@ -221,6 +221,27 @@
   cover, light and dark; the Duo's inner display can't be captured; not
   on a real phone. Five contrast failures are reported, not fixed
   (FEATURES.md, `docs/palette-build98/contrast.txt`).
+- **Build 101** (0.2.0, `ce0a38c`): the page's running head and the
+  gutter shadow gone (FEATURES.md). Built on build 98, not on 100:
+  builds 99 and 100 were reverted out of `main` first, so the tree was
+  byte-identical to 98 before the branch merged. The server didn't
+  change; Fly stays on v51 (907 passing). Archived and uploaded
+  December 12, 2026 ("Upload succeeded"), added to Pilot Testers and
+  Friends with a What to Test note, straight to Testing, 9
+  invitations. The first archive was refused by App Store Connect
+  ("bundle version must be higher than '100'"): the bump had gone into
+  `ios/project.yml` but the generated `Info.plist`s, which are tracked,
+  still said 98, and nothing in the build or the unit tests reads the
+  build number. `xcodegen generate` and `ce0a38c` fixed it. **After a
+  build number is bumped, run `xcodegen generate` and commit the
+  plists.** Checked on the iPhone 17 Pro and both of the Duo's
+  displays, light and dark, with the page's luminance measured across
+  the binding rather than eyeballed; not on a real phone.
+- **Builds 99 and 100 are expired in TestFlight** and were never in any
+  group, so no tester was ever offered either landing and neither can
+  appear in a Previous Builds list. Both are still in the history on
+  their own commits (`54b2a41`, `5ca405b`) if either is ever wanted
+  back; their FEATURES.md entries went with the revert.
 - **No suggestion over a new page at AX3 to AX5: a deliberate loss**
   (December 1, 2026, with build 95's shorter suggestions; FEATURES.md).
   At the three largest text sizes the editor offers no suggestion. The
