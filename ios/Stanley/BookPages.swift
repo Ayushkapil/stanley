@@ -121,28 +121,27 @@ struct InkText: UIViewRepresentable {
     }
 }
 
-/// The paper of a page (build 96: cool white, `PagePaper`): one image of
-/// its tooth, its bow and the lifted corner, and the rules over it if it's a
-/// written page. The gutter went in build 101.
+/// The paper of a page (`PagePaper`): one flat fill inside a 1px edge
+/// line, and the rules over it if it's a written page. Build 96 made it
+/// cool white; it carried a speckled tooth, a bow of light and a lifted
+/// corner until build 102 took all three out. The gutter went in build 101.
 struct BookSheet: View {
     @AppStorage(RuledPaper.key) private var ruled = false
     let layout: BookLayout
     let lined: Bool
-    /// Its corner lifted: where the whole page lies on the desk.
-    var lifted = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            PaperSheet(size: CGSize(width: layout.width, height: layout.height), lifted: lifted)
+            PaperSheet(size: CGSize(width: layout.width, height: layout.height))
             if lined && ruled {
                 Canvas { context, size in
                     var path = Path()
                     for row in 1...layout.rows {
-                        let y = (layout.contentTop + CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + 0.25
+                        let y = (layout.contentTop + CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + EInk.line / 2
                         path.move(to: CGPoint(x: 0, y: y))
                         path.addLine(to: CGPoint(x: size.width, y: y))
                     }
-                    context.stroke(path, with: .color(PagePaper.rule), lineWidth: 0.5)
+                    context.stroke(path, with: .color(PagePaper.rule), lineWidth: EInk.line)
                 }
             }
         }
@@ -249,7 +248,7 @@ struct BookPageView: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            BookSheet(layout: layout, lined: page.lined, lifted: landing != nil)
+            BookSheet(layout: layout, lined: page.lined)
             // Read in the page's order (build 67): its date, where it's
             // shared, what's on it, its number. Left to the stack, the
             // date came after the words.
@@ -378,8 +377,8 @@ struct BookPageView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
             Rectangle()
-                .fill(PagePaper.secondary.opacity(0.5))
-                .frame(width: 44, height: 0.5)
+                .fill(EInk.hairline.color)
+                .frame(width: 44, height: EInk.line)
             Text(page.date.formatted(.dateTime.year()))
                 .font(.custom(BookHand.font(22).fontName, size: 22, relativeTo: .title3))
                 .foregroundStyle(PagePaper.secondary)
@@ -441,7 +440,7 @@ struct BookPageView: View {
             Text("What happened today?")
                 .font(Font(layout.font))
                 .lineSpacing(gap)
-                .foregroundStyle(PagePaper.secondary.opacity(0.55))
+                .foregroundStyle(PagePaper.secondary)
                 .lineLimit(2)
                 .minimumScaleFactor(0.7)
                 .padding(.top, gap / 2)
@@ -486,16 +485,14 @@ struct BookPageView: View {
         return VStack(alignment: .leading, spacing: 14) {
             Button { actions.openPhoto(held) } label: {
                 if pictures.count > 1 {
-                    Scrapbook(pictures: pictures, seed: memory.id, shadow: colorScheme == .dark ? 0 : 4) { picture in
-                        heldPrint(picture).asPrint(corner: 4)
+                    Scrapbook(pictures: pictures, seed: memory.id, shadow: 0) { picture in
+                        heldPrint(picture).pagePrint(corner: 4)
                     }
                     .frame(width: page)
                 } else {
                     heldPrint(pictures.first)
                         .frame(width: width, height: width / PhotoShape.aspect)
-                        .asPrint(corner: 4, tilt: lean)
-                        // Pasted in: the page shows a little shadow under it.
-                        .shadow(color: .black.opacity(colorScheme == .dark ? 0 : 0.10), radius: 6, y: 3)
+                        .pagePrint(corner: 4, tilt: lean)
                 }
             }
             .buttonStyle(PressedPrint())
@@ -520,7 +517,7 @@ struct BookPageView: View {
                 if let words = memory.journal, !words.isEmpty {
                     Text(words)
                         .font(.custom(layout.font.fontName, fixedSize: layout.fontSize - 2))
-                        .foregroundStyle(Ink.black.pageColor.opacity(0.85))
+                        .foregroundStyle(Ink.black.pageColor)
                         .lineLimit(5)
                         .padding(.top, 6)
                 }
@@ -539,7 +536,7 @@ struct BookPageView: View {
                 SignedImage(url: picture.flatMap { state.api.absoluteURL($0.image) }) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
-                    Rectangle().fill(PagePaper.secondary.opacity(0.15))
+                    Rectangle().fill(EInk.rule.color)
                 }
             }
             .clipped()
@@ -563,7 +560,7 @@ struct BookPageView: View {
         .frame(width: width, height: width / PhotoShape.aspect)
         .overlay {
             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                .strokeBorder(PagePaper.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+                .strokeBorder(EInk.hairline.color, style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
         }
         .rotationEffect(.degrees(number.isMultiple(of: 2) ? 0.8 : -0.8))
         .padding(.top, 28)
@@ -578,7 +575,7 @@ struct BookPageView: View {
                 InkText(text: text)
                     .frame(width: layout.letterTextWidth, height: page.textHeight, alignment: .topLeading)
                     .padding(inset)
-                    .creamPaper(corner: 3, tilt: number.isMultiple(of: 2) ? 0.5 : -0.5)
+                    .pageSlip(corner: 2, tilt: number.isMultiple(of: 2) ? 0.5 : -0.5)
                 // (The words say themselves, once: `InkText`.)
             }
         }
@@ -822,14 +819,6 @@ struct SpreadView: View {
                     leading: sides(half).spine, trailing: sides(half).outer, actions: actions, live: live
                 )
                 .offset(x: layout.safeLeading + half, y: top)
-                LinearGradient(
-                    colors: [.clear, .black.opacity(colorScheme == .dark ? 0.45 : 0.09), .clear],
-                    startPoint: .leading, endPoint: .trailing
-                )
-                .frame(width: 34, height: layout.height)
-                .offset(x: layout.safeLeading + half - 17)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
             }
         } else {
             let gap: CGFloat = 13
@@ -843,8 +832,8 @@ struct SpreadView: View {
                 .offset(y: top)
                 // The thin rule between the two pages.
                 Rectangle()
-                    .fill(PagePaper.secondary.opacity(0.45))
-                    .frame(width: layout.textWidth, height: 0.5)
+                    .fill(EInk.hairline.color)
+                    .frame(width: layout.textWidth, height: EInk.line)
                     .offset(x: layout.left, y: top + size.height + gap / 2)
                     .accessibilityHidden(true)
                 SharedHalf(
@@ -866,7 +855,6 @@ private struct SharedHalf: View {
     static let foot: CGFloat = 36
 
     @Environment(AppState.self) private var state
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
     @AppStorage(RuledPaper.key) private var ruled = false
     let page: SharedPage?
     /// What a page with nobody's writing on it says, if anything.
@@ -906,11 +894,11 @@ private struct SharedHalf: View {
             guard ruled else { return }
             var path = Path()
             for row in 1...max(rows, 1) {
-                let y = (CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + 0.25
+                let y = (CGFloat(row) * layout.pitch - layout.ruleRise).rounded() + EInk.line / 2
                 path.move(to: CGPoint(x: 0, y: y))
                 path.addLine(to: CGPoint(x: canvas.width, y: y))
             }
-            context.stroke(path, with: .color(PagePaper.rule), lineWidth: 0.5)
+            context.stroke(path, with: .color(PagePaper.rule), lineWidth: EInk.line)
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -958,7 +946,7 @@ private struct SharedHalf: View {
                 if let note {
                     Text(note)
                         .font(.custom(layout.font.fontName, fixedSize: layout.fontSize))
-                        .foregroundStyle(PagePaper.secondary.opacity(0.85))
+                        .foregroundStyle(PagePaper.secondary)
                         .lineSpacing(layout.pitch - layout.font.lineHeight)
                         .frame(width: column, alignment: .leading)
                         .offset(x: leading, y: (layout.pitch - layout.font.lineHeight) / 2)
@@ -970,12 +958,15 @@ private struct SharedHalf: View {
     /// The foot of the page: whose it is, and the heart.
     @ViewBuilder
     private func footer(_ page: SharedPage) -> some View {
-        let accent = Atmosphere.resolve(raw).palette.accent
+        // Build 102: an e-ink panel has no accent. A heart left is the
+        // filled glyph, one taken back the outline — the shape says it,
+        // not a colour, and the page is all one ink.
+        let accent = EInk.ink.color
         // Since build 93 the hand grows without a cap; the name keeps to
         // 21, its largest before, whose line (≈ 1.62×) fits the 36pt foot.
         let name = Text("— \(page.writer.displayName)")
             .font(.custom(layout.font.fontName, fixedSize: min(layout.headSize, 21)))
-            .foregroundStyle(Ink.black.pageColor.opacity(0.62))
+            .foregroundStyle(PagePaper.secondary)
             .lineLimit(1)
         if page.mine {
             // Your own page: who left a heart, as faces. Nobody else is
@@ -987,7 +978,7 @@ private struct SharedHalf: View {
                 if !faces.isEmpty {
                     Image(systemName: "heart.fill")
                         .font(.system(size: 11))
-                        .foregroundStyle(accent.opacity(0.8))
+                        .foregroundStyle(EInk.inkMuted.color)
                         .accessibilityHidden(true)
                     HStack(spacing: -7) {
                         ForEach(faces.prefix(8), id: \.id) { face in
@@ -1094,7 +1085,7 @@ struct BookThumb: View {
             .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
-                    .strokeBorder(PagePaper.secondary.opacity(0.35), lineWidth: 0.5)
+                    .strokeBorder(EInk.hairline.color, lineWidth: EInk.line)
             }
             .overlay(alignment: .bottom) {
                 Text("\(number)")
@@ -1110,7 +1101,7 @@ struct BookThumb: View {
 /// The photos a writer put on a page (build 87), at its head, as
 /// illustrations: placed, never gridded. Two are different sizes, the
 /// smaller lower and over the larger's edge, each leaning about a degree,
-/// with the design system's small radius and photo shadow. They belong to
+/// with the small radius. They belong to
 /// the page: never in Today, never kept, never fading.
 struct PagePrints: View {
     /// A page holds two (`physics.PHOTOS_PER_PAGE`); the server refuses a third.
@@ -1134,11 +1125,6 @@ struct PagePrints: View {
                     photoView(pair.0)
                         .frame(width: pair.1.width, height: pair.1.height)
                         .rotationEffect(.degrees(pair.0.turn))
-                        // shadow-photo: 0 2px 5px rgba(50,54,64,0.20), by day.
-                        .shadow(
-                            color: colorScheme == .dark ? .clear : Tokens.shadowPhoto.color,
-                            radius: Tokens.shadowPhoto.blur / 2, y: Tokens.shadowPhoto.y
-                        )
                         .modifier(PrintOff(photo: pair.0, remove: remove))
                         .offset(x: pair.1.minX, y: pair.1.minY)
                 }
@@ -1153,10 +1139,10 @@ struct PagePrints: View {
                 SignedImage(url: state.api.absoluteURL(photo.url)) { image in
                     image.resizable().aspectRatio(contentMode: .fill)
                 } placeholder: {
-                    Rectangle().fill(PagePaper.secondary.opacity(0.15))
+                    Rectangle().fill(EInk.rule.color)
                 }
             }
-            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: EInk.corner, style: .continuous))
             .accessibilityElement()
             .accessibilityLabel("Photo on this page")
             .accessibilityAddTraits(.isImage)

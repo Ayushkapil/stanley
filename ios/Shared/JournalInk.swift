@@ -35,14 +35,17 @@ enum Ink: String, CaseIterable, Codable, Identifiable {
         }
     }
 
-    /// The design system's three pens (`Tokens.penBlack`, `penViolet`,
-    /// `penRed`), each with its night value: black is the night's near
-    /// white there, violet and red are lifted.
+    /// The three pens. Since build 102 they are the Journal's e-ink pens
+    /// (`EInk.penBlack`, `penViolet`, `penRed`): near-grey, and apart in
+    /// lightness as well as hue, so a page's ink is still told apart
+    /// with no colour at all. They were the design system's pens
+    /// (`Tokens.penBlack` and its two), which an e-ink panel cannot
+    /// make. The names on the server don't change.
     func uiColor(dark: Bool) -> UIColor {
         switch self {
-        case .black: Tokens.penBlack.resolved(dark: dark)
-        case .violet: Tokens.penViolet.resolved(dark: dark)
-        case .red: Tokens.penRed.resolved(dark: dark)
+        case .black: EInk.penBlack.resolved(dark: dark)
+        case .violet: EInk.penViolet.resolved(dark: dark)
+        case .red: EInk.penRed.resolved(dark: dark)
         }
     }
 
@@ -54,29 +57,30 @@ enum Ink: String, CaseIterable, Codable, Identifiable {
     var color: Color { Color(ui) }
 }
 
-/// The book's paper, from the tokens (build 98; it was a warm cream): a
-/// sheet of surface-page, by day a cool white and at night a near-black a
-/// step up from the room, so a page still reads as paper.
+/// The book's paper. Build 102: an e-ink panel (`EInk`), one flat fill
+/// with no tooth, no bow and no shadow, a step lighter than the room it
+/// lies in. It was the tokens' surface-page (build 98), and a warm cream
+/// before that. Shared with the Journal widget, so a page looks the same
+/// on the Home Screen.
 enum BookPaper {
-    static let pageUI = Tokens.surfacePage.ui
+    static let pageUI = EInk.page.ui
     static let page = Color(pageUI)
 
-    /// The ruled lines: the hairline.
-    static let ruleUI = Tokens.hairline.ui
+    /// The ruled lines: 1px, one weight, flat and opaque.
+    static let ruleUI = EInk.rule.ui
     static let rule = Color(ruleUI)
 
     /// What's printed on the page and isn't the writer's ink: a page
-    /// number, a week's dates. The app's own secondary (build 67; it was a
-    /// copy of the old one, #8A8580 and, at night, #6B6560 at 3.2:1).
-    static let quietUI = TextTone.secondaryUI
+    /// number, a week's dates. E-ink's ink-muted (build 67 had it on the
+    /// app's own secondary; before that #8A8580, 3.2:1).
+    static let quietUI = EInk.inkMuted.ui
     static let quiet = Color(quietUI)
 
-    /// The page under this one, where its edge shows at the right: the
-    /// stack's first sheet.
-    static let next = Tokens.stack1.color
-    /// The rest of the book seen edge-on: every page behind, stacked (the
-    /// block's shadowed stripe).
-    static let edge = Tokens.edgeDark.color
+    /// The page's edge, the 1px line that finds it. Both of these were
+    /// the stack's sheets and the block's shadowed stripe, which went
+    /// with the stack in build 102; they are the same line now.
+    static let next = EInk.pageEdge.color
+    static let edge = EInk.pageEdge.color
 }
 
 /// The hand a page is written in, as UIKit needs it: the app lays a page

@@ -86,10 +86,10 @@ struct LandingHeader: View {
                     Image(systemName: "calendar")
                         .font(.system(size: label * 0.9, weight: .semibold))
                 }
-                .foregroundStyle(TextTone.label)
+                .foregroundStyle(EInk.inkMuted.color)
                 Text(Date.now.formatted(.dateTime.weekday(.wide)))
                     .font(.hand(32, relativeTo: .largeTitle))
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(EInk.ink.color)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
             }
@@ -114,7 +114,7 @@ struct LandingHeader: View {
                 Image(systemName: "chevron.down")
                     .font(.system(size: label * 0.8, weight: .bold))
             }
-            .foregroundStyle(TextTone.label)
+            .foregroundStyle(EInk.inkMuted.color)
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }
@@ -195,46 +195,50 @@ private struct LandingBookCard: View {
     let select: () -> Void
     let showCovers: () -> Void
 
-    private static let unreadInk = Tokens.signalKept.color
+    private static let unreadInk = EInk.ink.color
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
         ZStack(alignment: .bottomLeading) {
             field
-            if journal.cover != nil {
-                LinearGradient(colors: [.clear, CoverTone.scrimFoot], startPoint: .top, endPoint: .bottom)
-            }
             // As far as AX2, where it may take two lines; the card has
             // grown to hold them (`LandingBooks.height`).
             Text(journal.name)
                 .font(.hand(18, relativeTo: .headline))
-                .foregroundStyle(nameInk == .light ? TextTone.onPhoto : CoverTone.fieldInk)
+                .foregroundStyle(EInk.ink.color)
                 .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
                 .minimumScaleFactor(0.6)
                 .padding(.horizontal, 10)
                 .padding(.bottom, 7)
                 .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+                // The name's strip, where the card has a cover: one flat
+                // fill of the page, the same strip the scrim used to shade.
+                // Build 102 — the scrim was a two-stop gradient and had to
+                // go, and off-white on a pale photograph is unreadable, so
+                // the words sit on paper instead of over the picture. The
+                // photograph itself is untouched, and undithered.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(journal.cover == nil ? Color.clear : EInk.page.color)
         }
         .frame(height: LandingBooks.height())
         .clipShape(shape)
-        .overlay(shape.strokeBorder(.white.opacity(colorScheme == .dark ? 0.12 : 0.3), lineWidth: 0.5))
+        .overlay(shape.strokeBorder(EInk.hairline.color, lineWidth: EInk.line))
         .overlay(alignment: .topTrailing) {
             if unread {
                 Circle()
                     .fill(Self.unreadInk)
                     .frame(width: 7, height: 7)
                     .padding(2)
-                    .background(Circle().fill(Atmosphere.resolve(raw).palette.floor))
+                    .background(Circle().fill(EInk.room.color))
                     .padding(7)
             }
         }
-        .shadow(color: CoverTone.shadow(colorScheme).opacity(0.5), radius: 6, y: 3)
-        // The book shown: it sits on a pane of glass a little bigger than
-        // the card, as the tab shown sits in the tab bar's. After the
-        // shadow, since glass casts none.
+        // The book shown: it sits on a flat pane a little bigger than the
+        // card, edged in a 1px line.
         .background {
-            Color.clear
-                .glass(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            let pane = RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
+            pane.fill(EInk.page.color)
+                .overlay(pane.strokeBorder(EInk.hairline.color, lineWidth: EInk.line))
                 .padding(-4)
                 .opacity(selected ? 1 : 0)
         }
@@ -252,21 +256,9 @@ private struct LandingBookCard: View {
         .accessibilityAction(named: "Show Covers", showCovers)
     }
 
-    /// The name's ink, as its cover's: off-white over a photo or a dark
-    /// field, near-black on a light one (`CoverField.ink`).
-    private var nameInk: CoverField.Ink {
-        journal.cover == nil
-            ? CoverField.ink(for: journal.id, dark: colorScheme == .dark, swatch: journal.swatch)
-            : .light
-    }
-
     @ViewBuilder
     private var field: some View {
-        let ground = CoverTone.ground(colorScheme, swatch: journal.swatch)
-        let warmth = journal.swatch.map { CoverTone.ground(.light, swatch: $0) } ?? CoverTone.warmth(journal.id)
-        let glow = LinearGradient(
-            colors: [ground, warmth.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing
-        )
+        let glow = EInk.page.color
         if let cover = journal.cover {
             // Laid over a flexible clear field, so the card keeps its own
             // size: a filled photo in a plain frame took the photo's height,
@@ -317,8 +309,8 @@ struct LandingStrip: View {
             ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
                 if index > 0 {
                     Rectangle()
-                        .fill(Color.primary.opacity(0.1))
-                        .frame(height: 0.5)
+                        .fill(EInk.hairline.color)
+                        .frame(height: EInk.line)
                         .padding(.leading, 14 + lead + 8)
                 }
                 Button { tap(row) } label: {
@@ -327,14 +319,14 @@ struct LandingStrip: View {
                             .frame(minWidth: lead, alignment: .leading)
                         Text(row.text)
                             .font(.body)
-                            .foregroundStyle(.primary)
+                            .foregroundStyle(EInk.ink.color)
                             .lineLimit(wraps ? nil : 1)
                             .minimumScaleFactor(wraps ? 1 : 0.75)
                             .fixedSize(horizontal: false, vertical: wraps)
                         Spacer(minLength: 4)
                         Image(systemName: "chevron.right")
                             .font(.system(size: min(chevron, 20), weight: .semibold))
-                            .foregroundStyle(TextTone.secondary)
+                            .foregroundStyle(EInk.inkMuted.color)
                     }
                     .padding(.horizontal, 14)
                     .padding(.vertical, wraps ? 10 : 0)
@@ -345,7 +337,11 @@ struct LandingStrip: View {
                 .accessibilityLabel(row.spoken)
             }
         }
-        .glass(in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .background(EInk.page.color, in: RoundedRectangle(cornerRadius: EInk.corner, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
+                .strokeBorder(EInk.hairline.color, lineWidth: EInk.line)
+        )
     }
 
     @ViewBuilder
@@ -363,12 +359,12 @@ struct LandingStrip: View {
         case .letter:
             Image(systemName: "envelope")
                 .font(.system(size: min(glyph, 30), weight: .regular))
-                .foregroundStyle(TextTone.label)
+                .foregroundStyle(EInk.inkMuted.color)
                 .accessibilityHidden(true)
         case .question:
             Image(systemName: "questionmark.bubble")
                 .font(.system(size: min(glyph, 30), weight: .regular))
-                .foregroundStyle(TextTone.label)
+                .foregroundStyle(EInk.inkMuted.color)
                 .accessibilityHidden(true)
         }
     }

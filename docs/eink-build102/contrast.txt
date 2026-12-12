@@ -1,0 +1,84 @@
+Build 102 — the e-ink Journal: contrast on the page
+
+--- light (page #EDEDEB, room #E2E2E0) ---
+  ink         #1C1C1A on page  14.56:1  PASS
+  ink-muted   #4E4E4C on page   7.11:1  PASS
+  ink-faint   #696967 on page   4.69:1  PASS
+  pen black   #1C1C1A on page  14.56:1  PASS
+  pen violet  #46424F on page   8.32:1  PASS
+  pen red     #6B4A42 on page   6.68:1  PASS
+  ink         #1C1C1A on room  13.16:1  PASS
+  ink-muted   #4E4E4C on room   6.43:1  PASS
+  ink-faint   #696967 on room   4.24:1  FAIL
+  pen black   #1C1C1A on room  13.16:1  PASS
+  pen violet  #46424F on room   7.52:1  PASS
+  pen red     #6B4A42 on room   6.03:1  PASS
+
+--- dark (page #1A1A19, room #0E0E0D) ---
+  ink         #DEDEDC on page  12.93:1  PASS
+  ink-muted   #A0A09E on page   6.65:1  PASS
+  ink-faint   #8A8A88 on page   5.04:1  PASS
+  pen black   #DEDEDC on page  12.93:1  PASS
+  pen violet  #AFA8C0 on page   7.62:1  PASS
+  pen red     #C89A8E on page   7.02:1  PASS
+  ink         #DEDEDC on room  14.34:1  PASS
+  ink-muted   #A0A09E on room   7.37:1  PASS
+  ink-faint   #8A8A88 on room   5.58:1  PASS
+  pen black   #DEDEDC on room  14.34:1  PASS
+  pen violet  #AFA8C0 on room   8.45:1  PASS
+  pen red     #C89A8E on room   7.79:1  PASS
+
+--- separation (not text; wants only to be visible) ---
+  light: room/page 1.11:1   edge/page 1.57:1   rule/page 1.41:1   hairline/page 1.33:1
+  dark: room/page 1.11:1   edge/page 1.38:1   rule/page 1.23:1   hairline/page 1.30:1
+
+--- the three pens told apart by lightness alone ---
+  light: black L=0.0115   violet L=0.0576   red L=0.0842
+    black vs violet: 1.75:1
+    black vs red: 2.18:1
+    violet vs red: 1.25:1
+  dark: black L=0.7294   violet L=0.4092   red L=0.3734
+    black vs violet: 1.70:1
+    black vs red: 1.84:1
+    violet vs red: 1.08:1
+
+--- the one FAIL, and what was done about it ---
+The brief's condition is "every ink passes 4.5:1 on the page in both
+modes". The worst case on the page is ink-faint by day at 4.69:1, so the
+condition holds everywhere.
+
+The single number under 4.5 is ink-faint on the ROOM in daylight, 4.24:1
+— the room, not the page, which the brief does not ask for. The palette
+is the brief's and was not altered to chase it. Instead ink-faint is the
+page's alone: text that sits on the room uses ink-muted (6.43:1 by day,
+7.37:1 by night). `EInk.inkFaint` says so, and
+`EInkTests.testInkFaintBelongsOnThePageAndNotOnTheRoom` asserts both
+halves — that ink-faint on the room does not reach 4.5, so the exception
+can never be forgotten, and that ink-muted does.
+
+Nothing in the Journal tab is translucent and nothing is a material, so
+Reduce Transparency changes nothing (asserted by
+`EInkTests.testNothingIsTranslucent`). Increase Contrast only darkens
+what is already past 4.5.
+
+--- what the simulator showed (12 December 2026) ---
+Pixels sampled from the screenshots beside this file, iPhone 17 Pro
+(iOS 26.5) and iPhone Duo (iOS 27.1), open and closed:
+
+  light  room #E2E2E0   page #EDEDEB   edge line darkest #B7B7B5 (#BFBFBD,
+         antialiased on a 3x screen)   pens #1C1C1A / #46424F / #6B4A42
+  dark   room #0E0E0D   page #1A1A19   edge line lightest #363634
+         pens #DEDEDC / #AFA8C0 / #C89A8E
+
+Every fill is the brief's value exactly. No pure white anywhere in either
+mode.
+
+Pure black does appear inside glyph cores, in Stanley's words and in the
+system tab bar's own labels alike — the rasterizer darkens stems, so text
+filled #1C1C1A lands a few pixels on #000000. It is the renderer, not a
+colour in the palette: nothing in the Journal is filled black.
+
+With Increase Contrast and Reduce Transparency both on, the Journal is
+pixel-identical but for the blinking cursor on the blank page and a
+one-channel wobble in the envelope glyph's antialiasing. Only the system
+tab bar changes, which is Apple's and is left alone.

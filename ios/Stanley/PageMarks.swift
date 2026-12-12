@@ -312,15 +312,12 @@ final class PagePrint: NSTextAttachment {
             cg.translateBy(x: rect.midX, y: rect.midY)
             cg.rotate(by: turn * .pi / 180)
             cg.translateBy(x: -rect.midX, y: -rect.midY)
-            let path = UIBezierPath(roundedRect: rect, cornerRadius: 6)
-            if !dark {
-                // shadow-photo: 0 2px 5px rgba(50,54,64,0.20).
-                let fall = Tokens.shadowPhoto
-                cg.setShadow(offset: CGSize(width: 0, height: fall.y), blur: fall.blur, color: fall.ui.cgColor)
-            }
-            Tokens.surfaceSunk.resolved(dark: dark).setFill()
+            let path = UIBezierPath(roundedRect: rect, cornerRadius: EInk.corner)
+            // Build 102: no cast shadow. A photo in the words is found by
+            // the 1px line round it, like everything else on the page; in
+            // daylight it used to drop shadow-photo beneath it.
+            EInk.pageEdge.resolved(dark: dark).setFill()
             path.fill()
-            cg.setShadow(offset: .zero, blur: 0, color: nil)
             guard let picture else { return }
             cg.saveGState()
             path.addClip()
@@ -486,8 +483,10 @@ enum PageText {
         format.scale = 1
         format.opaque = true
         return UIGraphicsImageRenderer(size: target, format: format).image { context in
-            // A picture with see-through parts is on white, not black.
-            UIColor.white.setFill()
+            // A picture with see-through parts is on the page's own paper,
+            // not black — and since build 102 not pure white either, which
+            // would read brighter than the page it lies on.
+            EInk.page.resolved(dark: false).setFill()
             context.fill(CGRect(origin: .zero, size: target))
             image.draw(in: CGRect(origin: .zero, size: target))
         }

@@ -573,6 +573,82 @@ Backend and iOS unless noted. All guarded by the test suite where testable.
   completion on the main thread too. Where each notice opens is
   unchanged.
 
+- **The Journal as an e-ink display** (build 102, December 12, 2026, from
+  Ayush's brief "Make the Journal page look like an e-ink display"). A
+  subtraction, not a redesign: nothing moved, nothing was added to the
+  layout, no copy changed, and the page is the same size with the same
+  line length and margins. What went is everything that pretended to
+  light: an e-ink panel cannot bow, cast a shadow, catch a sheen, blur
+  what is behind it, or make pure black or pure white, and most of why it
+  looks the way it does is those refusals.
+  - **The palette is the Journal's own** (`ios/Shared/EInk.swift`), not
+    `Tokens`. Eight flat fills — room, page, page edge, rule, hairline,
+    ink, ink-muted, ink-faint — each one value light and one dark, and
+    three pens gone near-grey (black `#1C1C1A`/`#DEDEDC`, violet
+    `#46424F`/`#AFA8C0`, red `#6B4A42`/`#C89A8E`), which differ in
+    lightness as well as hue, so the page survives greyscale, colour
+    blindness and Increase Contrast. Rewriting `Tokens` would have
+    repainted Today, World, You and Settings, which the brief did not
+    ask for, so those tabs are build 98's Quiet Warmth still, untouched.
+    Nothing in the Journal is `#000000` or `#FFFFFF`.
+  - **The ink names on the server did not change.** `journal_pages.ink`
+    still stores "black", "violet" and "red"; only what those words draw
+    as changed, so every page already written is unaffected.
+  - **The page is found without a shadow.** The room is a step darker
+    than the page (1.11:1) and the page carries a 1px edge line — away
+    from its own paper, so darker by day and lighter by night. That is
+    the only separation, and no elevation was put back to compensate.
+  - **What `PagePaper.swift` lost**: the six-stop bow gradient (the
+    source of both build 101's shimmer and its dark band), the speckled
+    tooth, the lit corner, the stacked fore edge and the page block
+    behind the sheet, every `setShadow`, and with no gradients left to
+    rasterise, the whole raster cache. 477 lines out, about 90 in.
+    `reach` is unchanged, so the page is where it was; the strip the
+    stack used to fill now shows the room.
+  - **The dock and the plus are flat** (`JournalChrome.swift`): a solid
+    fill with a 1px top hairline, no material, no translucency, no glow.
+    Every corner on the screen is 4pt or less — the "+" and the bar's
+    marks are rectangles now, not circles of glass — and the page's own
+    corners are 2pt on all four. **The five mood bubbles stay circles**:
+    "five unlabelled dots" is a locked rule, the mark itself, not chrome.
+  - **The Journal no longer follows the app's Look.** Light, Dark and
+    Rain tint Today and the rest; the Journal is a fixed panel that
+    follows only the system's light and dark, so `Atmosphere` and the
+    accent are gone from `BookView`, `BookPages` and `BookWriting`. A
+    heart left is the filled glyph and one taken back the outline — the
+    shape says it, not a colour.
+  - **Two places needed a flat plate, not a subtraction**, and both are
+    substitutions of a gradient the brief banned, flagged as such: the
+    book's name on the landing, which sat on a two-stop scrim over the
+    cover photograph and would be unreadable as off-white on a pale one,
+    now sits on one flat strip of the page (the photograph itself is
+    untouched and undithered); and a day's number over a photograph in
+    the month's calendar, which had a drop shadow for legibility, now
+    sits on a 2pt corner of paper, the idiom the mark beside it already
+    used.
+  - **`Journal.swift` is untouched**, because `.card`, `.glass`,
+    `.creamPaper` and `asPrint` are used across Today, You, Settings and
+    the letters. The Journal's pages use two new local modifiers instead,
+    `pagePrint` and `pageSlip` (`PagePaper.swift`): the same cut and the
+    same lean, with the 1px edge line and nothing else. `JournalCovers.
+    swift`'s scrims over photographs are left too — the covers are a
+    demoted, tap-away screen, and the brief keeps photographs as
+    photographs.
+  - **Contrast**: every ink and pen passes 4.5:1 on the page in both
+    modes, worst case ink-faint by day at 4.69:1
+    (`docs/eink-build102/contrast.txt` has all 24 figures). The one
+    number under 4.5 is ink-faint on the *room* in daylight, 4.24:1,
+    which the brief does not ask for; the palette was not altered to
+    chase it, and ink-faint is the page's alone, with text on the room
+    using ink-muted. Nothing is translucent and nothing is a material,
+    so Reduce Transparency changes nothing.
+  - **Eight tests hold it** (`ios/StanleyTests/EInkTests.swift`), over a
+    declared list of every swatch, so a new colour has to be added there:
+    legibility on the page, ink-faint's exception, no pure black or
+    white, no alpha below 1, the palette near-grey, the page found
+    without a shadow, the three pens apart in lightness, and nothing
+    rounded past 4pt.
+
 - **The Journal landing loses its running head and its gutter shadow**
   (build 101, December 9, 2026, from Ayush's brief "Two changes to the
   Journal landing, nothing else"). Built on build 98, the last build

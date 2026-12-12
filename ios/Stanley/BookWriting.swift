@@ -729,8 +729,8 @@ final class RuledTextView: UITextView {
         let color = PagePaper.ruleUI.resolvedColor(with: traitCollection)
         let made = UIGraphicsImageRenderer(size: size).image { context in
             color.setFill()
-            // Where `BookSheet` rules the page, to the half point.
-            context.fill(CGRect(x: 0, y: (pitch - rise).rounded(), width: size.width, height: 0.5))
+            // Where `BookSheet` rules the page: 1px, flat, opaque.
+            context.fill(CGRect(x: 0, y: (pitch - rise).rounded(), width: size.width, height: EInk.line))
         }
         tile = made
         return made
@@ -768,12 +768,25 @@ final class MarkBar: UIView {
         super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 54))
         autoresizingMask = .flexibleWidth
         backgroundColor = .clear
-        let glass = UIVisualEffectView(effect: UIBlurEffect(style: .systemThinMaterial))
-        glass.layer.cornerRadius = 24
+        // Flat (build 102): the room's own fill and a 1px line along its
+        // top. No blur, no translucency.
+        let glass = UIView()
+        glass.backgroundColor = EInk.room.ui
+        glass.layer.cornerRadius = EInk.corner
         glass.layer.cornerCurve = .continuous
         glass.clipsToBounds = true
         glass.translatesAutoresizingMaskIntoConstraints = false
         addSubview(glass)
+        let top = UIView()
+        top.backgroundColor = EInk.hairline.ui
+        top.translatesAutoresizingMaskIntoConstraints = false
+        glass.addSubview(top)
+        NSLayoutConstraint.activate([
+            top.topAnchor.constraint(equalTo: glass.topAnchor),
+            top.leadingAnchor.constraint(equalTo: glass.leadingAnchor),
+            top.trailingAnchor.constraint(equalTo: glass.trailingAnchor),
+            top.heightAnchor.constraint(equalToConstant: EInk.line),
+        ])
         let stack = UIStackView(arrangedSubviews: [heading, bold, highlight, log, shape])
         stack.spacing = 2
         // The symbols grow with the text as far as a 44pt button holds
@@ -783,7 +796,7 @@ final class MarkBar: UIView {
         let glyph = min(22, UIFontMetrics(forTextStyle: .body).scaledValue(for: 16).rounded())
         addInteraction(UILargeContentViewerInteraction())
         stack.translatesAutoresizingMaskIntoConstraints = false
-        glass.contentView.addSubview(stack)
+        glass.addSubview(stack)
         for (button, symbol, label, act) in [
             (heading, "textformat.size", "Heading", #selector(tapHeading)),
             (bold, "bold", "Bold", #selector(tapBold)),
@@ -793,13 +806,14 @@ final class MarkBar: UIView {
         ] as [(UIButton, String, String, Selector?)] {
             var config = UIButton.Configuration.plain()
             config.image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: glyph, weight: .regular))
-            config.baseForegroundColor = .label
-            config.cornerStyle = .capsule
+            config.baseForegroundColor = EInk.ink.ui
+            config.cornerStyle = .fixed
+            config.background.cornerRadius = EInk.corner
             button.configuration = config
             button.configurationUpdateHandler = { button in
                 var config = button.configuration
-                config?.background.backgroundColor = button.isSelected ? UIColor.label.withAlphaComponent(0.12) : .clear
-                config?.baseForegroundColor = .label
+                config?.background.backgroundColor = button.isSelected ? EInk.rule.ui : .clear
+                config?.baseForegroundColor = EInk.ink.ui
                 button.configuration = config
             }
             button.accessibilityLabel = label
@@ -818,9 +832,9 @@ final class MarkBar: UIView {
             glass.centerXAnchor.constraint(equalTo: centerXAnchor),
             glass.topAnchor.constraint(equalTo: topAnchor, constant: 2),
             glass.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -4),
-            stack.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 2),
-            stack.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -2),
-            stack.centerYAnchor.constraint(equalTo: glass.contentView.centerYAnchor),
+            stack.leadingAnchor.constraint(equalTo: glass.leadingAnchor, constant: 2),
+            stack.trailingAnchor.constraint(equalTo: glass.trailingAnchor, constant: -2),
+            stack.centerYAnchor.constraint(equalTo: glass.centerYAnchor),
         ])
         // The shapes, in the brief's order, top to bottom wherever the
         // menu opens; the blank page, which it is until one is chosen,
@@ -930,7 +944,6 @@ enum PageLanding: Equatable {
 struct PageWriting: View {
     @Environment(AppState.self) private var state
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
     let target: WritingTarget
     /// Where it will land; chosen from "+" and changeable from the line
     /// under the date while writing (build 52).
@@ -1139,7 +1152,8 @@ struct PageWriting: View {
     }
 
     var body: some View {
-        let accent = Atmosphere.resolve(raw).palette.accent
+        // Build 102: an e-ink panel has no accent.
+        let accent = EInk.ink.color
         // Over the default text size Cancel and Done have a line of their
         // own above the date (build 93's type scale report: at AX1 they
         // pushed the date off, at AX5 they ran over it), and the page's
@@ -1442,7 +1456,7 @@ struct PromptLine: View {
             Button(action: take) {
                 Text(words)
                     .font(Font(font))
-                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
+                    .foregroundStyle(EInk.inkFaint.color)
                     .lineLimit(lines)
                     .minimumScaleFactor(lines == 1 ? Self.least : 1)
                     // A line every pitch, as the page's rules are.
@@ -1459,7 +1473,7 @@ struct PromptLine: View {
             Button(action: another) {
                 Image(systemName: "arrow.clockwise")
                     .font(.system(size: min(glyph, 24), weight: .light))
-                    .foregroundStyle(PagePaper.secondary.opacity(0.8))
+                    .foregroundStyle(EInk.inkFaint.color)
                     .frame(width: WritingPrompt.arrow, height: max(WritingPrompt.arrow, layout.pitch))
                     .contentShape(Rectangle())
             }
@@ -1478,7 +1492,7 @@ final class LogMarkView: UIView {
     private var log: PageLog?
     private var baseline: CGFloat = 0
     private var font = BookHand.font(17)
-    private var color = UIColor.label
+    private var color = EInk.ink.ui
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -1509,7 +1523,7 @@ final class LogMarkView: UIView {
         let font = BookHand.font(22)
         let size = CGSize(width: 18, height: 18)
         return UIGraphicsImageRenderer(size: size).image { _ in
-            PageMarks.drawLog(log, x: 9 - (22 * 0.32).rounded(), baseline: 9 + font.xHeight * 0.5, font: font, color: .black)
+            PageMarks.drawLog(log, x: 9 - (22 * 0.32).rounded(), baseline: 9 + font.xHeight * 0.5, font: font, color: EInk.ink.ui)
         }.withRenderingMode(.alwaysTemplate)
     }
 }

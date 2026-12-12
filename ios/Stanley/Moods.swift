@@ -25,7 +25,7 @@ struct MoodDots: View {
     private var shown: Int? { picked ?? score }
 
     var body: some View {
-        let accent = Atmosphere.resolve(raw).palette.accent
+        let accent = EInk.ink.color
         HStack(spacing: 0) {
             ForEach(1...5, id: \.self) { at in
                 Button {
@@ -34,7 +34,7 @@ struct MoodDots: View {
                     if next != nil { Haptics.moodMarked() }
                     set(next)
                 } label: {
-                    MoodDot(filled: shown == at, accent: accent, empty: Color.secondary)
+                    MoodDot(filled: shown == at, accent: accent, empty: EInk.inkMuted.color)
                         .frame(width: 44, height: 44)
                         .contentShape(Rectangle())
                 }
@@ -67,7 +67,7 @@ struct MoodDot: View {
             if filled {
                 Circle().fill(accent).frame(width: filledSize, height: filledSize)
             } else {
-                Circle().strokeBorder(empty.opacity(faint), lineWidth: 0.75).frame(width: emptySize, height: emptySize)
+                Circle().strokeBorder(empty, lineWidth: EInk.line).frame(width: emptySize, height: emptySize)
             }
         }
         .frame(width: filledSize, height: filledSize)
@@ -91,14 +91,14 @@ struct DaysCard: View {
         let ink = Ink.black.color
         let now = Date.now
         let rows = MarkSheet.rows(month: now, marks: state.moods, now: now)
-        let corner = 30 * scale
+        let corner = EInk.corner
         let inset = 26 * scale
         Button(action: open) {
             ZStack(alignment: .topLeading) {
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
                     .fill(BookPaper.page)
                 RoundedRectangle(cornerRadius: corner, style: .continuous)
-                    .strokeBorder(ink.opacity(0.12), lineWidth: 0.5)
+                    .strokeBorder(EInk.hairline.color, lineWidth: EInk.line)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(now.formatted(.dateTime.month(.wide)))
                         .font(.custom(BookHand.font(44, bold: true).fontName, fixedSize: 40 * scale))
@@ -121,14 +121,13 @@ struct DaysCard: View {
                 // The form's three registration squares.
                 ForEach(Array(corners(scale: scale).enumerated()), id: \.offset) { _, point in
                     Rectangle()
-                        .fill(ink.opacity(0.2))
+                        .fill(EInk.hairline.color)
                         .frame(width: 6 * scale, height: 6 * scale)
                         .offset(x: point.x, y: point.y)
                 }
             }
             .frame(width: size.width, height: size.height)
             .compositingGroup()
-            .shadow(color: CoverTone.shadow(colorScheme), radius: 18 * scale, x: 8 * scale, y: 12 * scale)
             .contentShape(RoundedRectangle(cornerRadius: corner, style: .continuous))
         }
         .buttonStyle(PressedCard())
@@ -176,13 +175,13 @@ private struct MonthSquares: View {
     }
 
     private func cell(_ row: MarkSheet.Row, side: CGFloat) -> some View {
-        let shape = RoundedRectangle(cornerRadius: side * 0.14, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: min(side * 0.14, EInk.corner), style: .continuous)
         return shape
             .fill(ink.opacity(MarkSheet.shade(row.level)))
             .overlay {
                 shape.strokeBorder(
-                    ink.opacity(row.when == .today ? 0.7 : row.when == .future ? 0.08 : 0.22),
-                    lineWidth: row.when == .today ? 1.2 : 0.5
+                    row.when == .today ? EInk.ink.color : row.when == .future ? EInk.rule.color : EInk.hairline.color,
+                    lineWidth: EInk.line
                 )
             }
             .frame(width: side, height: side)
@@ -211,10 +210,10 @@ struct Bubble: View {
     var body: some View {
         ZStack {
             Circle()
-                .strokeBorder(ink.opacity(filled ? 0.5 : strength), lineWidth: 0.8)
+                .strokeBorder(filled ? ink : EInk.inkMuted.color, lineWidth: EInk.line)
             if filled {
                 Circle()
-                    .fill(ink.opacity(0.82))
+                    .fill(ink)
                     .padding(size * 0.14)
             }
         }
@@ -234,7 +233,7 @@ struct LastFiveDays: View {
         HStack(spacing: size * 0.55) {
             ForEach(levels.indices, id: \.self) { at in
                 ZStack {
-                    Circle().strokeBorder(ink.opacity(0.45), lineWidth: 0.8)
+                    Circle().strokeBorder(EInk.inkMuted.color, lineWidth: EInk.line)
                     if let level = levels[at] {
                         Circle().fill(ink.opacity(MarkSheet.shade(level)))
                     }

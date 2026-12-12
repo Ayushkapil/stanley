@@ -278,11 +278,6 @@ private struct PageTurner: UIViewControllerRepresentable {
             host.sheet.addSubview(made.view)
             made.didMove(toParent: host)
             made.view.isHidden = true
-            let layer = made.view.layer
-            // Cool, as every shadow on the page (build 96).
-            layer.shadowColor = PagePaper.shadowUI.resolvedColor(with: host.traitCollection).cgColor
-            layer.shadowRadius = 10
-            layer.shadowOffset = .zero
             hosts[id] = made
             return made
         }
@@ -341,20 +336,11 @@ private struct PageTurner: UIViewControllerRepresentable {
                 made.view.center = CGPoint(x: bounds.midX, y: bounds.midY)
                 made.view.isHidden = made !== top && made !== under
                 made.view.accessibilityElementsHidden = made !== shown
-                made.view.layer.shadowOpacity = 0
             }
             if let under { sheet.bringSubviewToFront(under.view) }
             guard let top else { return }
             sheet.bringSubviewToFront(top.view)
             top.view.transform = CGAffineTransform(translationX: shift(offset), y: 0)
-            // A lifted page casts a little shadow on the one beneath.
-            let layer = top.view.layer
-            let dark = host?.traitCollection.userInterfaceStyle == .dark
-            if layer.shadowPath?.boundingBox.size != bounds.size {
-                layer.shadowPath = UIBezierPath(rect: CGRect(origin: .zero, size: bounds.size)).cgPath
-            }
-            layer.shadowColor = PagePaper.shadowUI.resolvedColor(with: host?.traitCollection ?? .current).cgColor
-            layer.shadowOpacity = abs(shift(offset)) < 0.5 ? 0 : (dark ? 0.5 : 0.2)
         }
 
         // MARK: the page in hand
@@ -646,8 +632,6 @@ final class TurnMeter: NSObject {
             String(format: "interval ms  p50 %.2f  p95 %.2f  p99 %.2f  max %.2f", budget, pct(intervals, 0.95), pct(intervals, 0.99), intervals.max() ?? 0),
             String(format: "hitches %d  hitch ms/s %.2f", hitches.count, total > 0 ? hitchMS / (total / 1000) : 0),
             String(format: "main CPU ms/frame  mean %.3f  p95 %.3f  max %.3f", cpu.isEmpty ? 0 : cpu.reduce(0, +) / Double(cpu.count), pct(cpu, 0.95), cpu.max() ?? 0),
-            String(format: "paper rasters %d  ms each mean %.2f  max %.2f", PagePaper.drawn.count, PagePaper.drawn.isEmpty ? 0 : PagePaper.drawn.reduce(0, +) / Double(PagePaper.drawn.count), PagePaper.drawn.max() ?? 0),
-            "paper drawn " + PagePaper.drawnKeys.joined(separator: " "),
         ]
         let text = lines.joined(separator: "\n") + "\n"
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("turnbench.txt")
@@ -677,7 +661,6 @@ struct BookView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
 
     /// Where the journal was last asked to be: today's page, each time the
     /// tab is come to; a day's page, from the widget.
@@ -758,8 +741,6 @@ struct BookView: View {
     @State private var askingQuestion = false
     @AppStorage(LandingSeen.key) private var seenRaw = ""
     @AppStorage("stanley.coverColours") private var coloursRaw = ""
-
-    private var palette: Atmosphere.Palette { Atmosphere.resolve(raw).palette }
 
     /// The page keeps its size: something is up that brings a keyboard
     /// (writing, or a sheet with a field in it), or one is showing.
@@ -876,9 +857,17 @@ struct BookView: View {
                         }
                     }
                 }
-                .tint(palette.accent)
+                .tint(EInk.ink.color)
             }
         }
+        // Build 102: the tab's ink, for everything in it that doesn't name
+        // a colour. SwiftUI's own is `.primary`, which is pure black by day
+        // and pure white by night — the two an e-ink panel cannot make, and
+        // the two the brief says appear nowhere. Set here it reaches every
+        // word, glyph and symbol below, the toolbar's and the sheets' too,
+        // and anything that does name a colour still wins.
+        .foregroundStyle(EInk.ink.color)
+        .tint(EInk.ink.color)
         .alert(movingTitle, isPresented: present($moving), presenting: moving) { wanted in
             Button("Share This Page") { begin(wanted) }
             Button("Cancel", role: .cancel) {
@@ -920,7 +909,7 @@ struct BookView: View {
             sealed: !state.lettersReceived.sealed.isEmpty,
             ready: state.lettersReceived.sealed.contains { $0.deliverable == true },
             week: state.thisWeek,
-            tint: palette.accent,
+            tint: EInk.ink.color,
             back: { shut() },
             pick: { wanted in if wanted != (readingOurs) { open(ours: wanted) } },
             openLetters: { readingLetters = true },
@@ -1095,7 +1084,7 @@ struct BookView: View {
         // The journals' covers, one to a page, with the bar
         // over them; glass under the tab bar.
         return ZStack(alignment: .topLeading) {
-            palette.floor
+            EInk.room.color
                 .frame(width: full.width, height: full.height + 160)
                 .accessibilityHidden(true)
             // Down, stopping at the tab bar: iOS 26's bar takes
@@ -1115,7 +1104,7 @@ struct BookView: View {
                 opened: $coverOpen
             )
             .frame(width: full.width, height: full.height)
-            TabBarGlass(height: 160, base: palette.floor)
+            TabBarGlass(height: 160, base: EInk.room.color)
                 .frame(width: full.width)
                 .offset(y: full.height)
         }
@@ -1188,7 +1177,7 @@ struct BookView: View {
     ) -> some View {
         return ZStack(alignment: .topLeading) {
             // What's past the book's edge, where anything is.
-            palette.floor
+            EInk.room.color
                 .accessibilityHidden(true)
             landingWatch(book)
             if opened {
@@ -1198,7 +1187,7 @@ struct BookView: View {
                     // tab bar; nothing on them does.
                     // (Taller than any bar: the reader isn't told how much
                     // room the bar takes, only that it stops above it.)
-                    BookFoot(layout: layout, height: 160, beyond: insets.trailing, floor: palette.floor)
+                    BookFoot(layout: layout, height: 160, beyond: insets.trailing, floor: EInk.room.color)
                         .offset(y: full.height)
                     TabBarGlass(height: 160)
                         .frame(width: full.width)
@@ -1300,14 +1289,20 @@ struct BookView: View {
     private func landingView(_ book: Book, layout: BookLayout, ids: [String], frame land: LandingFrame, room full: CGSize) -> some View {
         let shelf = self.shelf
         let selected = selectedBook
-        let at = shelf.firstIndex { $0.id == selected } ?? 0
         let name = shelf.first { $0.id == selected }?.name ?? "Mine"
         let rows = landingRows
         return ZStack(alignment: .topLeading) {
-            // The chosen journal's colour behind everything, as on the
-            // covers; cross-faded as the book changes.
-            CoverBackdrop(journals: shelf, progress: CGFloat(at), size: CGSize(width: full.width, height: full.height + 160))
-                .animation(reduceMotion ? .easeInOut(duration: 0.2) : .easeInOut(duration: 0.45), value: at)
+            // The room behind everything: one flat fill, a step darker than
+            // the page, which is the only thing that finds the page. Build
+            // 102 — it was `CoverBackdrop`, the chosen journal's own colour
+            // with its cover photo blurred into it and cross-faded as the
+            // book changed. That is light on a surface that makes none, and
+            // it put a lit room behind a page it was meant to sit under.
+            // The covers screen keeps it.
+            EInk.room.color
+                .frame(width: full.width, height: full.height + 160)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
             let column = VStack(alignment: .leading, spacing: 0) {
                 LandingHeader(bookName: name, showCovers: { showCovers(selected) }, showMonth: { showMonth(layout: layout) })
                     .frame(height: land.scrolls ? nil : land.head, alignment: .bottom)
@@ -1333,7 +1328,9 @@ struct BookView: View {
                 if rows.isEmpty {
                     Text("Nothing new since you last looked.")
                         .font(.footnote)
-                        .foregroundStyle(TextTone.label)
+                        // On the room, so ink-muted: ink-faint is the
+                        // page's alone (`EInk.inkFaint`).
+                        .foregroundStyle(EInk.inkMuted.color)
                         .frame(maxWidth: .infinity, minHeight: land.quiet)
                 } else {
                     LandingStrip(rows: Array(rows.prefix(land.rows)), tap: { tapRow($0) })
@@ -1357,7 +1354,7 @@ struct BookView: View {
                 column
                     .offset(x: land.x, y: land.top)
             }
-            TabBarGlass(height: 160, base: palette.floor)
+            TabBarGlass(height: 160, base: EInk.room.color)
                 .frame(width: full.width)
                 .offset(y: full.height)
         }
@@ -1367,7 +1364,8 @@ struct BookView: View {
     /// the book's weight, written on with a tap.
     private func landingPage(_ book: Book, layout: BookLayout, ids: [String], name: String) -> some View {
         let actions = bookActions(onLanding: true)
-        let accent = palette.accent
+        // Build 102: an e-ink panel has no accent — the mark is ink.
+        let accent = EInk.ink.color
         let state = self.state
         let version = pageVersion(layout)
         let count = book.pages.count
@@ -1402,18 +1400,13 @@ struct BookView: View {
             )
             .id("landing-\(reduceMotion)-\(selectedBook)")
             if book.pages.isEmpty {
-                BookSheet(layout: layout, lined: true, lifted: true)
+                BookSheet(layout: layout, lined: true)
             }
         }
         .frame(width: layout.width, height: layout.height)
         .clipShape(PagePaper.shape)
-        // The page as an object (build 96): the sheets under it, the block
-        // of pages down its right, its shadow on the desk, one image that
-        // stays put while the page turns over it. It reaches past the page
-        // by `PagePaper.reach`, which the page was made smaller by.
-        .background(alignment: .topLeading) {
-            PaperStack(size: CGSize(width: layout.width, height: layout.height))
-        }
+        // The room shows in the strip the stack used to hold (build 102):
+        // the page keeps its size, `PagePaper.reach` is still reserved.
         .frame(width: layout.width + PagePaper.reach.width, height: layout.height + PagePaper.reach.height, alignment: .topLeading)
     }
 
@@ -1801,7 +1794,8 @@ struct BookView: View {
 
     private func pages(_ book: Book, layout: BookLayout, ids: [String], index: Int) -> some View {
         let actions = bookActions()
-        let accent = palette.accent
+        // Build 102: an e-ink panel has no accent — the mark is ink.
+        let accent = EInk.ink.color
         let state = self.state
         let version = pageVersion(layout)
         let shared = readingOurs
@@ -1893,7 +1887,7 @@ struct BookView: View {
             .accessibilitySortPriority(-1)
 
             if grid {
-                BookGrid(book: book, layout: layout, current: index, floor: palette.floor, accent: accent) { picked in
+                BookGrid(book: book, layout: layout, current: index, floor: EInk.room.color, accent: accent) { picked in
                     if let picked, book.pages.indices.contains(picked) {
                         animatesJumps = false
                         currentID = book.pages[picked].id
@@ -2025,33 +2019,13 @@ private struct BookFoot: View {
     var body: some View {
         HStack(spacing: 0) {
             // The page's own paper, run on under the bar (build 96).
-            PaperSheet(size: CGSize(width: layout.width, height: height), lifted: false)
-            ZStack(alignment: .leading) {
-                EdgeStripes()
-                PagePaper.next.frame(width: 2)
-            }
-            .frame(width: BookLayout.edge)
+            PaperSheet(size: CGSize(width: layout.width, height: height))
+            floor.frame(width: BookLayout.edge)
             floor.frame(width: beyond)
         }
         .frame(height: height)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-/// The block of pages in cross-section: a stripe a sheet (build 96).
-private struct EdgeStripes: View {
-    var body: some View {
-        Canvas { context, size in
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(PagePaper.blockDarkUI)))
-            var stripes = Path()
-            var x: CGFloat = 1
-            while x < size.width {
-                stripes.addRect(CGRect(x: x, y: 0, width: 1, height: size.height))
-                x += 2
-            }
-            context.fill(stripes, with: .color(Color(PagePaper.blockLightUI)))
-        }
     }
 }
 
@@ -2112,43 +2086,17 @@ private struct BookEdge: View {
     }
 
     var body: some View {
-        let dark = colorScheme == .dark
         let x0 = layout.width
         let wide = BookLayout.edge
         let at = y(index)
         ZStack(alignment: .topLeading) {
             Canvas { context, size in
-                // Every page behind this one, edge-on: the block in
-                // cross-section, a stripe a sheet (build 96).
-                context.fill(
-                    Path(CGRect(x: x0, y: 0, width: wide, height: size.height)), with: .color(Color(PagePaper.blockDarkUI))
-                )
-                var stripes = Path()
-                var x = x0 + 2
-                while x < x0 + wide {
-                    stripes.addRect(CGRect(x: x, y: 0, width: 1, height: size.height))
-                    x += 2
-                }
-                context.fill(stripes, with: .color(Color(PagePaper.blockLightUI)))
-                // The very next page: a sliver of it shows past this one.
-                context.fill(Path(CGRect(x: x0, y: 0, width: 2, height: size.height)), with: .color(PagePaper.next))
-                let line = Color(PagePaper.shadowUI).opacity(dark ? 0.5 : 0.12)
-                context.fill(Path(CGRect(x: x0, y: 0, width: 0.5, height: size.height)), with: .color(line))
-                context.fill(Path(CGRect(x: x0 + 2, y: 0, width: 0.5, height: size.height)), with: .color(line))
-                // This page's shadow on what's under it.
-                context.fill(
-                    Path(CGRect(x: x0 + 2.5, y: 0, width: 6, height: size.height)),
-                    with: .linearGradient(
-                        Gradient(colors: [Color(PagePaper.shadowUI).opacity(dark ? 0.35 : 0.10), .clear]),
-                        startPoint: CGPoint(x: x0 + 2.5, y: 0), endPoint: CGPoint(x: x0 + 8.5, y: 0)
-                    )
-                )
                 // The months, marked as a thumb index marks its letters.
-                let quiet = PagePaper.secondary
+                let quiet = EInk.inkMuted.color
                 for mark in marks {
                     context.fill(
-                        Path(CGRect(x: x0 + 4, y: mark.y.rounded(), width: wide - 10, height: 0.5)),
-                        with: .color(quiet.opacity(0.7))
+                        Path(CGRect(x: x0 + 4, y: mark.y.rounded(), width: wide - 10, height: EInk.line)),
+                        with: .color(quiet)
                     )
                     guard let top = mark.nameTop else { continue }
                     var turned = context
@@ -2158,7 +2106,7 @@ private struct BookEdge: View {
                         Text(mark.name)
                             .font(.system(size: 6.5, weight: .semibold))
                             .tracking(0.7)
-                            .foregroundStyle(quiet.opacity(0.9)),
+                            .foregroundStyle(quiet),
                         at: .zero, anchor: .leading
                     )
                 }
@@ -2168,7 +2116,7 @@ private struct BookEdge: View {
                         x: x0 + wide - 6, y: layout.trackTop - 8,
                         width: 3, height: layout.trackBottom - layout.trackTop + 16
                     ), cornerRadius: 1.5),
-                    with: .color(accent.opacity(dark ? 0.4 : 0.38))
+                    with: .color(EInk.inkMuted.color)
                 )
             }
             .allowsHitTesting(false)
@@ -2197,7 +2145,6 @@ private struct BookEdge: View {
                 .fill(accent)
                 .overlay(Circle().strokeBorder(PagePaper.next, lineWidth: 1.5))
                 .frame(width: scrubbing ? 13 : 9, height: scrubbing ? 13 : 9)
-                .shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
                 .position(x: x0 + wide - 4.5, y: at)
                 .animation(scrubbing ? nil : .spring(response: 0.3, dampingFraction: 0.85), value: at)
                 .animation(.easeOut(duration: 0.15), value: scrubbing)
@@ -2212,10 +2159,9 @@ private struct BookEdge: View {
                     .padding(.horizontal, 12)
                     .padding(.vertical, 7)
                     .background {
-                        Capsule()
+                        RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
                             .fill(PagePaper.page)
-                            .overlay(Capsule().strokeBorder(PagePaper.secondary.opacity(0.35), lineWidth: 0.5))
-                            .shadow(color: .black.opacity(dark ? 0.5 : 0.14), radius: 6, y: 2)
+                            .overlay(RoundedRectangle(cornerRadius: EInk.corner, style: .continuous).strokeBorder(EInk.hairline.color, lineWidth: EInk.line))
                     }
                     .frame(width: x0 - 14, alignment: .trailing)
                     .position(x: (x0 - 14) / 2, y: min(max(at, layout.safeTop + 18), layout.height - 20))
@@ -2320,10 +2266,9 @@ private struct BookGrid: View {
                                     .overlay {
                                         if at == current {
                                             RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                                .strokeBorder(accent, lineWidth: 1.5)
+                                                .strokeBorder(accent, lineWidth: EInk.line)
                                         }
                                     }
-                                    .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
                             }
                             .buttonStyle(PressedPrint())
                             .id(page.id)
@@ -2345,7 +2290,7 @@ private struct BookGrid: View {
             HStack {
                 Text("Pages")
                     .font(.system(.subheadline, design: .rounded).weight(.semibold))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(EInk.inkMuted.color)
                 Spacer()
                 Button("Done") { done(nil) }
                     .wordButton()

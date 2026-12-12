@@ -2,37 +2,29 @@ import SwiftUI
 
 // The Journal's chrome (build 53, from the brief of 2026-11-14): one look
 // for everything on every Journal screen that is pressed and isn't paper.
-// Glass for chrome only: a circle of material with a thin white edge. A
-// page gets none of it, no blur, no sheen, no stroke. In the dark, where
-// material over black goes muddy, the fill is a little white and the edge
-// carries the shape.
+//
+// Build 102: that look is an e-ink panel's. It was glass — a circle of
+// material with a thin white edge, and a little white in the fill where
+// material over black went muddy. An e-ink screen has no material to see
+// through and no light to catch, so every surface here is one flat fill
+// with a 1px line, and nothing is round past 4pt. A page still gets none
+// of it.
 
-/// A circle of glass. 34pt for the bar's marks, 61pt for the "+".
+/// A mark you press. 34pt for the bar's, 61pt for the "+" — the same
+/// sizes it had as a circle of glass, and now a rectangle.
 struct GlassCircle<Label: View>: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
     let size: CGFloat
     @ViewBuilder let label: () -> Label
 
     var body: some View {
-        let dark = colorScheme == .dark
+        // Build 102: flat. A solid fill and a 1px line, no blur, no glow.
+        let shape = RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
         ZStack {
-            if dark {
-                Circle().fill(Color.white.opacity(0.08))
-                Circle().strokeBorder(TextTone.onPhoto.opacity(0.55), lineWidth: 0.5)
-            } else {
-                // By day, on cream: the material whitened a little, edged
-                // in the palette's own hairline, where white would vanish.
-                Circle().fill(.ultraThinMaterial)
-                Circle().fill(Color.white.opacity(0.35))
-                Circle().strokeBorder(Atmosphere.resolve(raw).palette.edge, lineWidth: 0.5)
-            }
+            shape.fill(EInk.page.color)
+            shape.strokeBorder(EInk.hairline.color, lineWidth: EInk.line)
             label()
         }
         .frame(width: size, height: size)
-        // Lifted a little off paper in daylight, where a white edge alone
-        // would vanish into the page.
-        .shadow(color: .black.opacity(dark ? 0 : 0.1), radius: 3, x: 0, y: 1)
     }
 }
 
@@ -50,7 +42,7 @@ struct PlusGlass: View {
             .foregroundStyle(tint)
         }
         .frame(width: 61, height: 61)
-        .contentShape(Circle())
+        .contentShape(Rectangle())
     }
 }
 
@@ -120,9 +112,26 @@ struct JournalToolbar: ViewModifier {
             // alone it needs no pin, being the one item in the one slot.
             content.toolbar {
                 bookItems
+                    .sharedBackgroundVisibility(.hidden)
                 lettersItem(weekShowing ? .topBarPinnedTrailing : .topBarTrailing)
                     .visibilityPriority(.high)
+                    .sharedBackgroundVisibility(.hidden)
                 weekItem
+                    .sharedBackgroundVisibility(.hidden)
+            }
+        } else if #available(iOS 26.0, *) {
+            // Build 102: the system puts a circle of glass under every mark
+            // in the bar. On an e-ink panel there is no material to see
+            // through, so it is hidden and the glyph sits on the room, as
+            // the "+" and the date below it do. Before iOS 26 there was no
+            // such circle to hide.
+            content.toolbar {
+                bookItems
+                    .sharedBackgroundVisibility(.hidden)
+                lettersItem(.topBarTrailing)
+                    .sharedBackgroundVisibility(.hidden)
+                weekItem
+                    .sharedBackgroundVisibility(.hidden)
             }
         } else {
             content.toolbar {
@@ -212,7 +221,7 @@ struct JournalToolbar: ViewModifier {
         Button(action: action) {
             Text(name)
                 .font(.system(.body, design: .rounded).weight(on ? .semibold : .regular))
-                .foregroundStyle(on ? ink : settled(TextTone.secondary))
+                .foregroundStyle(on ? ink : settled(EInk.inkMuted.color))
                 .frame(minWidth: 46, minHeight: 44)
                 .contentShape(Rectangle())
         }
@@ -230,21 +239,18 @@ struct JournalToolbar: ViewModifier {
 /// it, and over a dark cover photo it went dark and the selected tab's ink
 /// vanished (the trouble of builds 31 and 39).
 struct TabBarGlass: View {
-    @Environment(\.colorScheme) private var colorScheme
     let height: CGFloat
     /// What it's a frosted wash of: the page's paper in a book, the room's
     /// floor on the covers.
-    var base: Color = BookPaper.page
+    var base: Color = EInk.room.color
 
     var body: some View {
-        let dark = colorScheme == .dark
         Rectangle()
-            .fill(dark ? Color.black.opacity(0.35) : base.opacity(0.82))
-            .overlay(Rectangle().fill(.ultraThinMaterial))
+            .fill(base)
             .overlay(alignment: .top) {
                 Rectangle()
-                    .fill(colorScheme == .dark ? Color.white.opacity(0.18) : Color.black.opacity(0.12))
-                    .frame(height: 0.5)
+                    .fill(EInk.hairline.color)
+                    .frame(height: EInk.line)
             }
             .frame(height: height)
             .allowsHitTesting(false)
@@ -258,23 +264,20 @@ struct TabBarGlass: View {
 /// never a number or a word of the page. A tap opens the page; it goes by
 /// itself after seven seconds, or with a swipe up.
 struct JournalBanner: View {
-    @Environment(\.colorScheme) private var colorScheme
-    @AppStorage("stanley.atmosphere") private var raw = "auto"
     let notice: Push.JournalNotice
     let open: () -> Void
     let dismiss: () -> Void
 
     var body: some View {
-        let dark = colorScheme == .dark
-        let palette = Atmosphere.resolve(raw).palette
+        let shape = RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
         Button(action: open) {
             HStack(spacing: 10) {
                 Image(systemName: notice.isLetter ? "envelope" : "book.closed")
                     .font(.system(size: 15, weight: .regular))
-                    .foregroundStyle(palette.accent)
+                    .foregroundStyle(EInk.ink.color)
                 Text(notice.text)
                     .font(.system(.subheadline, design: .rounded).weight(.medium))
-                    .foregroundStyle(TextTone.primary)
+                    .foregroundStyle(EInk.ink.color)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                 Spacer(minLength: 0)
@@ -283,18 +286,11 @@ struct JournalBanner: View {
             .frame(minHeight: 52)
             .background {
                 ZStack {
-                    if dark {
-                        Capsule().fill(Color.black.opacity(0.6))
-                        Capsule().fill(.ultraThinMaterial)
-                    } else {
-                        Capsule().fill(.ultraThinMaterial)
-                        Capsule().fill(Color.white.opacity(0.5))
-                    }
-                    Capsule().strokeBorder(dark ? TextTone.onPhoto.opacity(0.4) : palette.edge, lineWidth: 0.5)
+                    shape.fill(EInk.page.color)
+                    shape.strokeBorder(EInk.hairline.color, lineWidth: EInk.line)
                 }
-                .shadow(color: .black.opacity(dark ? 0.4 : 0.12), radius: 12, y: 4)
             }
-            .contentShape(Capsule())
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 16)

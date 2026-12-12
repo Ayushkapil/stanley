@@ -1,393 +1,68 @@
-import QuartzCore
 import SwiftUI
 import UIKit
 
-// The page as an object (build 96, board P2): cool white paper, not cream,
-// with depth. Build 97 took most of the depth back out (Ayush, 2026-12-02,
-// "go flat"): the shading, the desk's shadow and the corner's are nearly
-// gone, light and dark, and what's left is a hairline at the page's edge
-// and the sheets beneath. Since build 98 its colors are the design
-// system's tokens (`Tokens`), as the rest of the app's are: the paper is
-// surface-page, the stack beneath is stack-1, 2 and 3, the block's stripes
-// are edge-light and edge-dark, and the page's fall onto them is
-// shadow-stack.
+// The page's paper. Build 102: an e-ink display (Ayush, 2026-12-12,
+// "Make the Journal page look like an e-ink display — a subtraction, not
+// a redesign").
 //
-// What doesn't move is drawn once into an image per size and room, never
-// as live layers: the sheet itself (its tooth, the bow, the lifted
-// corner) and the stack it lies on (the sheets under it, the block of
-// pages down its right edge, its shadow on the desk). A page turning
-// under a finger is then one image sliding over another. The gutter and
-// its lit edge went in build 101.
+// What this file used to be: a page drawn as an object (build 96), with a
+// speckled tooth, a bow of light across the sheet, a lifted corner, three
+// sheets stacked under it, a block of pages in cross-section down its
+// fore edge, and its shadow on a desk — all rasterised into cached images
+// so a turn was one picture sliding over another. Build 97 flattened most
+// of the shading, build 98 moved its colours onto the design tokens, and
+// build 101 took out the gutter and its lit edge.
+//
+// What it is now: a flat fill and a 1px line. An e-ink panel cannot bow,
+// cannot gloss, casts no shadow, has no tooth, and cannot make pure black
+// or pure white. So the page is `EInk.page`, the room behind it is a step
+// darker, and the page's edge is a line of `EInk.pageEdge` — that is the
+// only separation, and no elevation may be put back to help it. With
+// nothing left to rasterise, the image cache went with the rest: a flat
+// fill is cheaper than the picture of one.
 
 enum PagePaper {
-    // MARK: the palette
+    // MARK: the palette (the Journal's own, `EInk` — not `Tokens`)
 
-    /// The paper: surface-page.
-    static let pageUI = Tokens.surfacePage.ui
+    /// The paper.
+    static let pageUI = EInk.page.ui
     static let page = Color(pageUI)
-    /// What's printed on the page and isn't the writer's ink: ink-muted.
-    static let secondaryUI = Tokens.inkMuted.ui
+    /// What's printed on the page and isn't the writer's ink: a page
+    /// number, a date. E-ink's ink-muted.
+    static let secondaryUI = EInk.inkMuted.ui
     static let secondary = Color(secondaryUI)
-    /// The ruled lines: the hairline.
-    static let ruleUI = Tokens.hairline.ui
+    /// The ruled lines: 1px, one weight, flat and opaque (they were the
+    /// hairline token at 18% / 12%, which is a wash and not a line).
+    static let ruleUI = EInk.rule.ui
     static let rule = Color(ruleUI)
-    /// Shadows are cool: the shadow tokens' rgb(50,54,64) in daylight,
-    /// black in the dark.
-    static let shadowUI = UIColor {
-        $0.userInterfaceStyle == .dark ? .black : Tokens.rgb(Tokens.shadowPhoto.rgb)
-    }
+    /// The page's edge: the 1px line that finds it, in place of every
+    /// shadow this file used to draw.
+    static let edgeUI = EInk.pageEdge.ui
+    static let edge = Color(edgeUI)
+    /// What was the next sheet showing past the page, now just a line in
+    /// the same ink as the page's edge.
+    static let next = edge
 
     /// The three inks on this paper: the pens (`Ink.uiColor`).
     static func ink(_ ink: Ink, dark: Bool) -> UIColor { ink.uiColor(dark: dark) }
 
-    /// The block of pages seen in cross-section: its two stripes
-    /// (edge-light, edge-dark), and the very next sheet (stack-1).
-    static let blockLightUI = Tokens.edgeLight.ui
-    static let blockDarkUI = Tokens.edgeDark.ui
-    static let nextUI = Tokens.stack1.ui
-    static let next = Color(nextUI)
-
     // MARK: the shape
 
-    /// The sheet's corners: 2 at the binding, 6 at the fore-edge.
+    /// The sheet's corners, 2pt on all four. They were 2 at the binding
+    /// and 6 at the fore edge, which read as a card; an e-ink screen is a
+    /// rectangle, and nothing in the tab is rounded past `EInk.corner`.
     static let shape = UnevenRoundedRectangle(
-        topLeadingRadius: 2, bottomLeadingRadius: 2, bottomTrailingRadius: 6, topTrailingRadius: 6,
+        topLeadingRadius: EInk.pageCorner, bottomLeadingRadius: EInk.pageCorner,
+        bottomTrailingRadius: EInk.pageCorner, topTrailingRadius: EInk.pageCorner,
         style: .circular
     )
 
-    static func outline(_ rect: CGRect) -> CGPath {
-        let (l, r) = (CGFloat(2), CGFloat(6))
-        let p = CGMutablePath()
-        p.move(to: CGPoint(x: rect.minX + l, y: rect.minY))
-        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.maxY), radius: r)
-        p.addArc(tangent1End: CGPoint(x: rect.maxX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.maxY), radius: r)
-        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.maxY), tangent2End: CGPoint(x: rect.minX, y: rect.minY), radius: l)
-        p.addArc(tangent1End: CGPoint(x: rect.minX, y: rect.minY), tangent2End: CGPoint(x: rect.maxX, y: rect.minY), radius: l)
-        p.closeSubpath()
-        return p
-    }
-
-    /// How far the stack reaches past the page: the block down the right
-    /// (9pt) and the sheets under it at the foot (8pt). The page is that
-    /// much smaller wherever it lies as an object, so the whole of it
-    /// takes the room the page took.
+    /// What the stack used to reach past the page: the block down the
+    /// right (9pt) and the sheets at its foot (8pt). The stack is gone
+    /// (build 102) but the page keeps its size, so this is kept and the
+    /// room shows in the strip the stack held. Taking it to zero would
+    /// make the page wider, and the brief leaves page size alone.
     static let reach = CGSize(width: 9, height: 8)
-    /// The stack's image is the page's size and this much more, right and
-    /// down, for its soft edges.
-    static let margin = CGSize(width: 24, height: 30)
-
-    // MARK: the images
-
-    // None of the images is drawn for a page's height. A page's height
-    // moves as the landing settles (the strip under it fills in, the type
-    // size changes), and each new height drew both images again at ~15 ms
-    // apiece. So: the sheet is drawn to a height a step of `sheetStep`
-    // taller and shown from its top; the stack is drawn once, short, and
-    // stretched along a row that's the same all the way down; the corner
-    // is an image of its own, laid on the sheet's foot.
-
-    /// The sheet, for a width and the next step of height up.
-    @MainActor static func sheet(width: CGFloat, height: CGFloat, dark: Bool) -> UIImage {
-        let tall = max(sheetStep, (height / sheetStep).rounded(.up) * sheetStep)
-        return cached(.init(kind: 0, w: width, h: tall, dark: dark)) {
-            drawSheet(CGSize(width: width, height: tall), dark: dark)
-        }
-    }
-
-    static let sheetStep: CGFloat = 256
-
-    /// The stack the sheet lies on, from the page's top-left corner, to be
-    /// stretched to the page's height plus `margin` along `stackCaps`.
-    @MainActor static func stack(width: CGFloat, dark: Bool) -> UIImage {
-        cached(.init(kind: 1, w: width, h: stackHeight, dark: dark)) {
-            drawStack(CGSize(width: width, height: stackHeight), dark: dark)
-        }
-    }
-
-    /// The stack's image is drawn for a page this tall; everything between
-    /// its top caps (the sheets' and the block's corners) and its foot
-    /// (the shadows) is the same from one row to the next.
-    static let stackHeight: CGFloat = 120
-    static let stackCaps = EdgeInsets(top: 24, leading: 0, bottom: stackHeight + margin.height - 25, trailing: 0)
-
-    /// The corner at the sheet's foot, lifted.
-    @MainActor static func corner(dark: Bool) -> UIImage {
-        cached(.init(kind: 2, w: cornerSide, h: cornerSide, dark: dark)) { drawCorner(dark: dark) }
-    }
-
-    static let cornerSide: CGFloat = 46
-
-    private struct Key: Hashable {
-        let kind: Int
-        let w: CGFloat
-        let h: CGFloat
-        let dark: Bool
-    }
-
-    @MainActor private static var images: [Key: UIImage] = [:]
-    /// How long each image took to draw, in ms (the build 96 report; the
-    /// turn bench prints them).
-    @MainActor private(set) static var drawn: [Double] = []
-    #if DEBUG
-    @MainActor private(set) static var drawnKeys: [String] = []
-    #endif
-
-    @MainActor private static func cached(_ key: Key, draw: () -> UIImage) -> UIImage {
-        if let image = images[key] { return image }
-        guard key.w >= 1, key.h >= 1 else { return UIImage() }
-        // A few sizes at most are ever in use (the landing's, the book's,
-        // the editor's); a rotation or a type size change makes new ones.
-        if images.count >= 12 { images.removeAll() }
-        let began = CACurrentMediaTime()
-        let image = draw()
-        drawn.append((CACurrentMediaTime() - began) * 1000)
-        #if DEBUG
-        drawnKeys.append("\(key.kind):\(Int(key.w))x\(Int(key.h))\(key.dark ? "d" : "")=\(Int(drawn.last ?? 0))ms")
-        #endif
-        images[key] = image
-        return image
-    }
-
-    private static func renderer(_ size: CGSize, opaque: Bool = false) -> UIGraphicsImageRenderer {
-        let format = UIGraphicsImageRendererFormat.preferred()
-        format.opaque = opaque
-        // 8 bits a channel: the paper has no wide colors, and the extended
-        // range doubles every pass.
-        format.preferredRange = .standard
-        return UIGraphicsImageRenderer(size: size, format: format)
-    }
-
-    /// The paper's tooth, one tile of it: the page's color, the old grain,
-    /// faint, and two fine grids of dots 7pt and 9pt apart, as on the board.
-    /// The grids meet again every 63pt, so the tile is four of that. Laid
-    /// across a sheet as one opaque image in the sheet's own format, it
-    /// costs a few draws; drawing the grain and every dot into each sheet
-    /// cost ~15 ms a sheet.
-    private static let toothSide: CGFloat = 252
-
-    private static func tooth(dark: Bool) -> CGImage? {
-        if let made = dark ? darkTooth : lightTooth { return made }
-        let side = toothSide
-        let tile = renderer(CGSize(width: side, height: side), opaque: true).image { context in
-            let cg = context.cgContext
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
-            cg.fill(CGRect(x: 0, y: 0, width: side, height: side))
-            if let grain = PaperGrain.tile.cgImage {
-                cg.saveGState()
-                cg.setAlpha(dark ? 0.10 : 0.18)
-                if dark { cg.setBlendMode(.screen) }
-                cg.draw(grain, in: CGRect(x: 0, y: 0, width: side, height: side))
-                cg.restoreGState()
-            }
-            let dot = dark ? UIColor(white: 1, alpha: 1) : UIColor(red: 90 / 255, green: 95 / 255, blue: 120 / 255, alpha: 1)
-            for (pitch, alpha) in [(CGFloat(7), dark ? 0.035 : 0.05), (CGFloat(9), dark ? 0.028 : 0.04)] {
-                cg.setFillColor(dot.withAlphaComponent(alpha).cgColor)
-                var y = pitch / 2
-                while y < side {
-                    var x = pitch / 2
-                    while x < side {
-                        cg.fill(CGRect(x: x - 0.35, y: y - 0.35, width: 0.7, height: 0.7))
-                        x += pitch
-                    }
-                    y += pitch
-                }
-            }
-        }.cgImage
-        if dark { darkTooth = tile } else { lightTooth = tile }
-        return tile
-    }
-
-    nonisolated(unsafe) private static var lightTooth: CGImage?
-    nonisolated(unsafe) private static var darkTooth: CGImage?
-
-    private static func drawSheet(_ size: CGSize, dark: Bool) -> UIImage {
-        renderer(size, opaque: true).image { context in
-            let cg = context.cgContext
-            let rect = CGRect(origin: .zero, size: size)
-            let w = size.width
-            if let tooth = tooth(dark: dark) {
-                lay(tooth, side: toothSide, over: size, in: cg)
-            } else {
-                cg.setFillColor(pageUI.resolved(dark).cgColor)
-                cg.fill(rect)
-            }
-
-            // The bow, nearly flat since build 97: a breath of shade at the
-            // binding and the outer edge, brightest a quarter across.
-            let cool = UIColor(red: 80 / 255, green: 84 / 255, blue: 96 / 255, alpha: 1)
-            let shade = dark ? UIColor.black : cool
-            let light = UIColor.white
-            linear(cg, from: .zero, to: CGPoint(x: w, y: 0), stops: dark ? [
-                (0, shade.withAlphaComponent(0.10)), (0.07, shade.withAlphaComponent(0)),
-                (0.26, light.withAlphaComponent(0.035)), (0.58, light.withAlphaComponent(0.01)),
-                (0.94, shade.withAlphaComponent(0.03)), (1, shade.withAlphaComponent(0.06)),
-            ] : [
-                // Build 101: the stop that hands over to the highlight is
-                // white at no alpha, not the cool shade at no alpha. CG
-                // interpolates the four channels straight, so a run from
-                // cool/0 to white/0.4 passed through cool at a fifth of
-                // its strength: a 70pt band of shade a tenth of the way
-                // in from the binding, 20 levels under the paper around
-                // it. That band was the gutter shadow people saw. Fading
-                // white into white, the page only brightens toward the
-                // quarter mark. The dark stops below are a run from black
-                // to white and brighten the whole way, so they stand.
-                (0, shade.withAlphaComponent(0.03)), (0.06, light.withAlphaComponent(0)),
-                (0.2, light.withAlphaComponent(0.4)), (0.58, light.withAlphaComponent(0.1)),
-                (0.94, shade.withAlphaComponent(0.01)), (1, shade.withAlphaComponent(0.03)),
-            ])
-
-            // No gutter (build 101): the dark gradient down the binding
-            // edge, and the bright line along its edge, read as a
-            // rendering defect rather than depth in both light and dark.
-            // Nothing stands in their place: no lighter gradient, no
-            // hairline, no inner shadow. The page keeps the bow above,
-            // and the stack keeps the block down the fore edge and the
-            // shadow on the desk.
-        }
-    }
-
-    /// The corner at the foot of the fore-edge, lifted a little off the
-    /// sheets under it (build 96): the tip catches the light. Build 97
-    /// took out the shadow it cast back onto the sheet (the paper is
-    /// nearly flat). No crease and no fold: not a curl.
-    private static func drawCorner(dark: Bool) -> UIImage {
-        let side = cornerSide
-        return renderer(CGSize(width: side, height: side)).image { context in
-            let cg = context.cgContext
-            let (w, h) = (side, side)
-            let light = UIColor.white
-            cg.saveGState()
-            cg.translateBy(x: w, y: h)
-            cg.scaleBy(x: 28, y: 28)
-            radial(cg, stops: [
-                (0, light.withAlphaComponent(dark ? 0.10 : 0.95)), (0.5, light.withAlphaComponent(dark ? 0.05 : 0.55)),
-                (1, light.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
-        }
-    }
-
-    private static func drawStack(_ size: CGSize, dark: Bool) -> UIImage {
-        let whole = CGSize(width: size.width + margin.width, height: size.height + margin.height)
-        return renderer(whole).image { context in
-            let cg = context.cgContext
-            let (w, h) = (size.width, size.height)
-            let cast = shadowUI.resolved(dark)
-
-            // Its soft shadow on the desk, under the whole stack.
-            cg.saveGState()
-            let center = CGPoint(x: (14 + w - 4) / 2, y: h + 1)
-            cg.translateBy(x: center.x, y: center.y)
-            cg.scaleBy(x: (w - 18) / 2 + 7, y: 13 + 7)
-            radial(cg, stops: [
-                (0, cast.withAlphaComponent(dark ? 0.15 : 0.05)), (0.55, cast.withAlphaComponent(dark ? 0.06 : 0.02)),
-                (0.85, cast.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
-
-            // Three sheets under it, each a little further down and right:
-            // stack-3 furthest, stack-1 directly beneath the page.
-            let sheets: [(CGFloat, CGFloat, Tokens.Pair)] = [
-                (12, 8, Tokens.stack3), (8, 5, Tokens.stack2), (4, 2, Tokens.stack1),
-            ]
-            for (inset, past, sheet) in sheets {
-                let rect = CGRect(x: inset, y: inset, width: w - inset + past, height: h - inset + past)
-                cg.addPath(outline(rect))
-                cg.setFillColor(sheet.resolved(dark: dark).cgColor)
-                cg.fillPath()
-            }
-
-            // The block of pages down the right edge, seen in cross-section.
-            let block = CGRect(x: w, y: 6, width: 9, height: h)
-            cg.saveGState()
-            cg.addPath(UIBezierPath(roundedRect: block, byRoundingCorners: [.topRight, .bottomRight], cornerRadii: CGSize(width: 2, height: 2)).cgPath)
-            cg.clip()
-            cg.setFillColor(blockDarkUI.resolved(dark).cgColor)
-            cg.fill(block)
-            cg.setFillColor(blockLightUI.resolved(dark).cgColor)
-            var x = block.minX
-            while x < block.maxX {
-                cg.fill(CGRect(x: x, y: block.minY, width: 1, height: block.height))
-                x += 2
-            }
-            // Its inside edge in shade, where it turns under the page.
-            linear(cg, from: CGPoint(x: block.minX, y: 0), to: CGPoint(x: block.minX + 4, y: 0), stops: [
-                (0, cast.withAlphaComponent(dark ? 0.2 : 0.06)), (1, cast.withAlphaComponent(0)),
-            ])
-            cg.restoreGState()
-
-            // The page's own shadow on them: a hairline at its edge, and
-            // the faintest fall at its foot (build 97: nearly flat).
-            let page = outline(CGRect(origin: .zero, size: size))
-            cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: 1), blur: 2, color: cast.withAlphaComponent(dark ? 0.3 : 0.08).cgColor)
-            cg.addPath(page)
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
-            cg.fillPath()
-            cg.restoreGState()
-            // Its fall onto the stack: shadow-stack (0 14 26 -16, the
-            // spread as a caster inset that far on every side).
-            let fall = Tokens.shadowStack
-            cg.saveGState()
-            cg.setShadow(offset: CGSize(width: 0, height: fall.y), blur: fall.blur, color: fall.ui.cgColor)
-            cg.addPath(outline(CGRect(origin: .zero, size: size).insetBy(dx: -fall.spread, dy: -fall.spread)))
-            cg.setFillColor(pageUI.resolved(dark).cgColor)
-            cg.fillPath()
-            cg.restoreGState()
-        }
-    }
-
-    // MARK: drawing
-
-    /// A tile laid edge to edge across the sheet, one draw each (CG's own
-    /// tiling cost ~15 ms a sheet).
-    private static func lay(_ tile: CGImage, side: CGFloat, over size: CGSize, in cg: CGContext) {
-        var y: CGFloat = 0
-        while y < size.height {
-            var x: CGFloat = 0
-            while x < size.width {
-                cg.draw(tile, in: CGRect(x: x, y: y, width: side, height: side))
-                x += side
-            }
-            y += side
-        }
-    }
-
-    private static func linear(_ cg: CGContext, from: CGPoint, to: CGPoint, stops: [(CGFloat, UIColor)]) {
-        guard let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: stops.map(\.1.cgColor) as CFArray, locations: stops.map(\.0)
-        ) else { return }
-        cg.drawLinearGradient(gradient, start: from, end: to, options: [])
-    }
-
-    /// A radial gradient on the unit circle at the origin (scaled by the
-    /// caller to an ellipse).
-    private static func radial(_ cg: CGContext, stops: [(CGFloat, UIColor)]) {
-        guard let gradient = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: stops.map(\.1.cgColor) as CFArray, locations: stops.map(\.0)
-        ) else { return }
-        cg.drawRadialGradient(gradient, startCenter: .zero, startRadius: 0, endCenter: .zero, endRadius: 1, options: [])
-    }
-
-    private static func dynamic(_ day: UInt32, _ night: UInt32) -> UIColor {
-        UIColor { $0.userInterfaceStyle == .dark ? rgb(night) : rgb(day) }
-    }
-
-    static func rgb(_ hex: UInt32) -> UIColor {
-        UIColor(
-            red: CGFloat((hex >> 16) & 0xFF) / 255, green: CGFloat((hex >> 8) & 0xFF) / 255,
-            blue: CGFloat(hex & 0xFF) / 255, alpha: 1
-        )
-    }
-}
-
-private extension UIColor {
-    func resolved(_ dark: Bool) -> UIColor {
-        resolvedColor(with: UITraitCollection(userInterfaceStyle: dark ? .dark : .light))
-    }
 }
 
 extension Ink {
@@ -396,39 +71,53 @@ extension Ink {
     var pageColor: Color { Color(pageUI) }
 }
 
-/// The paper of the page, one image (`PagePaper.sheet`) shown from its
-/// top, and with `lifted` its corner, where the whole page lies on the desk
-/// (the landing). In the opened book the page runs on under the tab bar,
-/// so it has no corner there to lift.
+/// The paper of a page: a flat fill and the 1px line at its edge. Build
+/// 102 — it was one cached image of the sheet's tooth and bow, with the
+/// lifted corner laid on its foot; `lifted` went with the corner.
 struct PaperSheet: View {
-    @Environment(\.colorScheme) private var colorScheme
     let size: CGSize
-    var lifted = true
 
     var body: some View {
-        let dark = colorScheme == .dark
-        Image(uiImage: PagePaper.sheet(width: size.width, height: size.height, dark: dark))
-            .frame(width: size.width, height: size.height, alignment: .top)
-            .clipped()
-            .overlay(alignment: .bottomTrailing) {
-                if lifted { Image(uiImage: PagePaper.corner(dark: dark)) }
-            }
+        PagePaper.shape
+            .fill(PagePaper.page)
+            .overlay { PagePaper.shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line) }
+            .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
 }
 
-/// The stack under a page, one image (`PagePaper.stack`), laid from the
-/// page's top-left corner and reaching past it right and down.
-struct PaperStack: View {
-    @Environment(\.colorScheme) private var colorScheme
-    let size: CGSize
+// MARK: what lies on the page
 
-    var body: some View {
-        Image(uiImage: PagePaper.stack(width: size.width, dark: colorScheme == .dark))
-            .resizable(capInsets: PagePaper.stackCaps, resizingMode: .stretch)
-            .frame(width: size.width + PagePaper.margin.width, height: size.height + PagePaper.margin.height)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+/// Build 102. `Journal.swift`'s `asPrint` and `creamPaper` are the whole
+/// app's — Today, You, the letters, the sheets — and carry a hairline, a
+/// 0.5pt edge, a grain and the faintest shadow. The Journal's page can
+/// have none of those, and the app's other tabs keep all of them, so the
+/// page cuts its own photographs and lays its own slips.
+extension View {
+    /// A photograph on the page: cut, with the 1px edge that finds it, and
+    /// nothing else. The lean is kept — it is where the photograph lies,
+    /// which the brief leaves alone — and so is the cut's size.
+    func pagePrint(corner: CGFloat = EInk.corner, tilt: Double = 0) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(corner, EInk.corner), style: .circular)
+        return clipShape(shape)
+            .overlay { shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line) }
+            .rotationEffect(.degrees(tilt))
+    }
+
+    /// Paper lying on the page: a letter, a slip. The page's own fill with
+    /// the page's own edge line around it, found the way the page itself is
+    /// found in the room — by the line, never by a lift. It was cream,
+    /// grained and lifted, and forced to daylight so the paper kept its
+    /// colour in the dark; an e-ink panel has one paper and one ink, and
+    /// they follow the room.
+    func pageSlip(corner: CGFloat = EInk.pageCorner, tilt: Double = 0) -> some View {
+        let shape = RoundedRectangle(cornerRadius: min(corner, EInk.corner), style: .circular)
+        return background {
+            shape.fill(PagePaper.page)
+                .overlay { shape.strokeBorder(PagePaper.edge, lineWidth: EInk.line) }
+                .accessibilityHidden(true)
+        }
+        .rotationEffect(.degrees(tilt))
     }
 }

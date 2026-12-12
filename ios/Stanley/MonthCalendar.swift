@@ -237,7 +237,7 @@ struct MonthCalendarScreen: View {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(Ink.black.color.opacity(enabled ? 0.8 : 0.18))
+        .foregroundStyle(enabled ? EInk.ink.color : EInk.pageEdge.color)
         .disabled(!enabled)
         .accessibilityLabel(label)
     }
@@ -324,7 +324,7 @@ struct MonthCellView: View {
     let tap: () -> Void
 
     private static let inset: CGFloat = 2
-    private static let radius: CGFloat = 5
+    private static let radius: CGFloat = EInk.corner
 
     var body: some View {
         let ink = Ink.black.color
@@ -341,7 +341,7 @@ struct MonthCellView: View {
                     SignedImage(url: photo) { image in
                         image.resizable().scaledToFill()
                     } placeholder: {
-                        ink.opacity(0.06)
+                        EInk.rule.color
                     }
                     .frame(width: width - Self.inset * 2, height: height - Self.inset * 2)
                     .clipShape(RoundedRectangle(cornerRadius: Self.radius, style: .continuous))
@@ -354,7 +354,18 @@ struct MonthCellView: View {
                     .font(.system(size: min(13, max(10, width * 0.27)), weight: cell.row.when == .today ? .semibold : .regular)
                         .monospacedDigit())
                     .foregroundStyle(numberInk(ink: ink, photo: photo != nil, shade: shade))
-                    .shadow(color: photo != nil ? .black.opacity(0.55) : .clear, radius: 1.5, y: 0.5)
+                    // Over a photograph the number sits on a corner of
+                    // paper, as the mark below already does, so it reads
+                    // over any picture. Build 102: it used to be the
+                    // off-white with a shadow under it, and the shadow is
+                    // gone; nothing on an e-ink screen is legible by lift.
+                    .padding(photo != nil ? .init(top: 1, leading: 3, bottom: 1, trailing: 3) : .init())
+                    .background {
+                        if photo != nil {
+                            RoundedRectangle(cornerRadius: EInk.pageCorner, style: .continuous)
+                                .fill(BookPaper.page)
+                        }
+                    }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: photo != nil ? .topLeading : .center)
                     .padding(photo != nil ? 5 : 0)
                 if photo != nil, shade > 0, !inCircle {
@@ -373,8 +384,8 @@ struct MonthCellView: View {
                         .padding(.bottom, 4)
                 }
                 if cell.row.when == .today {
-                    RoundedRectangle(cornerRadius: Self.radius + 1, style: .continuous)
-                        .strokeBorder(ink, lineWidth: 1.5)
+                    RoundedRectangle(cornerRadius: Self.radius, style: .continuous)
+                        .strokeBorder(ink, lineWidth: EInk.line)
                 }
             }
             .frame(width: width, height: height)
@@ -398,11 +409,12 @@ struct MonthCellView: View {
     }
 
     private func numberInk(ink: Color, photo: Bool, shade: Double) -> Color {
-        if photo { return .white }
+        // On its corner of paper, so the page's own ink.
+        if photo { return EInk.ink.color }
         if shade > 0.5 { return BookPaper.page }
         if shade > 0 || cell.row.when == .today { return ink }
         // A day with nothing in it: its number faint.
-        return BookPaper.quiet.opacity(0.75)
+        return BookPaper.quiet
     }
 
     /// Who wrote, as small faces overlapping along the foot: as many as
@@ -485,7 +497,7 @@ struct TodaysRow: View {
                         .accessibilityHidden(true)
                 }
                 .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(TextTone.label)
+                .foregroundStyle(EInk.inkMuted.color)
                 .frame(minHeight: 44)
                 .contentShape(Rectangle())
             }
@@ -495,8 +507,8 @@ struct TodaysRow: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
         .background {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(ink.opacity(0.05))
+            RoundedRectangle(cornerRadius: EInk.corner, style: .continuous)
+                .fill(EInk.room.color)
         }
         .overlay(alignment: .topLeading) { square(ink) }
         .overlay(alignment: .topTrailing) { square(ink) }
@@ -507,7 +519,7 @@ struct TodaysRow: View {
 
     private func square(_ ink: Color) -> some View {
         Rectangle()
-            .fill(ink.opacity(0.2))
+            .fill(EInk.hairline.color)
             .frame(width: Self.registration, height: Self.registration)
             .padding(5)
             .accessibilityHidden(true)
